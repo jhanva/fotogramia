@@ -19,10 +19,12 @@ sealed interface LaneSegment {
 /**
  * Reparto de una pista de video en dos carriles para poder solapar clips en las transiciones.
  *
- * Los clips alternan entre el carril superior (índice 0, primario y dibujado encima) y el
- * inferior. Así cada transición ocurre entre carriles distintos y el compositor solo necesita
- * variar la opacidad del carril superior. Ambos carriles cubren toda la duración, rellenando
- * con huecos, porque el carril primario fija los tiempos de salida.
+ * Un clip cambia de carril solo cuando entra con transición: así cada transición ocurre entre
+ * carriles distintos y el compositor solo varía la opacidad del carril superior (índice 0,
+ * primario y dibujado encima). Un proyecto sin transiciones queda en un único carril sin huecos,
+ * que se compila como una sola secuencia (PoC 1: el preview de varias secuencias deja de
+ * entregar cuadros tras un salto, ver docs/RESEARCH.md). Con dos carriles, ambos cubren toda la
+ * duración con huecos porque el primario fija los tiempos de salida.
  */
 class LaneLayout private constructor(
     val top: List<LaneSegment>,
@@ -52,6 +54,9 @@ class LaneLayout private constructor(
         return 1f
     }
 
+    /** `false` si todos los clips caben en el carril superior (no hay transiciones). */
+    val needsSecondLane: Boolean get() = topClips.size < orderedClips.size
+
     /** Clips del carril superior: se usan para colocar las máscaras de cortinilla. */
     fun isOnTopLane(clip: Clip): Boolean = clip in topClips
 
@@ -63,8 +68,13 @@ class LaneLayout private constructor(
     companion object {
         fun of(clips: List<Clip>, totalDurationUs: Long): LaneLayout {
             val ordered = clips.sortedBy { it.timelineStartUs }
-            val topClips = ordered.filterIndexed { i, _ -> i % 2 == 0 }
-            val bottomClips = ordered.filterIndexed { i, _ -> i % 2 == 1 }
+            val topClips = mutableListOf<Clip>()
+            val bottomClips = mutableListOf<Clip>()
+            var onTop = true
+            ordered.forEachIndexed { index, clip ->
+                if (index > 0 && clip.transitionIn != null) onTop = !onTop
+                if (onTop) topClips += clip else bottomClips += clip
+            }
             return LaneLayout(
                 top = fill(topClips, totalDurationUs),
                 bottom = fill(bottomClips, totalDurationUs),

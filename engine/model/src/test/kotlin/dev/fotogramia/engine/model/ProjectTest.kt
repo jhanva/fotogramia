@@ -92,4 +92,35 @@ class ProjectTest {
         )
         assertThat(ProjectValidator.validate(broken)).containsExactly(ValidationError.UnexpectedOverlap("t1", "c2"))
     }
+
+    @Test
+    fun `la portada es el primer cuadro del primer clip visible`() {
+        val project = sample()
+        assertThat(project.cover).isEqualTo(Cover(project.media[0], 0))
+        val track = project.tracks.single()
+        val reordered = project.copy(
+            tracks = listOf(
+                track.copy(
+                    clips = listOf(
+                        track.clips[1].copy(timelineStartUs = 0, sourceStartUs = 700_000, transitionIn = null),
+                        track.clips[0].copy(timelineStartUs = 3_000_000),
+                    ),
+                ),
+            ),
+        )
+        assertThat(reordered.cover).isEqualTo(Cover(project.media[1], 700_000))
+        assertThat(project.copy(tracks = listOf(track.copy(hidden = true))).cover).isNull()
+        assertThat(project.copy(tracks = emptyList()).cover).isNull()
+    }
+
+    @Test
+    fun `solo hay audio audible con medios con sonido en una pista visible sin silenciar`() {
+        val project = sample()
+        assertThat(project.hasAudibleAudio).isFalse()
+        val withSound = project.copy(media = project.media.map { if (it.id == "mb") it.copy(hasAudio = true) else it })
+        assertThat(withSound.hasAudibleAudio).isTrue()
+        val track = withSound.tracks.single()
+        assertThat(withSound.copy(tracks = listOf(track.copy(muted = true))).hasAudibleAudio).isFalse()
+        assertThat(withSound.copy(tracks = listOf(track.copy(hidden = true))).hasAudibleAudio).isFalse()
+    }
 }

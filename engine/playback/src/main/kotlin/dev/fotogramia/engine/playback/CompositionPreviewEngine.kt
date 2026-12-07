@@ -3,12 +3,16 @@ package dev.fotogramia.engine.playback
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
 import android.view.SurfaceView
 import androidx.annotation.OptIn
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.MultipleInputVideoGraph
+import androidx.media3.transformer.Composition
 import androidx.media3.transformer.CompositionPlayer
 import dev.fotogramia.engine.model.Project
 import dev.fotogramia.engine.timeline.CompilationException
@@ -21,15 +25,41 @@ import kotlinx.coroutines.flow.update
 /**
  * Preview con [CompositionPlayer] de Media3. Debe usarse desde el hilo principal. La posición se
  * publica cada [POSITION_INTERVAL_MS] mientras reproduce.
+ *
+ * PoC 1 (Media3 1.11.1, S23 Ultra): con el grafo de varias entradas, que exigen las composiciones
+ * de dos secuencias, el reproductor deja de entregar cuadros después de un salto aunque informa
+ * READY; volver a cargar la composición en el mismo reproductor tampoco lo resuelve. Por eso se
+ * usa el grafo de una entrada mientras el proyecto cabe en un carril y, con dos carriles, cada
+ * salto crea un reproductor nuevo en la posición pedida (el caso que sí funciona, igual que al
+ * abrir el proyecto). Mientras se arrastra con dos carriles solo se actualiza la posición.
  */
 @OptIn(UnstableApi::class, ExperimentalApi::class) // androidx.annotation.OptIn: lo comprueba lint
-class CompositionPreviewEngine(context: Context) : PreviewEngine {
+class CompositionPreviewEngine(private val context: Context) : PreviewEngine {
 
-    private val player = CompositionPlayer.Builder(context).build()
     private val handler = Handler(Looper.getMainLooper())
     private val _state = MutableStateFlow(PlaybackState())
     override val state: StateFlow<PlaybackState> = _state.asStateFlow()
     private var attached: SurfaceView? = null
+    private var multiSequence = false
+    private var player: CompositionPlayer = createPlayer(multiSequence = false)
+    private var composition: Composition? = null
+
+    private val listener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            _state.update { it.copy(isPlaying = isPlaying) }
+            handler.removeCallbacks(positionTicker)
+            if (isPlaying) handler.post(positionTicker) else publishPosition()
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            _state.update { it.copy(isReady = playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) }
+            if (playbackState == Player.STATE_ENDED) publishPosition()
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            _state.update { it.copy(error = error.errorCodeName, isPlaying = false) }
+        }
+    }
 
     private val positionTicker = object : Runnable {
         override fun run() {
@@ -39,28 +69,38 @@ class CompositionPreviewEngine(context: Context) : PreviewEngine {
     }
 
     init {
-        player.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                _state.update { it.copy(isPlaying = isPlaying) }
-                handler.removeCallbacks(positionTicker)
-                if (isPlaying) handler.post(positionTicker) else publishPosition()
-            }
+        player.addListener(listener)
+    }
 
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                _state.update { it.copy(isReady = playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) }
-                if (playbackState == Player.STATE_ENDED) publishPosition()
-            }
+    private fun createPlayer(multiSequence: Boolean): CompositionPlayer {
+        val builder = CompositionPlayer.Builder(context)
+        if (multiSequence) builder.setVideoGraphFactory(MultipleInputVideoGraph.Factory())
+        return builder.build()
+    }
 
-            override fun onPlayerError(error: PlaybackException) {
-                _state.update { it.copy(error = error.errorCodeName, isPlaying = false) }
-            }
-        })
+    /** Cambia de reproductor si la composición necesita otro grafo de video. */
+    private fun ensurePlayer(needsMultiSequence: Boolean) {
+        if (needsMultiSequence == multiSequence) return
+        replacePlayer(needsMultiSequence)
+    }
+
+    private fun replacePlayer(needsMultiSequence: Boolean) {
+        handler.removeCallbacks(positionTicker)
+        player.removeListener(listener)
+        attached?.let(player::clearVideoSurfaceView)
+        player.release()
+        multiSequence = needsMultiSequence
+        player = createPlayer(needsMultiSequence)
+        player.addListener(listener)
+        attached?.let(player::setVideoSurfaceView)
+        _state.update { it.copy(isPlaying = false, isReady = false) }
     }
 
     override fun setProject(project: Project) {
         val hasClips = project.tracks.any { it.clips.isNotEmpty() }
         if (!hasClips) {
             player.stop()
+            composition = null
             _state.update { PlaybackState() }
             return
         }
@@ -70,7 +110,9 @@ class CompositionPreviewEngine(context: Context) : PreviewEngine {
             _state.update { it.copy(error = e.message) }
             return
         }
+        ensurePlayer(compiled.composition.sequences.size > 1)
         val keepUs = _state.value.positionUs.coerceIn(0, (project.durationUs - 1).coerceAtLeast(0))
+        composition = compiled.composition
         player.setComposition(compiled.composition, keepUs / 1000)
         player.prepare()
         _state.update { it.copy(durationUs = project.durationUs, positionUs = keepUs, error = null) }
@@ -89,21 +131,35 @@ class CompositionPreviewEngine(context: Context) : PreviewEngine {
     }
 
     override fun play() {
-        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+        if (player.playbackState == Player.STATE_ENDED) seekTo(0)
         player.play()
     }
 
     override fun pause() = player.pause()
 
     override fun seekTo(positionUs: Long, scrubbing: Boolean) {
-        if (player.isScrubbingModeEnabled != scrubbing) player.setScrubbingModeEnabled(scrubbing)
         val clamped = positionUs.coerceIn(0, (_state.value.durationUs - 1).coerceAtLeast(0))
-        player.seekTo(clamped / 1000)
+        val current = composition
+        if (multiSequence && current != null) {
+            if (!scrubbing) {
+                val started = SystemClock.elapsedRealtime()
+                val wasPlaying = player.playWhenReady
+                replacePlayer(needsMultiSequence = true)
+                player.setComposition(current, clamped / 1000)
+                player.prepare()
+                player.playWhenReady = wasPlaying
+                Log.d(TAG, "Salto con dos carriles: reproductor nuevo en ${SystemClock.elapsedRealtime() - started} ms")
+            }
+        } else {
+            if (player.isScrubbingModeEnabled != scrubbing) player.setScrubbingModeEnabled(scrubbing)
+            player.seekTo(clamped / 1000)
+        }
         _state.update { it.copy(positionUs = clamped) }
     }
 
     override fun release() {
         handler.removeCallbacks(positionTicker)
+        player.removeListener(listener)
         player.release()
     }
 
@@ -113,5 +169,6 @@ class CompositionPreviewEngine(context: Context) : PreviewEngine {
 
     private companion object {
         const val POSITION_INTERVAL_MS = 33L
+        const val TAG = "FotogramiaPreview"
     }
 }

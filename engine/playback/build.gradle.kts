@@ -10,3 +10,9 @@ dependencies {
     api(projects.engine.timeline)
     implementation(libs.kotlinx.coroutines.android)
 }
+
+dependencies {
+    androidTestImplementation(projects.core.testing)
+    androidTestImplementation(libs.truth)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
+}

@@ -54,15 +54,19 @@ object CompositionCompiler {
         }
 
         val layout = LaneLayout.of(clips, project.durationUs)
-        val withAudio = !track.muted && clips.any { clip -> project.mediaById(clip.mediaId)?.hasAudio == true }
+        val withAudio = project.hasAudibleAudio
         val trackTypes = if (withAudio) setOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO) else setOf(C.TRACK_TYPE_VIDEO)
         val top = buildLane(project, layout.top, layout, trackTypes, track.muted)
-        val bottom = buildLane(project, layout.bottom, layout, trackTypes, track.muted)
-        val composition = Composition.Builder(top, bottom)
-            .setVideoCompositorSettings(
-                TransitionCompositorSettings(project.canvas.width, project.canvas.height, layout),
-            )
-            .build()
+        val composition = if (layout.needsSecondLane) {
+            val bottom = buildLane(project, layout.bottom, layout, trackTypes, track.muted)
+            Composition.Builder(top, bottom)
+                .setVideoCompositorSettings(
+                    TransitionCompositorSettings(project.canvas.width, project.canvas.height, layout),
+                )
+                .build()
+        } else {
+            Composition.Builder(top).build()
+        }
         return CompiledComposition(composition, layout, withAudio)
     }
 
