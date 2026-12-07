@@ -34,8 +34,25 @@ LiteRT para IA local. Detalle y versiones verificadas en [docs/RESEARCH.md](docs
 
 ## Compilación
 
-Se documentará al crear el proyecto Gradle en la Fase 0. Requisitos previstos: JDK 17,
-Android SDK con plataformas 36 y 37, build-tools 36, NDK r30 LTS y CMake.
+Requisitos: JDK 17 y Android SDK con la plataforma 37.1 (Compose 1.13 la exige) y build-tools
+36. El NDK r30 LTS y CMake se usarán desde la Fase 4. Gradle se descarga con el wrapper.
+
+1. Crear `local.properties` con la ruta del SDK, por ejemplo
+   `sdk.dir=C\:\\Users\\<usuario>\\AppData\\Local\\Android\\Sdk`.
+2. Compilar, pasar lint y pruebas unitarias:
+
+   ```powershell
+   .\gradlew.bat build
+   ```
+
+3. Pruebas instrumentadas (exportan videos sintéticos y verifican sus cuadros) con un
+   dispositivo conectado:
+
+   ```powershell
+   .\gradlew.bat :engine:export:connectedDebugAndroidTest
+   ```
+
+4. Instalar la app de depuración: `.\gradlew.bat :app:installDebug`.
 
 ## Licencia
 
