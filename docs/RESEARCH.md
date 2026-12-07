@@ -1,0 +1,166 @@
+# Investigación técnica
+
+Fecha de la investigación: 2026-12-07. Cada dato indica su fuente. Lo que no se pudo verificar
+se marca como pendiente; no se completa de memoria.
+
+## 1. Entorno de desarrollo (máquina del autor, 2026-12-07)
+
+| Componente | Estado | Acción |
+|---|---|---|
+| JDK | OpenJDK 17.0.18 (Microsoft), `JAVA_HOME` definido | Suficiente: AGP 9.5 exige JDK 17 |
+| Android SDK | `%LOCALAPPDATA%\Android\Sdk`, sin `ANDROID_HOME` | Usar `local.properties` |
+| Plataformas | android-34, android-35 | Faltan android-36 (target obligatorio) y android-37 |
+| Build-tools | 34.0.0, 35.0.0, 37.0.0 | Falta 36.0.0 (por defecto en AGP 9.5) |
+| cmdline-tools | 12.0 | Suficiente |
+| platform-tools | adb 37.0.0 | Suficiente |
+| Emulador | 36.4.10, AVD Pixel 6 con imagen android-37 de 16 KB (x86_64) | Útil para 16 KB; no sirve para medir codecs |
+| NDK | No instalado | Instalar r30 LTS `30.0.16248370` |
+| CMake | No instalado | Instalar desde el SDK |
+| Gradle | Sin instalación global | Wrapper con Gradle 9.6.0 |
+| Android Studio | No instalado (configuración residual) | Recomendado: Rabbit 2 (2026.2.2 Patch 3) |
+| Dispositivo físico | Ninguno conectado | Galaxy S23 Ultra necesario para medir |
+
+Las instalaciones requieren permiso explícito del autor (ver `AGENTS.md`).
+
+## 2. Versiones verificadas
+
+| Pieza | Versión estable | Fuente |
+|---|---|---|
+| Media3 | 1.11.1; pre-release 1.12.0-rc01 (2026-11-25) | developer.android.com/jetpack/androidx/releases/media3 |
+| Android Gradle Plugin | 9.5.x; Gradle 9.6.0; JDK 17; API máx. 37; NDK por defecto 28.2.13676358 | developer.android.com/build/releases/gradle-plugin |
+| NDK | r30 LTS `30.0.16248370`; r31 beta 1 | developer.android.com/ndk/downloads |
+| Kotlin | 2.5.0 (2026-12-02) | kotlinlang.org/docs/releases.html |
+| Compose | ui/foundation/runtime 1.13.1; material3 1.5.0 | tabla de versiones de Jetpack (2026-12-03) |
+| Android Studio | Rabbit 2, 2026.2.2 Patch 3 | developer.android.com/studio/releases |
+| LiteRT | `com.google.ai.edge.litert:litert:2.3.0`, `litert-gpu` (API 24+) | developers.google.com/edge/litert |
+| MediaPipe Tasks | `com.google.mediapipe:tasks-vision` (versión no fijada en la página) | developers.google.com/edge/mediapipe |
+| whisper.cpp | Licencia MIT; ejemplo `examples/whisper.android` | github.com/ggml-org/whisper.cpp |
+| ONNX Runtime | Licencia MIT; versión Android pendiente | github.com/microsoft/onnxruntime |
+| FFmpeg | 9.1 "Gauss" (2026-11-20) | ffmpeg.org/download.html |
+
+Pendientes de resolver contra Maven al crear `gradle/libs.versions.toml`: BOM de Compose, Hilt,
+Room, DataStore, kotlinx-serialization, ONNX Runtime Android y MediaPipe Tasks.
+
+## 3. Requisitos de Google Play que condicionan el diseño
+
+- Desde el 2026-08-31 las apps nuevas y actualizaciones deben tener targetSdk 36
+  (developer.android.com/google/play/requirements/target-sdk).
+- Páginas de 16 KB: desde el 2027-02-01 no se pueden publicar actualizaciones sin soporte en
+  apps con target 35+. NDK r28+ y AGP 8.5.1+ (con bibliotecas sin comprimir) alinean por
+  defecto (developer.android.com/guide/practices/page-sizes). Verificación:
+  - `zipalign -c -P 16 -v 4 app.apk`
+  - `llvm-objdump -p lib.so | grep LOAD` (alineación 2**14 o mayor)
+  - `bundletool dump config --bundle=app.aab | grep alignment` (`PAGE_ALIGNMENT_16K`)
+  - `adb shell getconf PAGE_SIZE` en el dispositivo de prueba
+- Media3 1.9 subió su minSdk a 23; la página de versiones menciona además 24 sin fecha.
+  LiteRT exige 24. Decisión del proyecto: minSdk 29 (ADR-0007).
+
+## 4. Qué resuelve Media3
+
+Según developer.android.com/media/implement/editing-app, /media/media3/transformer y las notas
+de versión:
+
+- `Composition` con varias `EditedMediaItemSequence` que combinan video, imágenes y audio;
+  `EditedMediaItem` con `Effects`; recorte con `MediaItem.ClippingConfiguration`.
+- Preview en tiempo real de la misma `Composition` con `CompositionPlayer`. Se publicó en 1.9
+  como `@ExperimentalApi`; las notas posteriores no aclaran si dejó de serlo. Se trata como
+  inestable.
+- Composición de secuencias con `VideoCompositorSettings` (el demo de composición hace 2x2 y
+  PiP). `Composition.Builder.setVideoFrameAggregationParameters` (1.12.0-alpha01) corrige
+  caídas de cuadros en multi-secuencia.
+- Efectos: `Presentation`, `ScaleAndRotateTransformation`, `Crop`, `MatrixTransformation`,
+  `OverlayEffect` con `TextOverlay`, `DrawableOverlay` y `LottieOverlay` (módulo
+  `media3-effect-lottie` desde 1.10). Efectos propios con `GlEffect`, `GlShaderProgram` y
+  `BaseGlShaderProgram`.
+- Velocidad: `EditedMediaItem.Builder#setSpeed()` (1.9) y `setSpeed(SpeedParameters)` con
+  conservación de tono (1.11).
+- Audio: cadenas de `AudioProcessor`, `ChannelMixingAudioProcessor`, `DefaultAudioMixer`.
+- HDR: `HDR_MODE_KEEP_HDR`, tone mapping por OpenGL (API 29+) o por MediaCodec. La
+  documentación se contradice sobre la API mínima para conservar HDR: API 31 con
+  `FEATURE_HdrEditing` en una página y API 33 en otra. Se detectará en tiempo de ejecución.
+- Muxers: `InAppMp4Muxer` e `InAppFragmentedMp4Muxer`; edit lists MP4 experimentales
+  (`experimentalSetMp4EditListTrimEnabled`).
+- Extracción de cuadros: `androidx.media3.inspector.frame.FrameExtractor`
+  (`media3-inspector-frame`, 1.10+).
+- Codificador con fallback: `DefaultEncoderFactory`.
+- Media3 es Apache 2.0 (github.com/androidx/media).
+
+## 5. Qué necesita motor propio
+
+1. Documento de proyecto, pistas, EDL e historial: Media3 no los tiene. El motor propio compila
+   el documento a una `Composition`.
+2. Transiciones con solapamiento real: no hay API documentada. Se plantea colocar los clips
+   solapados en secuencias distintas y mezclarlos en un compositor GPU propio.
+3. Keyframes e interpolaciones (Bézier, spring, bounce, hold).
+4. Máscaras, chroma y luma key, modos de fusión, LUT .cube y catálogo de efectos con
+   manifiesto, como `GlShaderProgram` propios.
+5. Texto avanzado (multi-estilo, por letra, karaoke): render propio a textura.
+6. Timeline táctil con miniaturas y formas de onda.
+7. Reversa (pre-render con MediaCodec) y congelar cuadro (`FrameExtractor`).
+8. Curvas de velocidad: `setSpeed` es constante por ítem; se aproxima por segmentos o remapeo
+   temporal propio.
+9. Estabilización: estimación de movimiento propia.
+10. DSP de audio: EQ, compresor, limitador, ducking, normalización, BPM y medidores.
+11. Gestor de modelos, transcripción y segmentación.
+12. Persistencia atómica, recuperación y relocalización de medios.
+
+## 6. FFmpeg
+
+- FFmpegKit (arthenica) quedó archivado el 2026-07-02 y retirado oficialmente: descartado.
+- FFmpeg es LGPL 2.1+ salvo que se compile con partes GPL. Para usarlo en LGPL: sin
+  `--enable-gpl` ni `--enable-nonfree`, enlace dinámico, distribuir la fuente correspondiente
+  y cumplir la lista de ffmpeg.org/legal.html. La misma página advierte sobre patentes.
+- El módulo `decoder_ffmpeg` de Media3 solo decodifica audio (`FfmpegAudioRenderer`) y su
+  build documentado es para Linux o macOS con FFmpeg 6.0.
+- Decisión: no incluir FFmpeg salvo que la PoC 6 lo justifique (ADR-0010).
+
+## 7. IA local
+
+- whisper.cpp (MIT): tabla oficial de disco y memoria: tiny 75 MiB / ~273 MB, base 142 MiB /
+  ~388 MB, small 466 MiB / ~852 MB, medium 1.5 GiB / ~2.1 GB. Cuantización q5_0 documentada.
+  Timestamps por palabra con `-ml 1`, marcado como experimental. VAD con Silero.
+- MediaPipe Tasks para Android: Face Detector, Face Landmarker, Image Segmenter, Interactive
+  Segmenter, Object Detector, Pose Landmarker, Audio Classifier, entre otras. Internamente
+  ejecutan LiteRT.
+- Image Segmenter: SelfieSegmenter 256x256 (latencia en Pixel 6 según Google: ~33 ms CPU),
+  HairSegmenter, SelfieMulticlass, DeepLab-V3. La página no indica licencias de los modelos:
+  se verificarán una por una antes de integrarlos.
+- LiteRT 2.3.0 con aceleración CPU, GPU y NPU.
+- ONNX Runtime (MIT): solo si un modelo necesario no existe en formato LiteRT.
+
+## 8. Viabilidad en un móvil
+
+Viable con trabajo propio: núcleo de edición, multipista, texto, efectos GPU, LUT, máscaras
+geométricas, chroma key, transiciones, keyframes, audio multipista con DSP básico, plantillas,
+subtítulos con whisper base o small, segmentación de personas, detección facial, reencuadre por
+detección, eliminación de silencios, BPM, cortes por reglas, export 1080p y 4K donde el
+codificador lo soporte.
+
+Viable con limitaciones a medir:
+- Preview de proyectos complejos: resolución reducida o proxies. El export no hereda la
+  reducción, pero puede ser más lento que tiempo real.
+- Reversa, estabilización y rampas de velocidad finas: pre-render o proxies.
+- Transcripción: small necesita ~852 MB; en gama media se usará base o tiny.
+- Timestamps por palabra experimentales: el karaoke puede requerir ajuste manual.
+- HDR real según API, codificador y `FEATURE_HdrEditing`.
+- Seguimiento: viable para caras y personas; objeto arbitrario requiere evaluar un modelo.
+- Reducción de ruido de audio: DSP clásico o modelo pequeño con licencia verificada.
+
+Probablemente no viable o solo experimental, pendiente de benchmark (no se elimina del
+alcance): superresolución de video completo, interpolación de cuadros e inpainting de video.
+
+## 9. Riesgos
+
+| Riesgo | Mitigación |
+|---|---|
+| `CompositionPlayer` experimental; 1.12 ya elimina APIs | Aislar tras `PreviewEngine`, fijar versión, plan B con pipeline propio |
+| Transiciones sin API pública suficiente | PoC 2 al inicio; si falla, compositor EGL propio |
+| Fragmentación de codecs | `MediaCodecList`, fallback del encoder, matriz de dispositivos |
+| Memoria nativa (texturas, modelos) | Límites por proyecto, liberación explícita, Perfetto |
+| Licencias de modelos y fuentes | `docs/LICENSES.md` con origen y hash |
+| Un solo dispositivo de referencia | Conseguir uno de gama media; documentar la cobertura real |
+| Patentes de codecs | Codecs del sistema vía MediaCodec |
+
+## 10. Resultados de pruebas de concepto
+
+Se completará con cada PoC de la Fase 0 (ver `docs/ROADMAP.md`).

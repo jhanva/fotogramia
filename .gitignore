@@ -1,0 +1,31 @@
+# Gradle y compilación
+.gradle/
+build/
+.kotlin/
+.externalNativeBuild/
+.cxx/
+captures/
+
+# Android Studio / IntelliJ
+.idea/
+!.idea/codeStyles/
+*.iml
+
+# Configuración local y secretos
+local.properties
+*.keystore
+*.jks
+keystore.properties
+.claude/settings.local.json
+.claude/skills/
+
+# Temporales
+tmp/
+*.log
+
+# Modelos de IA descargados o importados (se registran en docs/AI_MODELS.md)
+models/
+*.tflite
+*.onnx
+*.gguf
+ggml-*.bin

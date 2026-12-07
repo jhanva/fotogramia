@@ -1,0 +1,65 @@
+# Hoja de ruta
+
+Plan aprobado el 2026-12-07. Cada fase termina con: compila, pruebas verdes, APK instalable,
+export verificado automáticamente y `docs/PROGRESS.md` actualizado. Ningún requisito se
+elimina; lo no viable se documenta con su experimento en `docs/FEATURE_MATRIX.md`.
+
+## Fase 0 - Fundamentos e investigación ejecutable
+
+- Instalar las herramientas aprobadas (plataformas 36 y 37, build-tools 36, NDK r30, CMake).
+- Esqueleto Gradle Kotlin DSL con `build-logic/` (convention plugins) y
+  `gradle/libs.versions.toml` con versiones resueltas contra Maven.
+- Módulos base: `app`, `core/*`, `engine/model`, `engine/playback`, `engine/rendering`,
+  `engine/export`.
+- Pruebas de concepto, cada una con criterio medible:
+  1. **Multipista en preview**: 3 videos 1080p + 1 imagen + texto en `CompositionPlayer` con
+     compositor propio. Éxito: 30 fps sostenidos en S23 Ultra (Perfetto) y seek < 150 ms.
+  2. **Transición con solapamiento real** (crossfade y wipe por shader) en preview y export,
+     validando automáticamente los cuadros exportados.
+  3. **Coherencia preview/export**: PSNR mínimo acordado entre cuadros y desfase A/V menor a
+     un cuadro.
+  4. **Keyframes en un efecto propio** animado por curva Bézier, idéntico en el export.
+  5. **Export 4K60 HEVC** y detección de capacidades con `MediaCodecList`; tiempo y
+     temperatura.
+  6. **Cobertura de formatos de entrada** con MediaCodec (H.264, HEVC, VP9, AV1, AAC, MP3,
+     Opus, FLAC, HDR10, HLG). Decide ADR-0010.
+  7. **whisper.cpp en arm64**: base y small cuantizados, español e inglés, factor de tiempo
+     real, memoria pico, timestamps por palabra, alineación 16 KB.
+  8. **Segmentación de personas por cuadro** aplicada como máscara en el export.
+  9. **Timeline Compose** con 200 clips a 60 fps en scroll y zoom (Macrobenchmark).
+- Puerta de decisión: si fallan las PoC 1 a 3, se activa el plan B de ADR-0002 antes de
+  seguir.
+
+## Fase 1 - Editor mínimo real
+
+Photo Picker y SAF; modelo de proyecto y EDL con pruebas; comandos con undo/redo; timeline de
+una pista con recortar, dividir, unir, borrar y duplicar; preview y seek; persistencia atómica
+y recuperación; export 1080p H.264/AAC con progreso, cancelación, notificación, falta de espacio,
+galería y Sharesheet.
+
+## Fase 2 - Multipista y composición
+
+Pistas de video, imagen, texto y audio; capas, PiP y pantalla dividida; transformaciones y
+aspectos; fondos sólido, degradado y desenfocado; transiciones con solapamiento; máscaras
+geométricas y chroma key; texto con estilos; audio multipista con volumen y fades; miniaturas y
+formas de onda.
+
+## Fase 3 - Animación y acabado
+
+Keyframes con editor de curvas; catálogo de shaders con manifiestos; LUT .cube; velocidad
+variable y rampas; congelar y reversa; mezclador con EQ, compresor, limitador y ducking;
+animaciones de texto; plantillas y guardar como plantilla; export 4K, HEVC y HDR según
+capacidades.
+
+## Fase 4 - IA local
+
+Gestor de modelos (tamaño, versión, licencia, SHA-256, memoria, aceleración); whisper.cpp con
+SRT/VTT y karaoke; segmentación y fondo; detección facial y reencuadre; silencios, escenas, BPM
+y cortes por reglas; estabilización. Superresolución, interpolación e inpainting solo con
+benchmark favorable.
+
+## Fase 5 - Producción
+
+Rendimiento (Macrobenchmark, Perfetto), seguridad (archivos malformados, zips, URIs),
+accesibilidad, compatibilidad, regresión visual, APK y AAB firmados, auditoría de 16 KB y de
+licencias, documentación completa y matriz de funciones.
