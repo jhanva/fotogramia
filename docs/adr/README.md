@@ -6,7 +6,7 @@ sustituya; no se reescribe.
 | ADR | Título | Estado |
 |---|---|---|
 | [0001](0001-modelo-de-proyecto-propio.md) | Modelo de proyecto propio como fuente de verdad | Aceptada |
-| [0002](0002-media3-como-motor-base.md) | Media3 Transformer y CompositionPlayer como motor base | Aceptada, condicionada a las PoC 1 a 3 |
+| [0002](0002-media3-como-motor-base.md) | Media3 Transformer y CompositionPlayer como motor base | Aceptada (PoC 2, 4 y 5 superadas) |
 | [0003](0003-comandos-reversibles.md) | Comandos reversibles e historial | Aceptada |
 | [0004](0004-persistencia.md) | Persistencia en archivos con índice en Room | Aceptada |
 | [0005](0005-efectos-glsl-con-manifiesto.md) | Efectos como shaders propios con manifiesto | Aceptada |

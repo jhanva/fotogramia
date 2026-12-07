@@ -9,18 +9,22 @@ se marca como pendiente; no se completa de memoria.
 |---|---|---|
 | JDK | OpenJDK 17.0.18 (Microsoft), `JAVA_HOME` definido | Suficiente: AGP 9.5 exige JDK 17 |
 | Android SDK | `%LOCALAPPDATA%\Android\Sdk`, sin `ANDROID_HOME` | Usar `local.properties` |
-| Plataformas | android-34, android-35 | Faltan android-36 (target obligatorio) y android-37 |
-| Build-tools | 34.0.0, 35.0.0, 37.0.0 | Falta 36.0.0 (por defecto en AGP 9.5) |
+| Plataformas | android-34, 35, 36 y 37.0 | Instaladas 36 y 37.0 el 2026-12-07 |
+| Build-tools | 34.0.0, 35.0.0, 36.0.0, 37.0.0 | Instalada 36.0.0 el 2026-12-07 |
 | cmdline-tools | 12.0 | Suficiente |
 | platform-tools | adb 37.0.0 | Suficiente |
 | Emulador | 36.4.10, AVD Pixel 6 con imagen android-37 de 16 KB (x86_64) | Útil para 16 KB; no sirve para medir codecs |
-| NDK | No instalado | Instalar r30 LTS `30.0.16248370` |
-| CMake | No instalado | Instalar desde el SDK |
+| NDK | r30 LTS `30.0.16248370` | Instalado el 2026-12-07 |
+| CMake | 4.1.2 (del SDK) | Instalado el 2026-12-07 |
 | Gradle | Sin instalación global | Wrapper con Gradle 9.6.0 |
-| Android Studio | No instalado (configuración residual) | Recomendado: Rabbit 2 (2026.2.2 Patch 3) |
+| Android Studio | Rabbit 2, 2026.2.2 Patch 3 (build 262.10968.63.2622.17032966) | Instalado con winget el 2026-12-07 |
 | Dispositivo físico | Ninguno conectado | Galaxy S23 Ultra necesario para medir |
 
-Las instalaciones requieren permiso explícito del autor (ver `AGENTS.md`).
+Las instalaciones requieren permiso explícito del autor (ver `AGENTS.md`). Verificación de
+integridad de lo instalado el 2026-12-07: el instalador de Android Studio coincide con el SHA-256
+del manifiesto de winget (`0e790c95...29134c7fd`) y `studio64.exe`, `cmake.exe` y `clang.exe`
+del NDK tienen firma Authenticode válida de Google LLC. Los paquetes del SDK se descargaron con
+`sdkmanager` desde el repositorio oficial de Google.
 
 ## 2. Versiones verificadas
 
@@ -163,4 +167,38 @@ alcance): superresolución de video completo, interpolación de cuadros e inpain
 
 ## 10. Resultados de pruebas de concepto
 
-Se completará con cada PoC de la Fase 0 (ver `docs/ROADMAP.md`).
+Ejecutadas el 2026-12-07 en Galaxy S23 Ultra (SM-S918B, Snapdragon 8 Gen 2, Android 17, API 37)
+con `.\gradlew.bat :engine:export:connectedDebugAndroidTest`: 7 pruebas, 0 fallos. Los colores
+se leen del archivo exportado con `MediaMetadataRetriever`.
+
+| PoC | Estado | Evidencia |
+|---|---|---|
+| 1. Multipista en preview | Pasa a Fase 1 | Requiere el reproductor del editor (`CompositionPlayer`) |
+| 2. Transición con solapamiento real | **Superada** | Fundido rojo a azul: rgb(255,1,0) a 1,0 s, rgb(129,1,128) a 2,5 s, rgb(1,0,255) a 4,0 s. Cortinilla a 2,5 s: izquierda rgb(1,0,255), derecha rgb(255,1,0) |
+| 3. Coherencia preview/export | Pasa a Fase 1 | Necesita el preview para comparar cuadros |
+| 4. Keyframes en shader propio | **Superada** | Gris 40 con brillo de 0 a 0,5 en 2 s, clip que empieza en 1 s: 44 a 1,05 s, 104 a 2,0 s, 166 a 3,5 s (esperado 41, 104, 168). Confirma que la base de tiempos de los efectos es el inicio del clip en la timeline |
+| 5. Export 4K60 HEVC | **Superada** | 5 s de 3840x2160 a 60 fps con efecto animado en 2388 ms con `c2.qti.hevc.encoder`. Fuente sintética fija: no incluye decodificación de video real |
+| 6. Formatos de entrada | Detección superada | Decodificadores por hardware para H.264, HEVC, VP9 y AV1, todos hasta 4K60. Prueba con archivos reales en Fase 1 (importación) |
+| 7. whisper.cpp | Pasa a Fase 4 | Requiere autorización para agregar el modelo |
+| 8. Segmentación | Pasa a Fase 4 | Requiere autorización para agregar el modelo |
+| 9. Timeline con 200 clips | Pasa a Fase 1 | Se mide con la timeline real |
+
+Hallazgos de las pruebas:
+- El brillo aditivo da 40 + 0,25 x 255 = 104 exacto: en SDR los shaders propios reciben el
+  color con la codificación de pantalla (no lineal), al contrario de lo que sugiere la
+  documentación de los shaders internos de Media3. Los efectos de color se diseñarán con esa
+  convención y una prueba golden por efecto.
+- Codificadores por hardware del S23 Ultra: `c2.qti.avc.encoder` y `c2.qti.hevc.encoder` hasta
+  4K60; `c2.qti.hevc.encoder.hdr` es el único con `FEATURE_HdrEditing`. AV1 y VP9 solo por
+  software.
+- El emparejamiento por depuración inalámbrica crea dos transportes adb para el mismo teléfono;
+  Gradle falla con dos. Se deja uno solo con `adb disconnect <ip:puerto>`.
+
+Hallazgos verificados en el código fuente de Media3 1.11.1:
+- `DefaultVideoCompositor` dibuja la primera secuencia encima, con mezcla alfa, y la usa como
+  primaria para los tiempos y el tamaño de salida. Por eso ambos carriles cubren toda la
+  duración con huecos (`EditedMediaItemSequence.Builder.addGap`).
+- `VideoCompositorSettings.getOverlaySettings(inputId, presentationTimeUs)` permite variar la
+  opacidad por cuadro (`StaticOverlaySettings.setAlphaScale`), suficiente para fundidos.
+- `ExportResult.durationMs` está obsoleto; se usa `approximateDurationMs`.
+- Compose 1.13.1 exige `compileSdk` 37 con revisión menor 1 (`compileSdkMinor = 1`).
