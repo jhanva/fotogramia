@@ -1,0 +1,186 @@
+package dev.fotogramia.feature.export
+
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.fotogramia.core.designsystem.FotogramiaColors
+import dev.fotogramia.core.designsystem.FotogramiaIcons
+import dev.fotogramia.core.designsystem.FotogramiaShapes
+import dev.fotogramia.core.designsystem.FotogramiaSpacing
+import dev.fotogramia.core.designsystem.TimeFormat
+import dev.fotogramia.engine.export.VideoCodec
+import java.util.Locale
+
+@Composable
+fun ExportRoute(onBack: () -> Unit, viewModel: ExportViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // El permiso de notificaciones es opcional: sin él la exportación funciona igual.
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.start() }
+
+    ExportScreen(
+        state = state,
+        otherExportRunning = viewModel.otherExportRunning,
+        onBack = onBack,
+        onSelectCodec = viewModel::selectCodec,
+        onStart = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                viewModel.start()
+            }
+        },
+        onCancel = viewModel::cancel,
+        onShare = { job ->
+            val send = Intent(Intent.ACTION_SEND)
+                .setType("video/mp4")
+                .putExtra(Intent.EXTRA_STREAM, job.uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.startActivity(Intent.createChooser(send, "Compartir video"))
+        },
+        onOpen = { job ->
+            val view = Intent(Intent.ACTION_VIEW).setDataAndType(job.uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            try {
+                context.startActivity(view)
+            } catch (e: ActivityNotFoundException) {
+                // Sin reproductor instalado: el video sigue en la galería.
+            }
+        },
+        onDone = {
+            viewModel.acknowledge()
+            onBack()
+        },
+    )
+}
+
+@Composable
+fun ExportScreen(
+    state: ExportUiState,
+    otherExportRunning: Boolean,
+    onBack: () -> Unit,
+    onSelectCodec: (VideoCodec) -> Unit,
+    onStart: () -> Unit,
+    onCancel: () -> Unit,
+    onShare: (ExportJobState.Succeeded) -> Unit,
+    onOpen: (ExportJobState.Succeeded) -> Unit,
+    onDone: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxSize().background(FotogramiaColors.Background).statusBarsPadding().navigationBarsPadding(),
+    ) {
+        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(FotogramiaIcons.Back, contentDescription = "Volver al editor") }
+            Text("Exportar", style = MaterialTheme.typography.titleMedium)
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(FotogramiaSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.lg),
+        ) {
+            state.loadError?.let { Text(it, color = FotogramiaColors.Negative) }
+            val summary = state.summary ?: return@Column
+            Column(
+                Modifier.fillMaxWidth().background(FotogramiaColors.Surface, RoundedCornerShape(FotogramiaShapes.cornerMedium)).padding(FotogramiaSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.xs),
+            ) {
+                Text(summary.name, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "${TimeFormat.duration(summary.durationUs)} · ${summary.width}×${summary.height} · ${String.format(Locale.ROOT, "%.0f", summary.frameRate)} fps",
+                    color = FotogramiaColors.TextSecondary,
+                )
+                Text("MP4 con audio AAC · tamaño estimado hasta ${ExportPlanning.formatBytes(summary.estimatedBytes)}", color = FotogramiaColors.TextSecondary)
+            }
+
+            when (val job = state.job) {
+                ExportJobState.Idle -> {
+                    if (state.codecs.size > 1) {
+                        Text("Códec de video", style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
+                            state.codecs.forEach { codec ->
+                                FilterChip(
+                                    selected = codec == state.codec,
+                                    onClick = { onSelectCodec(codec) },
+                                    label = { Text(if (codec == VideoCodec.H264) "H.264 (más compatible)" else "HEVC (más ligero)") },
+                                )
+                            }
+                        }
+                    }
+                    if (otherExportRunning) {
+                        Text("Ya hay otra exportación en curso. Espera a que termine.", color = FotogramiaColors.TextSecondary)
+                    }
+                    Button(
+                        onClick = onStart,
+                        enabled = !otherExportRunning && summary.durationUs > 0,
+                        colors = ButtonDefaults.buttonColors(containerColor = FotogramiaColors.Accent, contentColor = FotogramiaColors.OnAccent),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Exportar video") }
+                }
+                is ExportJobState.Running -> {
+                    Text("Exportando… ${job.progress} %", style = MaterialTheme.typography.titleSmall)
+                    LinearProgressIndicator(
+                        progress = { job.progress / 100f },
+                        color = FotogramiaColors.Accent,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        "Puedes salir de esta pantalla: la exportación continúa en segundo plano.",
+                        color = FotogramiaColors.TextSecondary,
+                    )
+                    OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancelar") }
+                }
+                is ExportJobState.Succeeded -> {
+                    Text("Video guardado en Películas/fotogramia", style = MaterialTheme.typography.titleSmall, color = FotogramiaColors.Positive)
+                    Text("${job.displayName} · ${ExportPlanning.formatBytes(job.sizeBytes)}", color = FotogramiaColors.TextSecondary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
+                        Button(
+                            onClick = { onShare(job) },
+                            colors = ButtonDefaults.buttonColors(containerColor = FotogramiaColors.Accent, contentColor = FotogramiaColors.OnAccent),
+                        ) { Text("Compartir") }
+                        OutlinedButton(onClick = { onOpen(job) }) { Text("Abrir") }
+                        OutlinedButton(onClick = onDone) { Text("Listo") }
+                    }
+                }
+                is ExportJobState.Failed -> {
+                    Text(job.message, color = FotogramiaColors.Negative)
+                    Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Reintentar") }
+                }
+                is ExportJobState.Cancelled -> {
+                    Text("Exportación cancelada", color = FotogramiaColors.TextSecondary)
+                    Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Exportar de nuevo") }
+                }
+            }
+            Spacer(Modifier.height(FotogramiaSpacing.sm))
+        }
+    }
+}

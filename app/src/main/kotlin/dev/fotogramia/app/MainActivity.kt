@@ -6,9 +6,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import dagger.hilt.android.AndroidEntryPoint
 import dev.fotogramia.core.designsystem.FotogramiaTheme
+import dev.fotogramia.core.media.ThumbnailCache
+import javax.inject.Inject
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject lateinit var thumbnails: ThumbnailCache
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -16,7 +23,7 @@ class MainActivity : ComponentActivity() {
             FotogramiaTheme {
                 // Surface fija el color de contenido del tema para todo el texto de la pantalla.
                 Surface(color = MaterialTheme.colorScheme.background) {
-                    CapabilitiesScreen()
+                    FotogramiaNavHost(thumbnails)
                 }
             }
         }

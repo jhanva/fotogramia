@@ -126,4 +126,27 @@ class EditCommandTest {
         val locked = project.copy(tracks = project.tracks.map { it.copy(locked = true) })
         EditCommand.Delete("a").apply(locked)
     }
+
+    @Test
+    fun `silenciar la pista cambia solo esa bandera`() {
+        val project = EditCommand.SetTrackMuted("main", true).apply(withTwoClips())
+        assertThat(project.tracks.single().muted).isTrue()
+        assertThat(project.clips()).isEqualTo(withTwoClips().clips())
+    }
+
+    @Test
+    fun `reemplazar un medio conserva su identificador y exige cubrir los clips`() {
+        val project = withTwoClips()
+        val longer = MediaRef("otro", "content://nuevo", MediaKind.VIDEO, durationUs = 12_000_000, hasAudio = false)
+        val replaced = EditCommand.ReplaceMedia("v", longer).apply(project)
+        assertThat(replaced.mediaById("v")!!.uri).isEqualTo("content://nuevo")
+        assertThat(replaced.mediaById("otro")).isNull()
+        assertThat(replaced.clips()).isEqualTo(project.clips())
+
+        val shorter = longer.copy(durationUs = 5_000_000)
+        val failure = runCatching { EditCommand.ReplaceMedia("v", shorter).apply(project) }.exceptionOrNull()
+        assertThat(failure).isInstanceOf(EditException::class.java)
+        val wrongKind = runCatching { EditCommand.ReplaceMedia("i", longer).apply(project) }.exceptionOrNull()
+        assertThat(wrongKind).isInstanceOf(EditException::class.java)
+    }
 }

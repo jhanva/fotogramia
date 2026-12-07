@@ -1,0 +1,15 @@
+plugins {
+    alias(libs.plugins.fotogramia.android.feature)
+}
+
+android {
+    namespace = "dev.fotogramia.feature.export"
+}
+
+dependencies {
+    implementation(projects.core.common)
+    implementation(projects.core.storage)
+    implementation(projects.engine.export)
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+}

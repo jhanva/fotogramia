@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.fotogramia.android.application)
     alias(libs.plugins.fotogramia.android.compose)
+    alias(libs.plugins.fotogramia.android.hilt)
 }
 
 android {
@@ -20,8 +21,17 @@ android {
 }
 
 dependencies {
+    implementation(projects.core.common)
     implementation(projects.core.designsystem)
+    implementation(projects.core.media)
+    implementation(projects.core.storage)
     implementation(projects.engine.export)
+    implementation(projects.engine.playback)
+    implementation(projects.feature.projects)
+    implementation(projects.feature.editor)
+    implementation(projects.feature.export)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

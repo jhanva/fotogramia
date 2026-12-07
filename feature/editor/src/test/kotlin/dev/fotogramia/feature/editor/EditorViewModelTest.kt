@@ -1,0 +1,181 @@
+package dev.fotogramia.feature.editor
+
+import android.net.Uri
+import android.view.SurfaceView
+import androidx.lifecycle.SavedStateHandle
+import com.google.common.truth.Truth.assertThat
+import dev.fotogramia.core.common.AppDispatchers
+import dev.fotogramia.core.media.MediaAccess
+import dev.fotogramia.core.media.MediaProbe
+import dev.fotogramia.core.media.ProbedMedia
+import dev.fotogramia.core.storage.ProjectStore
+import dev.fotogramia.engine.model.CanvasPreset
+import dev.fotogramia.engine.model.Clip
+import dev.fotogramia.engine.model.MediaKind
+import dev.fotogramia.engine.model.MediaRef
+import dev.fotogramia.engine.model.NewProject
+import dev.fotogramia.engine.model.Project
+import dev.fotogramia.engine.model.TransitionType
+import dev.fotogramia.engine.playback.PlaybackState
+import dev.fotogramia.engine.playback.PreviewEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/** Dobles de prueba: solo existen en las pruebas, nunca en producción. */
+private class FakePreview : PreviewEngine {
+    val projects = mutableListOf<Project>()
+    override val state = MutableStateFlow(PlaybackState())
+    override fun setProject(project: Project) {
+        projects += project
+        state.update { it.copy(durationUs = project.durationUs) }
+    }
+    override fun attach(surfaceView: SurfaceView) = Unit
+    override fun detach(surfaceView: SurfaceView) = Unit
+    override fun play() = state.update { it.copy(isPlaying = true) }
+    override fun pause() = state.update { it.copy(isPlaying = false) }
+    override fun seekTo(positionUs: Long, scrubbing: Boolean) = state.update { it.copy(positionUs = positionUs) }
+    override fun release() = Unit
+}
+
+private class FakeAccess(var missing: Set<String> = emptySet()) : MediaAccess {
+    override fun persistReadPermission(uri: Uri) = true
+    override suspend fun isAvailable(uri: Uri) = true
+    override suspend fun missing(media: List<MediaRef>) = missing.intersect(media.map { it.id }.toSet())
+}
+
+private class UnusedProbe : MediaProbe {
+    override suspend fun probe(uri: Uri, id: String): ProbedMedia = error("No se usa en estas pruebas")
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class EditorViewModelTest {
+
+    @get:Rule val folder = TemporaryFolder()
+    private val dispatcher = StandardTestDispatcher()
+    private lateinit var store: ProjectStore
+    private val preview = FakePreview()
+    private val access = FakeAccess()
+    private var counter = 0
+
+    private val video = MediaRef("v", "content://v", MediaKind.VIDEO, durationUs = 10_000_000, hasAudio = true)
+    private val image = MediaRef("i", "content://i", MediaKind.IMAGE, durationUs = 0)
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+        store = ProjectStore(folder.root)
+        val base = NewProject.create("p", "Prueba", CanvasPreset.VERTICAL)
+        val clips = listOf(
+            Clip("a", "v", 0, 0, 10_000_000),
+            Clip("b", "i", 10_000_000, 0, 3_000_000),
+        )
+        store.save(base.copy(media = listOf(video, image), tracks = listOf(base.tracks.single().copy(clips = clips))))
+    }
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun viewModel() = EditorViewModel(
+        SavedStateHandle(mapOf(EditorViewModel.ARG_PROJECT_ID to "p")),
+        store, UnusedProbe(), access, preview,
+        AppDispatchers(dispatcher, dispatcher),
+    ) { "n${++counter}" }
+
+    @Test
+    fun `al abrir carga el proyecto y lo envía a la previsualización`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertThat(vm.state.value.project?.name).isEqualTo("Prueba")
+        assertThat(preview.projects.last().durationUs).isEqualTo(13_000_000)
+        assertThat(vm.state.value.canUndo).isFalse()
+    }
+
+    @Test
+    fun `dividir en el cabezal, deshacer y rehacer, con autoguardado`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.seekTo(4_000_000, scrubbing = false)
+        vm.splitAtPlayhead()
+        advanceUntilIdle()
+        assertThat(vm.state.value.mainTrack!!.clips.map { it.id }).containsExactly("a", "n1", "b").inOrder()
+        assertThat(store.load("p").project.tracks.single().clips).hasSize(3)
+        assertThat(vm.state.value.undoLabel).isEqualTo("Dividir")
+
+        vm.undo()
+        advanceUntilIdle()
+        assertThat(vm.state.value.mainTrack!!.clips).hasSize(2)
+        assertThat(store.load("p").project.tracks.single().clips).hasSize(2)
+
+        vm.redo()
+        advanceUntilIdle()
+        assertThat(vm.state.value.mainTrack!!.clips).hasSize(3)
+    }
+
+    @Test
+    fun `borrar y duplicar actúan sobre la selección`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.select("b")
+        vm.duplicateSelected()
+        assertThat(vm.state.value.selectedClipId).isEqualTo("n1")
+        assertThat(vm.state.value.project!!.durationUs).isEqualTo(16_000_000)
+        vm.deleteSelected()
+        assertThat(vm.state.value.selectedClipId).isNull()
+        assertThat(vm.state.value.project!!.durationUs).isEqualTo(13_000_000)
+    }
+
+    @Test
+    fun `la transición usa la duración por defecto y el primer clip la rechaza`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.select("a")
+        vm.setTransition(TransitionType.CROSSFADE)
+        assertThat(vm.state.value.message).isEqualTo("El primer clip no admite transición de entrada")
+        vm.consumeMessage()
+        vm.select("b")
+        vm.setTransition(TransitionType.CROSSFADE)
+        assertThat(vm.state.value.selectedClip!!.transitionIn!!.durationUs).isEqualTo(EditorViewModel.DEFAULT_TRANSITION_US)
+        assertThat(vm.state.value.project!!.durationUs).isEqualTo(12_500_000)
+    }
+
+    @Test
+    fun `un error de edición se muestra como mensaje sin cambiar el historial`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.seekTo(10_000, scrubbing = false)
+        vm.splitAtPlayhead()
+        assertThat(vm.state.value.message).isEqualTo("El punto de corte está demasiado cerca de un extremo")
+        assertThat(vm.state.value.canUndo).isFalse()
+    }
+
+    @Test
+    fun `con medios faltantes no se compila la previsualización`() = runTest(dispatcher) {
+        access.missing = setOf("v")
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertThat(vm.state.value.missingMediaIds).containsExactly("v")
+        assertThat(preview.projects).isEmpty()
+    }
+
+    @Test
+    fun `silenciar la pista principal es deshacible`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.toggleMainTrackMuted()
+        assertThat(vm.state.value.mainTrack!!.muted).isTrue()
+        vm.undo()
+        assertThat(vm.state.value.mainTrack!!.muted).isFalse()
+    }
+}

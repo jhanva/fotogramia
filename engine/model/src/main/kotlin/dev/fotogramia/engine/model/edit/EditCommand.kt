@@ -176,6 +176,35 @@ sealed interface EditCommand {
         }
     }
 
+    /** Silencia o activa el audio de una pista entera. */
+    data class SetTrackMuted(val trackId: String, val muted: Boolean) : EditCommand {
+        override val label = if (muted) "Silenciar pista" else "Activar audio de la pista"
+
+        override fun apply(project: Project): Project {
+            if (project.tracks.none { it.id == trackId }) throw EditException("Pista inexistente: $trackId")
+            return project.copy(tracks = project.tracks.map { if (it.id == trackId) it.copy(muted = muted) else it })
+        }
+    }
+
+    /**
+     * Relocaliza un medio faltante: cambia la URI y los metadatos de [mediaId] sin tocar los clips.
+     * El nuevo medio debe ser de la misma clase y cubrir todos los rangos que usan los clips.
+     */
+    data class ReplaceMedia(val mediaId: String, val replacement: MediaRef) : EditCommand {
+        override val label = "Reemplazar medio"
+
+        override fun apply(project: Project): Project {
+            val current = project.mediaById(mediaId) ?: throw EditException("Medio inexistente: $mediaId")
+            if (replacement.kind != current.kind) throw EditException("El reemplazo debe ser del mismo tipo de medio")
+            if (current.kind != MediaKind.IMAGE) {
+                val neededUs = project.tracks.flatMap { it.clips }.filter { it.mediaId == mediaId }.maxOfOrNull { it.sourceEndUs } ?: 0L
+                if (replacement.durationUs < neededUs) throw EditException("El reemplazo es más corto que lo que usan los clips")
+            }
+            val updated = replacement.copy(id = mediaId)
+            return project.copy(media = project.media.map { if (it.id == mediaId) updated else it })
+        }
+    }
+
     companion object {
         const val DEFAULT_IMAGE_DURATION_US = 3_000_000L
     }
