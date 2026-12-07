@@ -82,6 +82,19 @@ object FotogramiaIcons {
         moveTo(13f, 6f); lineTo(21f, 6f); lineTo(21f, 18f); lineTo(13f, 18f); close()
         moveTo(9f, 12f); lineTo(15f, 12f)
     }
+    val Check = stroked("check") { moveTo(5f, 12.5f); lineTo(10f, 17.5f); lineTo(19f, 7f) }
+    val Fullscreen = stroked("fullscreen") {
+        moveTo(4f, 9f); lineTo(4f, 4f); lineTo(9f, 4f); moveTo(15f, 4f); lineTo(20f, 4f); lineTo(20f, 9f)
+        moveTo(20f, 15f); lineTo(20f, 20f); lineTo(15f, 20f); moveTo(9f, 20f); lineTo(4f, 20f); lineTo(4f, 15f)
+    }
+    val FullscreenExit = stroked("fullscreen_exit") {
+        moveTo(9f, 4f); lineTo(9f, 9f); lineTo(4f, 9f); moveTo(15f, 4f); lineTo(15f, 9f); lineTo(20f, 9f)
+        moveTo(20f, 15f); lineTo(15f, 15f); lineTo(15f, 20f); moveTo(9f, 20f); lineTo(9f, 15f); lineTo(4f, 15f)
+    }
+    val Video = stroked("video") {
+        moveTo(3f, 7f); lineTo(15f, 7f); lineTo(15f, 17f); lineTo(3f, 17f); close()
+        moveTo(15f, 11f); lineTo(21f, 7.5f); lineTo(21f, 16.5f); lineTo(15f, 13f)
+    }
 
     private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
         moveTo(cx - r, cy)

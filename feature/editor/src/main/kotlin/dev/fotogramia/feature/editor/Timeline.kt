@@ -66,10 +66,13 @@ private data class MoveDraft(val clipId: String, val x: Float)
 private enum class Pending { TAP, SCRUB, ZOOM, MOVE }
 
 private val RULER_HEIGHT = 22.dp
-private val TRACK_TOP = 30.dp
-private val TRACK_HEIGHT = 60.dp
+private val TRACK_TOP = 40.dp
+private val TRACK_HEIGHT = 72.dp
 private val HANDLE_WIDTH = 16.dp
-private val TIMELINE_HEIGHT = 110.dp
+
+/** Alto total de la timeline y centro vertical de la pista principal, para alinear su cabecera. */
+val TIMELINE_HEIGHT = 136.dp
+val MAIN_TRACK_CENTER = TRACK_TOP + TRACK_HEIGHT / 2
 private const val SCRUB_SEEK_INTERVAL_MS = 50L
 
 /**
@@ -92,6 +95,7 @@ fun Timeline(
     onTrim: (clipId: String, sourceStartUs: Long, sourceDurationUs: Long) -> Unit,
     onMove: (clipId: String, toIndex: Int) -> Unit,
     onAddMedia: () -> Unit,
+    onTransitionTap: (clipId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -220,8 +224,18 @@ fun Timeline(
 
                         when (pending) {
                             Pending.TAP -> {
+                                val reach = with(density) { 18.dp.toPx() }
+                                val transitionHit = clips.firstOrNull { clip ->
+                                    val transition = clip.transitionIn ?: return@firstOrNull false
+                                    val x0 = g.xOf(clip.timelineStartUs)
+                                    val mx = x0 + (g.xOf(clip.timelineStartUs + transition.durationUs) - x0) / 2
+                                    (down.position - Offset(mx, trackTopPx)).getDistance() <= reach
+                                }
                                 if (addButtonRect(g).inflate(with(density) { 6.dp.toPx() }).contains(down.position)) {
                                     onAddMedia()
+                                } else if (transitionHit != null) {
+                                    onSelect(transitionHit.id)
+                                    onTransitionTap(transitionHit.id)
                                 } else if (onTrack) {
                                     onSelect(clipUnder?.id?.takeIf { it != latestSelected })
                                 } else {

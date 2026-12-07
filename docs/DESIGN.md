@@ -57,7 +57,9 @@ concretas. La identidad propia se mantiene: fondo casi negro y acento ámbar (`T
 | Patrón | Fase |
 |---|---|
 | Miniaturas reales en proyectos, tarjetas de formato, píldora de tiempo en el cabezal, asas con flechas, botón "+" en la pista | 1 (hecho) |
-| Columna de tipos de pista, pistas de texto y audio con forma de onda, barra contextual | 2 |
-| Panel de transiciones con miniaturas y categorías | 2 |
+| Cabecera con chips, fila de transporte, controles flotantes y pantalla completa, columna de pista, barra contextual | 1 (hecho) |
+| Panel de transiciones con vista previa animada, duración y "Aplicar a todos" | 1 (hecho) |
+| Pistas de texto y audio con forma de onda en la columna de tipos | 2 |
+| Categorías de transiciones (cuando el catálogo pase de dos tipos) | 2 |
 | Panel de texto con estilos y animación | 2-3 |
 | Subtítulos por palabras y estilos de palabra activa | 4 |

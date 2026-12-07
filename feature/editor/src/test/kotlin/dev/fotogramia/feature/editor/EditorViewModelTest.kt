@@ -16,6 +16,8 @@ import dev.fotogramia.engine.model.MediaRef
 import dev.fotogramia.engine.model.NewProject
 import dev.fotogramia.engine.model.Project
 import dev.fotogramia.engine.model.TransitionType
+import dev.fotogramia.engine.model.edit.MainTrack
+import dev.fotogramia.engine.model.Transition
 import dev.fotogramia.engine.playback.PlaybackState
 import dev.fotogramia.engine.playback.PreviewEngine
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +47,11 @@ private class FakePreview : PreviewEngine {
     override fun detach(surfaceView: SurfaceView) = Unit
     override fun play() = state.update { it.copy(isPlaying = true) }
     override fun pause() = state.update { it.copy(isPlaying = false) }
-    override fun seekTo(positionUs: Long, scrubbing: Boolean) = state.update { it.copy(positionUs = positionUs) }
+    val seeks = mutableListOf<Pair<Long, Boolean>>()
+    override fun seekTo(positionUs: Long, scrubbing: Boolean) {
+        seeks += positionUs to scrubbing
+        state.update { it.copy(positionUs = positionUs) }
+    }
     override fun release() = Unit
 }
 
@@ -148,6 +154,35 @@ class EditorViewModelTest {
         vm.setTransition(TransitionType.CROSSFADE)
         assertThat(vm.state.value.selectedClip!!.transitionIn!!.durationUs).isEqualTo(EditorViewModel.DEFAULT_TRANSITION_US)
         assertThat(vm.state.value.project!!.durationUs).isEqualTo(12_500_000)
+    }
+
+    @Test
+    fun `la duración de la transición se elige y se limita a lo que cabe`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.select("a")
+        assertThat(vm.state.value.transitionMaxUs).isNull()
+        vm.select("b")
+        val max = 3_000_000 - MainTrack.MIN_CLIP_DURATION_US
+        assertThat(vm.state.value.transitionMaxUs).isEqualTo(max)
+        vm.setTransition(TransitionType.WIPE_LEFT, 1_000_000)
+        assertThat(vm.state.value.selectedClip!!.transitionIn).isEqualTo(Transition(TransitionType.WIPE_LEFT, 1_000_000))
+        vm.setTransition(TransitionType.CROSSFADE, 9_000_000)
+        assertThat(vm.state.value.selectedClip!!.transitionIn!!.durationUs).isEqualTo(max)
+    }
+
+    @Test
+    fun `al cambiar el tamaño del visor en pausa se vuelve a dibujar el cuadro actual`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.seekTo(2_000_000, scrubbing = false)
+        preview.seeks.clear()
+        vm.redrawAfterResize()
+        assertThat(preview.seeks).containsExactly(2_000_000L to false)
+        vm.togglePlayback()
+        preview.seeks.clear()
+        vm.redrawAfterResize()
+        assertThat(preview.seeks).isEmpty()
     }
 
     @Test
