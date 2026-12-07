@@ -2,6 +2,14 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-07 - Entorno instalado
+
+- Instalados con permiso del autor: plataformas android-36 y android-37.0, build-tools 36.0.0,
+  NDK 30.0.16248370, CMake 4.1.2 y Android Studio Rabbit 2 (2026.2.2 Patch 3).
+- Integridad verificada: hash del instalador y firmas de Google LLC (ver `docs/RESEARCH.md`).
+
+Siguiente paso: crear el esqueleto Gradle y empezar las PoC 1 a 3.
+
 ## 2026-12-07 - Inicio del repositorio
 
 - Plan por fases aprobado (ver `docs/ROADMAP.md`) e investigación inicial en

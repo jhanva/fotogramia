@@ -9,18 +9,22 @@ se marca como pendiente; no se completa de memoria.
 |---|---|---|
 | JDK | OpenJDK 17.0.18 (Microsoft), `JAVA_HOME` definido | Suficiente: AGP 9.5 exige JDK 17 |
 | Android SDK | `%LOCALAPPDATA%\Android\Sdk`, sin `ANDROID_HOME` | Usar `local.properties` |
-| Plataformas | android-34, android-35 | Faltan android-36 (target obligatorio) y android-37 |
-| Build-tools | 34.0.0, 35.0.0, 37.0.0 | Falta 36.0.0 (por defecto en AGP 9.5) |
+| Plataformas | android-34, 35, 36 y 37.0 | Instaladas 36 y 37.0 el 2026-12-07 |
+| Build-tools | 34.0.0, 35.0.0, 36.0.0, 37.0.0 | Instalada 36.0.0 el 2026-12-07 |
 | cmdline-tools | 12.0 | Suficiente |
 | platform-tools | adb 37.0.0 | Suficiente |
 | Emulador | 36.4.10, AVD Pixel 6 con imagen android-37 de 16 KB (x86_64) | Útil para 16 KB; no sirve para medir codecs |
-| NDK | No instalado | Instalar r30 LTS `30.0.16248370` |
-| CMake | No instalado | Instalar desde el SDK |
+| NDK | r30 LTS `30.0.16248370` | Instalado el 2026-12-07 |
+| CMake | 4.1.2 (del SDK) | Instalado el 2026-12-07 |
 | Gradle | Sin instalación global | Wrapper con Gradle 9.6.0 |
-| Android Studio | No instalado (configuración residual) | Recomendado: Rabbit 2 (2026.2.2 Patch 3) |
+| Android Studio | Rabbit 2, 2026.2.2 Patch 3 (build 262.10968.63.2622.17032966) | Instalado con winget el 2026-12-07 |
 | Dispositivo físico | Ninguno conectado | Galaxy S23 Ultra necesario para medir |
 
-Las instalaciones requieren permiso explícito del autor (ver `AGENTS.md`).
+Las instalaciones requieren permiso explícito del autor (ver `AGENTS.md`). Verificación de
+integridad de lo instalado el 2026-12-07: el instalador de Android Studio coincide con el SHA-256
+del manifiesto de winget (`0e790c95...29134c7fd`) y `studio64.exe`, `cmake.exe` y `clang.exe`
+del NDK tienen firma Authenticode válida de Google LLC. Los paquetes del SDK se descargaron con
+`sdkmanager` desde el repositorio oficial de Google.
 
 ## 2. Versiones verificadas
 
