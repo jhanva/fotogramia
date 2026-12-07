@@ -2,6 +2,35 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-07 - Fase 0 en curso: esqueleto y motor base
+
+Hecho y verificado con `.\gradlew.bat build` (compila, lint sin errores, 26 pruebas unitarias):
+- Proyecto Gradle 9.6.0 con AGP 9.5.3, Kotlin integrado, convention plugins en `build-logic/` y
+  catálogo `gradle/libs.versions.toml` con versiones resueltas en Maven.
+- Módulos `app`, `core:designsystem`, `engine:model`, `engine:rendering`, `engine:timeline`,
+  `engine:export`.
+- `engine:model`: documento de proyecto versionado, tiempos en microsegundos, mapeo de tiempo de
+  proyecto, clip y fuente, keyframes con interpolaciones lineal, hold, Bézier, ease, spring y
+  bounce, validación y serialización con control de esquema.
+- `engine:timeline`: compilador del documento a `Composition` de Media3. Las transiciones con
+  solapamiento real se resuelven repartiendo los clips en dos carriles y variando la opacidad
+  del carril superior (fundido) o aplicándole una máscara (cortinilla).
+- `engine:rendering`: shaders propios con base común (`TimedShaderProgram`), brillo animable por
+  keyframes y máscara de cortinilla.
+- `engine:export`: motor de export con progreso y cancelación, y detección de códecs.
+- `app`: pantalla de capacidades del dispositivo (códecs, 1080p60, 4K30, 4K60, HDR).
+- Verificación de permisos prohibidos en el manifiesto fusionado en cada build; se elimina
+  `ACCESS_NETWORK_STATE`, que declaraba media3-common. APK alineado a 16 KB (`zipalign -P 16`).
+- Se instaló además la plataforma android-37.1: Compose 1.13.1 exige compilar contra ella.
+
+Pendiente para cerrar la Fase 0:
+- Ejecutar las pruebas instrumentadas (`ExportPocTest`: fundido, cortinilla, keyframes con
+  base de tiempos, cancelación, códecs). Están escritas y compilan, pero **no se han ejecutado**:
+  no hay dispositivo conectado y el emulador no arranca porque la virtualización está
+  desactivada en el firmware del PC (`VirtualizationFirmwareEnabled = False`).
+- PoC 1, 3, 5, 6 y 9 requieren el dispositivo físico para medir.
+- PoC 7 (whisper.cpp) y 8 (segmentación) requieren autorización para agregar modelos de IA.
+
 ## 2026-12-07 - Entorno instalado
 
 - Instalados con permiso del autor: plataformas android-36 y android-37.0, build-tools 36.0.0,

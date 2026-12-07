@@ -167,4 +167,23 @@ alcance): superresolución de video completo, interpolación de cuadros e inpain
 
 ## 10. Resultados de pruebas de concepto
 
-Se completará con cada PoC de la Fase 0 (ver `docs/ROADMAP.md`).
+| PoC | Estado | Evidencia |
+|---|---|---|
+| 1. Multipista en preview | Pendiente | Requiere dispositivo físico |
+| 2. Transición con solapamiento real | Implementada, sin ejecutar | `ExportPocTest.crossfadeSaleEnElExport`, `cortinillaSaleEnElExport` |
+| 3. Coherencia preview/export | Pendiente | Requiere dispositivo y captura del preview |
+| 4. Keyframes en shader propio | Implementada, sin ejecutar | `ExportPocTest.keyframesDeBrilloSalenEnElExport` (también fija la base de tiempos de los efectos) |
+| 5. Export 4K60 y capacidades | Detección implementada | `DeviceCodecs` y pantalla de capacidades; medición en dispositivo pendiente |
+| 6. Formatos de entrada | Detección implementada | `DeviceCodecs.canDecode`; prueba con archivos reales pendiente |
+| 7. whisper.cpp | Pendiente | Requiere autorización para agregar el modelo |
+| 8. Segmentación | Pendiente | Requiere autorización para agregar el modelo |
+| 9. Timeline con 200 clips | Pendiente | Se hará con la timeline de la Fase 1 |
+
+Hallazgos verificados en el código fuente de Media3 1.11.1:
+- `DefaultVideoCompositor` dibuja la primera secuencia encima, con mezcla alfa, y la usa como
+  primaria para los tiempos y el tamaño de salida. Por eso ambos carriles cubren toda la
+  duración con huecos (`EditedMediaItemSequence.Builder.addGap`).
+- `VideoCompositorSettings.getOverlaySettings(inputId, presentationTimeUs)` permite variar la
+  opacidad por cuadro (`StaticOverlaySettings.setAlphaScale`), suficiente para fundidos.
+- `ExportResult.durationMs` está obsoleto; se usa `approximateDurationMs`.
+- Compose 1.13.1 exige `compileSdk` 37 con revisión menor 1 (`compileSdkMinor = 1`).
