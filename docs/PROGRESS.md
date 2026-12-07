@@ -16,6 +16,10 @@ Hecho y verificado en el S23 Ultra:
 - Interfaz según `docs/DESIGN.md`: tarjetas de formato para empezar, miniatura real de cada
   proyecto, botón ancho "Nuevo proyecto", píldora de tiempo sobre el cabezal, asas con flechas y
   botón "+" al final de la pista.
+- Editor según `docs/DESIGN.md`: cabecera con resolución y fps, transporte con el tiempo al centro
+  y deshacer/rehacer, controles flotantes (silencio, pantalla completa), cabecera de pista, barra
+  contextual y panel de transiciones con vista previa animada, duración y "Aplicar a todos" (un
+  solo paso de deshacer). El visor se redibuja al cambiar de tamaño en pausa.
 - PoC 1, 3 y 9 superadas (ver `docs/RESEARCH.md` y `docs/PERFORMANCE.md`).
 - Corregido: servicio de export rechazado en Android 17 por el tipo "none" (máscara de
   `ServiceCompat`); el texto de la pantalla de export dice "sin audio" cuando no lo hay.

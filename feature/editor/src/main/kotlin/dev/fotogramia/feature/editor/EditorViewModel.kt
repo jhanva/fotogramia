@@ -51,6 +51,19 @@ data class EditorUiState(
     val mainTrack: Track? get() = project?.tracks?.firstOrNull { it.kind == TrackKind.VIDEO }
     val selectedClip: Clip? get() = mainTrack?.clips?.firstOrNull { it.id == selectedClipId }
     val hasClips: Boolean get() = mainTrack?.clips?.isNotEmpty() == true
+
+    /**
+     * Duración máxima de la transición de entrada del clip seleccionado: los dos clips deben
+     * conservar al menos un cuadro propio. Nulo si no admite transición (primer clip o clips cortos).
+     */
+    val transitionMaxUs: Long?
+        get() {
+            val clips = mainTrack?.clips ?: return null
+            val clip = selectedClip ?: return null
+            val previous = clips.getOrNull(clips.indexOf(clip) - 1) ?: return null
+            val limit = minOf(previous.timelineDurationUs, clip.timelineDurationUs) - MainTrack.MIN_CLIP_DURATION_US
+            return limit.takeIf { it >= MainTrack.MIN_CLIP_DURATION_US }
+        }
 }
 
 @HiltViewModel
@@ -191,26 +204,35 @@ class EditorViewModel @Inject constructor(
         execute(EditCommand.Move(clipId, toIndex))
     }
 
-    /** Pone una transición de entrada en el clip seleccionado con la duración que quepa. */
-    fun setTransition(type: TransitionType?) {
-        val track = _state.value.mainTrack ?: return
-        val clip = _state.value.selectedClip ?: return
+    /**
+     * Pone una transición de entrada en el clip seleccionado. La duración se limita a
+     * [EditorUiState.transitionMaxUs].
+     */
+    fun setTransition(type: TransitionType?, durationUs: Long = DEFAULT_TRANSITION_US) {
+        val state = _state.value
+        val track = state.mainTrack ?: return
+        val clip = state.selectedClip ?: return
         if (type == null) {
             execute(EditCommand.SetTransition(clip.id, null))
             return
         }
-        val previous = track.clips.getOrNull(track.clips.indexOf(clip) - 1)
-        if (previous == null) {
+        if (track.clips.firstOrNull()?.id == clip.id) {
             _state.update { it.copy(message = "El primer clip no admite transición de entrada") }
             return
         }
-        val limit = minOf(previous.timelineDurationUs, clip.timelineDurationUs) - MainTrack.MIN_CLIP_DURATION_US
-        val duration = minOf(DEFAULT_TRANSITION_US, limit)
-        if (duration < MainTrack.MIN_CLIP_DURATION_US) {
+        val max = state.transitionMaxUs
+        if (max == null) {
             _state.update { it.copy(message = "Los clips son demasiado cortos para una transición") }
             return
         }
+        val duration = durationUs.coerceIn(MainTrack.MIN_CLIP_DURATION_US, max)
         execute(EditCommand.SetTransition(clip.id, Transition(type, duration)))
+    }
+
+    /** La misma transición en todas las uniones de la pista principal, en un solo paso de deshacer. */
+    fun applyTransitionToAll(type: TransitionType?, durationUs: Long) {
+        val track = _state.value.mainTrack ?: return
+        execute(EditCommand.ApplyTransitionToAll(track.id, type?.let { Transition(it, durationUs) }))
     }
 
     fun toggleMainTrackMuted() {
@@ -249,6 +271,15 @@ class EditorViewModel @Inject constructor(
     fun seekTo(positionUs: Long, scrubbing: Boolean) = preview.seekTo(positionUs, scrubbing)
 
     fun attachSurface(view: android.view.SurfaceView) = preview.attach(view)
+
+    /**
+     * En pausa el reproductor no dibuja de nuevo al cambiar el tamaño de la superficie (abrir un
+     * panel, pantalla completa) y queda un cuadro deformado: un salto al mismo punto lo redibuja.
+     */
+    fun redrawAfterResize() {
+        val playback = playback.value
+        if (!playback.isPlaying && playback.durationUs > 0) preview.seekTo(playback.positionUs, scrubbing = false)
+    }
 
     fun detachSurface(view: android.view.SurfaceView) = preview.detach(view)
 
