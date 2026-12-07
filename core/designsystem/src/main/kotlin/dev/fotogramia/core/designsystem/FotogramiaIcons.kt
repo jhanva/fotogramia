@@ -1,0 +1,112 @@
+package dev.fotogramia.core.designsystem
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.unit.dp
+
+/**
+ * Iconos propios de trazo simple sobre una cuadrícula de 24. Se dibujan aquí para no depender del
+ * paquete de iconos extendido. El color lo aplica `Icon` mediante su tinte.
+ */
+object FotogramiaIcons {
+    val Play = filled("play") { moveTo(8f, 5f); lineTo(19f, 12f); lineTo(8f, 19f); close() }
+    val Pause = filled("pause") {
+        moveTo(7f, 5f); lineTo(10f, 5f); lineTo(10f, 19f); lineTo(7f, 19f); close()
+        moveTo(14f, 5f); lineTo(17f, 5f); lineTo(17f, 19f); lineTo(14f, 19f); close()
+    }
+    val Add = stroked("add") { moveTo(12f, 5f); lineTo(12f, 19f); moveTo(5f, 12f); lineTo(19f, 12f) }
+    val Back = stroked("back") { moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f) }
+    val Close = stroked("close") { moveTo(6f, 6f); lineTo(18f, 18f); moveTo(18f, 6f); lineTo(6f, 18f) }
+    val More = filled("more") {
+        circle(12f, 5.5f, 1.8f); circle(12f, 12f, 1.8f); circle(12f, 18.5f, 1.8f)
+    }
+    val Undo = stroked("undo") {
+        moveTo(9f, 5f); lineTo(5f, 9f); lineTo(9f, 13f)
+        moveTo(5f, 9f); lineTo(14f, 9f)
+        arcTo(5f, 5f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 14f, y1 = 19f)
+        lineTo(10f, 19f)
+    }
+    val Redo = stroked("redo") {
+        moveTo(15f, 5f); lineTo(19f, 9f); lineTo(15f, 13f)
+        moveTo(19f, 9f); lineTo(10f, 9f)
+        arcTo(5f, 5f, 0f, isMoreThanHalf = false, isPositiveArc = false, x1 = 10f, y1 = 19f)
+        lineTo(14f, 19f)
+    }
+    val Split = stroked("split") {
+        moveTo(12f, 3f); lineTo(12f, 21f)
+        moveTo(3f, 8f); lineTo(9f, 8f); lineTo(9f, 16f); lineTo(3f, 16f)
+        moveTo(21f, 8f); lineTo(15f, 8f); lineTo(15f, 16f); lineTo(21f, 16f)
+    }
+    val Delete = stroked("delete") {
+        moveTo(4f, 7f); lineTo(20f, 7f)
+        moveTo(9f, 7f); lineTo(9f, 4f); lineTo(15f, 4f); lineTo(15f, 7f)
+        moveTo(6f, 7f); lineTo(7f, 20f); lineTo(17f, 20f); lineTo(18f, 7f)
+        moveTo(10f, 11f); lineTo(10f, 16f); moveTo(14f, 11f); lineTo(14f, 16f)
+    }
+    val Duplicate = stroked("duplicate") {
+        moveTo(8f, 8f); lineTo(20f, 8f); lineTo(20f, 20f); lineTo(8f, 20f); close()
+        moveTo(16f, 4f); lineTo(4f, 4f); lineTo(4f, 16f)
+    }
+    val Join = stroked("join") {
+        moveTo(3f, 8f); lineTo(10f, 8f); lineTo(10f, 16f); lineTo(3f, 16f)
+        moveTo(21f, 8f); lineTo(14f, 8f); lineTo(14f, 16f); lineTo(21f, 16f)
+        moveTo(8f, 12f); lineTo(16f, 12f)
+    }
+    val Export = stroked("export") {
+        moveTo(12f, 15f); lineTo(12f, 4f); moveTo(7f, 9f); lineTo(12f, 4f); lineTo(17f, 9f)
+        moveTo(5f, 14f); lineTo(5f, 20f); lineTo(19f, 20f); lineTo(19f, 14f)
+    }
+    val Media = stroked("media") {
+        moveTo(3f, 5f); lineTo(21f, 5f); lineTo(21f, 19f); lineTo(3f, 19f); close()
+        moveTo(3f, 16f); lineTo(9f, 11f); lineTo(13f, 15f); lineTo(16f, 12f); lineTo(21f, 16f)
+    }
+    val Warning = stroked("warning") {
+        moveTo(12f, 3f); lineTo(22f, 20f); lineTo(2f, 20f); close()
+        moveTo(12f, 9f); lineTo(12f, 14f); moveTo(12f, 17f); lineTo(12f, 17.2f)
+    }
+    val Volume = stroked("volume") {
+        moveTo(4f, 9f); lineTo(8f, 9f); lineTo(13f, 5f); lineTo(13f, 19f); lineTo(8f, 15f); lineTo(4f, 15f); close()
+        moveTo(16f, 9f); arcTo(4f, 4f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 16f, y1 = 15f)
+    }
+    val Mute = stroked("mute") {
+        moveTo(4f, 9f); lineTo(8f, 9f); lineTo(13f, 5f); lineTo(13f, 19f); lineTo(8f, 15f); lineTo(4f, 15f); close()
+        moveTo(16f, 9f); lineTo(21f, 15f); moveTo(21f, 9f); lineTo(16f, 15f)
+    }
+    val Transition = stroked("transition") {
+        moveTo(3f, 6f); lineTo(11f, 6f); lineTo(11f, 18f); lineTo(3f, 18f); close()
+        moveTo(13f, 6f); lineTo(21f, 6f); lineTo(21f, 18f); lineTo(13f, 18f); close()
+        moveTo(9f, 12f); lineTo(15f, 12f)
+    }
+
+    private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
+        moveTo(cx - r, cy)
+        arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = cx + r, y1 = cy)
+        arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = cx - r, y1 = cy)
+        close()
+    }
+
+    private fun builder(name: String) = ImageVector.Builder(
+        name = "Fotogramia.$name",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    )
+
+    private fun filled(name: String, block: PathBuilder.() -> Unit): ImageVector =
+        builder(name).path(fill = SolidColor(Color.Black), pathBuilder = block).build()
+
+    private fun stroked(name: String, block: PathBuilder.() -> Unit): ImageVector =
+        builder(name).path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            pathBuilder = block,
+        ).build()
+}

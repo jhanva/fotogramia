@@ -1,6 +1,6 @@
 # ADR-0003: Comandos reversibles e historial
 
-Estado: Aceptada. Fecha: 2026-12-07.
+Estado: Sustituida en parte por ADR-0012 (historial por instantáneas). Fecha: 2026-12-07.
 
 ## Contexto
 

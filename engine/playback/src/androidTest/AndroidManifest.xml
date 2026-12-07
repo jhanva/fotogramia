@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Contenedor del SurfaceView del preview; solo existe en las pruebas. -->
+        <activity android:name="dev.fotogramia.engine.playback.PreviewHostActivity" android:exported="false" />
+    </application>
+</manifest>

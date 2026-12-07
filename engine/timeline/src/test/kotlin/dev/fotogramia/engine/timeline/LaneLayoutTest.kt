@@ -19,17 +19,24 @@ class LaneLayoutTest {
     private val layout = LaneLayout.of(listOf(c, a, b), totalDurationUs = 7_000_000)
 
     @Test
-    fun `alterna clips entre carriles y rellena con huecos`() {
+    fun `cambia de carril solo en las transiciones y rellena con huecos`() {
         assertThat(layout.top).containsExactly(
             LaneSegment.ClipSegment(a),
-            LaneSegment.Gap(3_000_000, 2_000_000),
-            LaneSegment.ClipSegment(c),
+            LaneSegment.Gap(3_000_000, 4_000_000),
         ).inOrder()
         assertThat(layout.bottom).containsExactly(
             LaneSegment.Gap(0, 2_000_000),
             LaneSegment.ClipSegment(b),
-            LaneSegment.Gap(5_000_000, 2_000_000),
+            LaneSegment.ClipSegment(c),
         ).inOrder()
+        assertThat(layout.needsSecondLane).isTrue()
+    }
+
+    @Test
+    fun `sin transiciones todo queda en un carril`() {
+        val plain = LaneLayout.of(listOf(a.copy(sourceDurationUs = 2_000_000), b.copy(transitionIn = null)), totalDurationUs = 5_000_000)
+        assertThat(plain.needsSecondLane).isFalse()
+        assertThat(plain.top.map { it.durationUs }).containsExactly(2_000_000L, 3_000_000L).inOrder()
     }
 
     @Test
@@ -43,7 +50,7 @@ class LaneLayoutTest {
         assertThat(layout.topAlphaAt(1_000_000)).isEqualTo(1f)
         assertThat(layout.topAlphaAt(2_500_000)).isWithin(1e-6f).of(0.5f)
         assertThat(layout.topAlphaAt(4_000_000)).isEqualTo(0f)
-        assertThat(layout.topAlphaAt(6_000_000)).isEqualTo(1f)
+        assertThat(layout.topAlphaAt(6_000_000)).isEqualTo(0f)
     }
 
     @Test

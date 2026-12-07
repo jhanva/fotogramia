@@ -22,15 +22,16 @@ class CompilationException(message: String) : IllegalArgumentException(message)
 
 /** Resultado de compilar un proyecto: la misma composición sirve para preview y export. */
 @UnstableApi
-class CompiledComposition(val composition: Composition, val layout: LaneLayout)
+class CompiledComposition(val composition: Composition, val layout: LaneLayout, val hasAudio: Boolean)
 
 /**
  * Traduce el documento de proyecto a una [Composition] de Media3 (ADR-0001). Es la única
  * puerta entre el modelo y Media3.
  *
- * Alcance actual (Fase 0): una pista de video con clips de video o imagen a velocidad 1,
- * fundidos y cortinillas con solapamiento real y brillo animable. Lo demás se rechaza con un
- * mensaje explícito en lugar de ignorarse.
+ * Alcance actual (Fase 1): una pista de video con clips de video o imagen a velocidad 1 y su
+ * audio, fundidos y cortinillas con solapamiento real y brillo animable. Durante una transición
+ * el audio de ambos clips suena a la vez (el fundido de audio llega en la Fase 2). Lo demás se
+ * rechaza con un mensaje explícito en lugar de ignorarse.
  */
 @UnstableApi
 object CompositionCompiler {
@@ -45,35 +46,52 @@ object CompositionCompiler {
         if (videoTracks.size != 1) {
             throw CompilationException("La Fase 0 compila exactamente una pista de video visible")
         }
-        val clips = videoTracks.single().clips
+        val track = videoTracks.single()
+        val clips = track.clips
         if (clips.isEmpty()) throw CompilationException("La pista de video no tiene clips")
         clips.firstOrNull { it.speed != 1.0 }?.let {
             throw CompilationException("Velocidad distinta de 1 aún no soportada: ${it.id}")
         }
 
         val layout = LaneLayout.of(clips, project.durationUs)
-        val top = buildLane(project, layout.top, layout)
-        val bottom = buildLane(project, layout.bottom, layout)
-        val composition = Composition.Builder(top, bottom)
-            .setVideoCompositorSettings(
-                TransitionCompositorSettings(project.canvas.width, project.canvas.height, layout),
-            )
-            .build()
-        return CompiledComposition(composition, layout)
+        val withAudio = project.hasAudibleAudio
+        val trackTypes = if (withAudio) setOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO) else setOf(C.TRACK_TYPE_VIDEO)
+        val top = buildLane(project, layout.top, layout, trackTypes, track.muted)
+        val composition = if (layout.needsSecondLane) {
+            val bottom = buildLane(project, layout.bottom, layout, trackTypes, track.muted)
+            Composition.Builder(top, bottom)
+                .setVideoCompositorSettings(
+                    TransitionCompositorSettings(project.canvas.width, project.canvas.height, layout),
+                )
+                .build()
+        } else {
+            Composition.Builder(top).build()
+        }
+        return CompiledComposition(composition, layout, withAudio)
     }
 
-    private fun buildLane(project: Project, segments: List<LaneSegment>, layout: LaneLayout): EditedMediaItemSequence {
-        val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO))
+    /**
+     * Con pista de audio en la secuencia, Media3 rellena con silencio los clips sin audio (imágenes,
+     * videos mudos o silenciados), así que los dos carriles se mezclan sin huecos de sonido.
+     */
+    private fun buildLane(
+        project: Project,
+        segments: List<LaneSegment>,
+        layout: LaneLayout,
+        trackTypes: Set<Int>,
+        muted: Boolean,
+    ): EditedMediaItemSequence {
+        val builder = EditedMediaItemSequence.Builder(trackTypes)
         for (segment in segments) {
             when (segment) {
                 is LaneSegment.Gap -> builder.addGap(segment.durationUs)
-                is LaneSegment.ClipSegment -> builder.addItem(editedItem(project, segment.clip, layout))
+                is LaneSegment.ClipSegment -> builder.addItem(editedItem(project, segment.clip, layout, muted))
             }
         }
         return builder.build()
     }
 
-    private fun editedItem(project: Project, clip: Clip, layout: LaneLayout): EditedMediaItem {
+    private fun editedItem(project: Project, clip: Clip, layout: LaneLayout, muted: Boolean): EditedMediaItem {
         val media = project.mediaById(clip.mediaId)
             ?: throw CompilationException("Medio faltante: ${clip.mediaId}")
         val effects = mutableListOf<Effect>(
@@ -98,7 +116,7 @@ object CompositionCompiler {
                     )
                     .build()
                 EditedMediaItem.Builder(item)
-                    .setRemoveAudio(true)
+                    .setRemoveAudio(muted || !media.hasAudio || clip.volume == 0f)
                     .setEffects(Effects(emptyList(), effects))
                     .build()
             }

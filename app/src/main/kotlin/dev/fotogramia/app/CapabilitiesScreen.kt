@@ -33,7 +33,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Diagnóstico de códecs (PoC 5 y 6): muestra qué puede importar y exportar este dispositivo.
- * Es la pantalla inicial mientras el editor no existe (Fase 1).
+ * Se abre desde la lista de proyectos.
  */
 @Composable
 fun CapabilitiesScreen() {

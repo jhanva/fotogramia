@@ -12,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import dev.fotogramia.core.testing.SyntheticMedia
 import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.EffectInstance

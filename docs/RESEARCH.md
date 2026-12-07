@@ -173,15 +173,15 @@ se leen del archivo exportado con `MediaMetadataRetriever`.
 
 | PoC | Estado | Evidencia |
 |---|---|---|
-| 1. Multipista en preview | Pasa a Fase 1 | Requiere el reproductor del editor (`CompositionPlayer`) |
+| 1. Multipista en preview | **Superada con limitación** | Fase 1: con un carril y con dos (fundidos) el visor coincide con el clip bajo el cabezal tras salto, arrastre y reproducción. Con dos carriles el visor se actualiza al soltar el arrastre (ver hallazgos de la Fase 1) |
 | 2. Transición con solapamiento real | **Superada** | Fundido rojo a azul: rgb(255,1,0) a 1,0 s, rgb(129,1,128) a 2,5 s, rgb(1,0,255) a 4,0 s. Cortinilla a 2,5 s: izquierda rgb(1,0,255), derecha rgb(255,1,0) |
-| 3. Coherencia preview/export | Pasa a Fase 1 | Necesita el preview para comparar cuadros |
+| 3. Coherencia preview/export | **Superada** | `PreviewCoherenceTest` (2 de 2): píxel central del preview frente al export, tolerancia 16 por canal. Un carril a 3 s: rgb(40,200,60) frente a rgb(39,200,61). Fundido a 1,75 s: rgb(135,120,50) frente a rgb(129,124,50) |
 | 4. Keyframes en shader propio | **Superada** | Gris 40 con brillo de 0 a 0,5 en 2 s, clip que empieza en 1 s: 44 a 1,05 s, 104 a 2,0 s, 166 a 3,5 s (esperado 41, 104, 168). Confirma que la base de tiempos de los efectos es el inicio del clip en la timeline |
 | 5. Export 4K60 HEVC | **Superada** | 5 s de 3840x2160 a 60 fps con efecto animado en 2388 ms con `c2.qti.hevc.encoder`. Fuente sintética fija: no incluye decodificación de video real |
 | 6. Formatos de entrada | Detección superada | Decodificadores por hardware para H.264, HEVC, VP9 y AV1, todos hasta 4K60. Prueba con archivos reales en Fase 1 (importación) |
 | 7. whisper.cpp | Pasa a Fase 4 | Requiere autorización para agregar el modelo |
 | 8. Segmentación | Pasa a Fase 4 | Requiere autorización para agregar el modelo |
-| 9. Timeline con 200 clips | Pasa a Fase 1 | Se mide con la timeline real |
+| 9. Timeline con 200 clips | **Superada** | Build release, desplazamiento continuo a 120 Hz: 3,7 % de cuadros lentos, p50 5 ms, p90 9 ms, p99 12 ms (`dumpsys gfxinfo`). En debug sale 28 %: medir siempre en release |
 
 Hallazgos de las pruebas:
 - El brillo aditivo da 40 + 0,25 x 255 = 104 exacto: en SDR los shaders propios reciben el
@@ -202,3 +202,23 @@ Hallazgos verificados en el código fuente de Media3 1.11.1:
   opacidad por cuadro (`StaticOverlaySettings.setAlphaScale`), suficiente para fundidos.
 - `ExportResult.durationMs` está obsoleto; se usa `approximateDurationMs`.
 - Compose 1.13.1 exige `compileSdk` 37 con revisión menor 1 (`compileSdkMinor = 1`).
+
+Hallazgos de la Fase 1 (Media3 1.11.1, S23 Ultra, Android 17):
+- `CompositionPlayer` usa por defecto `SingleInputVideoGraph`, que rechaza
+  `VideoCompositorSettings`. Una composición de dos secuencias necesita
+  `CompositionPlayer.Builder.setVideoGraphFactory(MultipleInputVideoGraph.Factory())`.
+- Con `MultipleInputVideoGraph`, después de un salto el reproductor informa READY pero deja de
+  entregar cuadros. Volver a cargar la composición en el mismo reproductor no lo resuelve; crear
+  un reproductor nuevo en la posición pedida sí (20 a 27 ms). Por eso el compilador solo abre un
+  segundo carril cuando hay transiciones, el proyecto sin transiciones usa el grafo de una
+  entrada, y con dos carriles cada salto recrea el reproductor. Limitación: con dos carriles el
+  visor no sigue el dedo durante el arrastre, solo al soltar.
+- `ServiceCompat.startForeground` de androidx.core 1.19.1 enmascara el tipo con `0x40000FFF`
+  (tipos de API 34) y borra `mediaProcessing` (`0x2000`); Android rechaza entonces el servicio
+  con tipo "none" (`InvalidForegroundServiceTypeException`). Se llama a
+  `Service.startForeground(id, notificación, tipo)` directamente. En API 34 se usa `dataSync`,
+  porque `mediaProcessing` existe desde API 35.
+- Hilt 2.61 trae kotlin-metadata-jvm 2.3, que no lee metadatos de Kotlin 2.5: se fija
+  kotlin-metadata-jvm 2.5.0 en `ksp` y `annotationProcessor`.
+- KSP 2.3.15 falla de forma intermitente con compilación incremental ("Number of loaded files in
+  snapshots differs"): `ksp.incremental=false`.

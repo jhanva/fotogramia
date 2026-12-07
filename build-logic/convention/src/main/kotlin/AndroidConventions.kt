@@ -3,6 +3,7 @@ import org.gradle.api.JavaVersion
 import org.gradle.api.Project
 import org.gradle.api.artifacts.VersionCatalog
 import org.gradle.api.artifacts.VersionCatalogsExtension
+import org.gradle.kotlin.dsl.dependencies
 import org.gradle.kotlin.dsl.getByType
 
 internal val Project.libs: VersionCatalog
@@ -20,5 +21,11 @@ internal fun Project.configureAndroidCommon(extension: CommonExtension) {
         defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         compileOptions.sourceCompatibility = JavaVersion.VERSION_17
         compileOptions.targetCompatibility = JavaVersion.VERSION_17
+    }
+    // Todo módulo instala un APK de prueba en connectedAndroidTest; sin el runner, los que aún no
+    // tienen pruebas instrumentadas fallan al arrancar la instrumentación.
+    dependencies {
+        add("androidTestImplementation", libs.findLibrary("androidx-test-runner").get())
+        add("androidTestImplementation", libs.findLibrary("androidx-test-ext-junit").get())
     }
 }

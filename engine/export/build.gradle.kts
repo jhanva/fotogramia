@@ -13,6 +13,7 @@ dependencies {
     testImplementation(libs.junit4)
     testImplementation(libs.truth)
 
+    androidTestImplementation(projects.core.testing)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.truth)

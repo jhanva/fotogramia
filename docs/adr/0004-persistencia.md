@@ -13,3 +13,10 @@ Cada proyecto es una carpeta en el almacenamiento interno de la app con `project
 ## Consecuencias
 
 Room es reconstruible desde los archivos; la fuente de verdad son los `project.json`.
+
+## Estado (Fase 1)
+
+Room todavía no se usa. La lista de proyectos se obtiene recorriendo las carpetas y leyendo cada
+`project.json`, lo que basta para decenas de proyectos. Se incorporará cuando haga falta indexar
+miniaturas y la caché de medios, o cuando la lista deje de ser instantánea. El historial de
+deshacer vive en memoria y no se guarda entre sesiones.

@@ -1,4 +1,4 @@
-package dev.fotogramia.engine.export
+package dev.fotogramia.core.testing
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -7,6 +7,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.Log
 import androidx.media3.common.util.UnstableApi
+import dev.fotogramia.engine.export.Media3ExportEngine
 import dev.fotogramia.engine.model.Canvas
 import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.MediaKind

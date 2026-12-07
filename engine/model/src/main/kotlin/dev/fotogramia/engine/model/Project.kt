@@ -25,10 +25,28 @@ data class Project(
     val durationUs: Long
         get() = tracks.maxOfOrNull { track -> track.clips.maxOfOrNull { it.timelineEndUs } ?: 0L } ?: 0L
 
+    /** Cuadro que representa al proyecto en la lista: el inicio del primer clip de video visible. */
+    val cover: Cover?
+        get() = tracks.asSequence()
+            .filter { it.kind == TrackKind.VIDEO && !it.hidden }
+            .flatMap { it.clips }
+            .minByOrNull { it.timelineStartUs }
+            ?.let { clip -> mediaById(clip.mediaId)?.let { Cover(it, clip.sourceStartUs) } }
+
+    /** Hay sonido en la salida: algún clip de una pista de video visible y sin silenciar usa un medio con audio. */
+    val hasAudibleAudio: Boolean
+        get() = tracks.any { track ->
+            track.kind == TrackKind.VIDEO && !track.hidden && !track.muted &&
+                track.clips.any { mediaById(it.mediaId)?.hasAudio == true }
+        }
+
     companion object {
         const val CURRENT_SCHEMA_VERSION = 1
     }
 }
+
+/** Medio y tiempo de fuente del cuadro de portada. */
+data class Cover(val media: MediaRef, val sourceTimeUs: Long)
 
 /** Lienzo de salida. La frecuencia se expresa como fracción para soportar 29.97 y similares. */
 @Serializable

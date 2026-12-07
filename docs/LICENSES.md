@@ -19,6 +19,10 @@ integrarse. La licencia se lee del POM publicado en Maven (o de la fuente oficia
 | org.jetbrains.kotlin:kotlin-stdlib | 2.5.0 | Apache 2.0 | Maven Central |
 | org.jetbrains.kotlinx:kotlinx-serialization-json | 1.13.0 | Apache 2.0 | Maven Central |
 | org.jetbrains.kotlinx:kotlinx-coroutines-android | 1.11.0 | Apache 2.0 | Maven Central |
+| com.google.dagger:hilt-android | 2.61 | Apache 2.0 | Maven Central |
+| androidx.navigation:navigation-compose | 2.10.2 | Apache 2.0 | Google Maven |
+| androidx.hilt:hilt-navigation-compose | 1.4.0 | Apache 2.0 | Google Maven |
+| androidx.lifecycle:lifecycle-viewmodel-compose | 2.11.1 | Apache 2.0 | Google Maven |
 
 Las dependencias transitivas de AndroidX y Media3 son de Google y publican Apache 2.0; se
 generará un inventario transitivo automático antes de la primera publicación (Fase 5).
@@ -34,6 +38,9 @@ generará un inventario transitivo automático antes de la primera publicación 
 | androidx.test.ext:junit | 1.3.0 | Apache 2.0 |
 | androidx.test:runner | 1.7.0 | Apache 2.0 |
 | org.jetbrains.kotlinx:kotlinx-coroutines-test | 1.11.0 | Apache 2.0 |
+| com.google.dagger:hilt-compiler (procesador KSP) | 2.61 | Apache 2.0 |
+| org.jetbrains.kotlin:kotlin-metadata-jvm (procesador de Hilt) | 2.5.0 | Apache 2.0 |
+| com.google.devtools.ksp (plugin) | 2.3.15 | Apache 2.0 |
 
 ## Bibliotecas nativas
 
