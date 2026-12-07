@@ -1,6 +1,7 @@
 # ADR-0002: Media3 Transformer y CompositionPlayer como motor base
 
-Estado: Aceptada, condicionada a las PoC 1 a 3. Fecha: 2026-12-07.
+Estado: Aceptada. Confirmada el 2026-12-07 por las PoC 2, 4 y 5 en el S23 Ultra; las PoC 1 y 3
+(preview) se repiten en la Fase 1 con el reproductor real. Fecha: 2026-12-07.
 
 ## Contexto
 

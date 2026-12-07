@@ -2,6 +2,19 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-07 - Fase 0 cerrada
+
+- Pruebas instrumentadas ejecutadas en el S23 Ultra: 7 de 7 superadas (fundido, cortinilla,
+  keyframes con base de tiempos, cancelación, duración, códecs y export 4K60 HEVC). Resultados en
+  `docs/RESEARCH.md` y `docs/PERFORMANCE.md`.
+- Media3 queda confirmado como motor base (ADR-0002): no hace falta el plan B.
+- La app se instaló y abrió en el S23; la captura mostró texto ilegible sobre fondo oscuro y se
+  corrigió envolviendo la pantalla en un `Surface` del tema.
+- PoC 1, 3 y 9 pasan a la Fase 1; PoC 7 y 8 a la Fase 4 (ver `docs/ROADMAP.md`).
+
+Siguiente paso: Fase 1 (importación, reproducción, timeline inicial, edición básica,
+persistencia y export desde la app).
+
 ## 2026-12-07 - Fase 0 en curso: esqueleto y motor base
 
 Hecho y verificado con `.\gradlew.bat build` (compila, lint sin errores, 26 pruebas unitarias):

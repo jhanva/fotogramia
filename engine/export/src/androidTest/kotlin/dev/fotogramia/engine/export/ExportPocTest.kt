@@ -2,7 +2,11 @@ package dev.fotogramia.engine.export
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.media.MediaMetadataRetriever
+import android.os.SystemClock
+import android.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -23,6 +27,7 @@ import dev.fotogramia.engine.timeline.CompositionCompiler
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -150,8 +155,53 @@ class ExportPocTest {
     @Test
     fun hayCodificadorH264() {
         val report = DeviceCodecs.report()
+        (report.encoders.map { "codificador $it" } + report.decoders.map { "decodificador $it" })
+            .forEach { Log.i(TAG, it) }
         assertThat(report.bestEncoder("video/avc")).isNotNull()
         assertThat(report.canDecode("video/avc")).isTrue()
+    }
+
+    /** PoC 5: export 4K60 HEVC de 5 s; se registra el tiempo para docs/PERFORMANCE.md. */
+    @Test
+    fun export4k60Hevc() = runBlocking {
+        val hevc = DeviceCodecs.report().bestEncoder(VideoCodec.HEVC.mimeType)
+        assumeTrue("Sin codificador HEVC 4K60", hevc?.supports4k60 == true)
+        val png = File(context.cacheDir, "synthetic/uhd.png").apply {
+            parentFile!!.mkdirs()
+            val bitmap = Bitmap.createBitmap(3840, 2160, Bitmap.Config.ARGB_8888)
+            Canvas(bitmap).drawColor(Color.DKGRAY)
+            outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+        }
+        val ramp = AnimatedValue(keyframes = listOf(Keyframe(0, 0f), Keyframe(5_000_000, 0.4f)))
+        val project = Project(
+            id = "uhd", name = "uhd", canvas = dev.fotogramia.engine.model.Canvas(3840, 2160, 60, 1),
+            media = listOf(MediaRef("uhd", android.net.Uri.fromFile(png).toString(), MediaKind.IMAGE, 5_000_000)),
+            tracks = listOf(
+                Track(
+                    "t", TrackKind.VIDEO,
+                    listOf(
+                        Clip(
+                            "u", "uhd", 0, 0, 5_000_000,
+                            effects = listOf(
+                                EffectInstance(CompositionCompiler.EFFECT_BRIGHTNESS, mapOf(CompositionCompiler.PARAM_AMOUNT to ramp)),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val output = File(context.cacheDir, "poc/uhd60.mp4")
+        val start = SystemClock.elapsedRealtime()
+        val outcome = Media3ExportEngine(context).export(project, output, ExportSettings(VideoCodec.HEVC))
+        val elapsedMs = SystemClock.elapsedRealtime() - start
+        Log.i(TAG, "4K60 HEVC 5 s: ${elapsedMs} ms, ${outcome.fileSizeBytes} bytes, ${outcome.width}x${outcome.height}, ${outcome.videoEncoderName}")
+        assertThat(outcome.width).isEqualTo(3840)
+        assertThat(outcome.height).isEqualTo(2160)
+    }
+
+    private companion object {
+        const val TAG = "FotogramiaPoc"
     }
 
     @Test

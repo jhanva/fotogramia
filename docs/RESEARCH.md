@@ -167,17 +167,32 @@ alcance): superresolución de video completo, interpolación de cuadros e inpain
 
 ## 10. Resultados de pruebas de concepto
 
+Ejecutadas el 2026-12-07 en Galaxy S23 Ultra (SM-S918B, Snapdragon 8 Gen 2, Android 17, API 37)
+con `.\gradlew.bat :engine:export:connectedDebugAndroidTest`: 7 pruebas, 0 fallos. Los colores
+se leen del archivo exportado con `MediaMetadataRetriever`.
+
 | PoC | Estado | Evidencia |
 |---|---|---|
-| 1. Multipista en preview | Pendiente | Requiere dispositivo físico |
-| 2. Transición con solapamiento real | Implementada, sin ejecutar | `ExportPocTest.crossfadeSaleEnElExport`, `cortinillaSaleEnElExport` |
-| 3. Coherencia preview/export | Pendiente | Requiere dispositivo y captura del preview |
-| 4. Keyframes en shader propio | Implementada, sin ejecutar | `ExportPocTest.keyframesDeBrilloSalenEnElExport` (también fija la base de tiempos de los efectos) |
-| 5. Export 4K60 y capacidades | Detección implementada | `DeviceCodecs` y pantalla de capacidades; medición en dispositivo pendiente |
-| 6. Formatos de entrada | Detección implementada | `DeviceCodecs.canDecode`; prueba con archivos reales pendiente |
-| 7. whisper.cpp | Pendiente | Requiere autorización para agregar el modelo |
-| 8. Segmentación | Pendiente | Requiere autorización para agregar el modelo |
-| 9. Timeline con 200 clips | Pendiente | Se hará con la timeline de la Fase 1 |
+| 1. Multipista en preview | Pasa a Fase 1 | Requiere el reproductor del editor (`CompositionPlayer`) |
+| 2. Transición con solapamiento real | **Superada** | Fundido rojo a azul: rgb(255,1,0) a 1,0 s, rgb(129,1,128) a 2,5 s, rgb(1,0,255) a 4,0 s. Cortinilla a 2,5 s: izquierda rgb(1,0,255), derecha rgb(255,1,0) |
+| 3. Coherencia preview/export | Pasa a Fase 1 | Necesita el preview para comparar cuadros |
+| 4. Keyframes en shader propio | **Superada** | Gris 40 con brillo de 0 a 0,5 en 2 s, clip que empieza en 1 s: 44 a 1,05 s, 104 a 2,0 s, 166 a 3,5 s (esperado 41, 104, 168). Confirma que la base de tiempos de los efectos es el inicio del clip en la timeline |
+| 5. Export 4K60 HEVC | **Superada** | 5 s de 3840x2160 a 60 fps con efecto animado en 2388 ms con `c2.qti.hevc.encoder`. Fuente sintética fija: no incluye decodificación de video real |
+| 6. Formatos de entrada | Detección superada | Decodificadores por hardware para H.264, HEVC, VP9 y AV1, todos hasta 4K60. Prueba con archivos reales en Fase 1 (importación) |
+| 7. whisper.cpp | Pasa a Fase 4 | Requiere autorización para agregar el modelo |
+| 8. Segmentación | Pasa a Fase 4 | Requiere autorización para agregar el modelo |
+| 9. Timeline con 200 clips | Pasa a Fase 1 | Se mide con la timeline real |
+
+Hallazgos de las pruebas:
+- El brillo aditivo da 40 + 0,25 x 255 = 104 exacto: en SDR los shaders propios reciben el
+  color con la codificación de pantalla (no lineal), al contrario de lo que sugiere la
+  documentación de los shaders internos de Media3. Los efectos de color se diseñarán con esa
+  convención y una prueba golden por efecto.
+- Codificadores por hardware del S23 Ultra: `c2.qti.avc.encoder` y `c2.qti.hevc.encoder` hasta
+  4K60; `c2.qti.hevc.encoder.hdr` es el único con `FEATURE_HdrEditing`. AV1 y VP9 solo por
+  software.
+- El emparejamiento por depuración inalámbrica crea dos transportes adb para el mismo teléfono;
+  Gradle falla con dos. Se deja uno solo con `adb disconnect <ip:puerto>`.
 
 Hallazgos verificados en el código fuente de Media3 1.11.1:
 - `DefaultVideoCompositor` dibuja la primera secuencia encima, con mezcla alfa, y la usa como

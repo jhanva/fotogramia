@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.util.Log
 import androidx.media3.common.util.UnstableApi
 import dev.fotogramia.engine.model.Canvas
 import dev.fotogramia.engine.model.Clip
@@ -64,6 +65,7 @@ object SyntheticMedia {
                 ?: error("No se pudo extraer el cuadro en $timeUs us")
             val color = frame.getPixel((frame.width * relX).toInt(), (frame.height * relY).toInt())
             frame.recycle()
+            Log.i("FotogramiaPoc", "${file.name} t=${timeUs}us x=$relX -> ${describe(color)}")
             return color
         } finally {
             retriever.release()
