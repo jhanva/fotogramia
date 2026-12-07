@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">fotogramia</string>
+    <string name="capabilities_title">Capacidades del dispositivo</string>
+    <string name="capabilities_subtitle">Códecs de video que fotogramia puede usar en este equipo para importar y exportar.</string>
+    <string name="encoders">Codificadores (exportar)</string>
+    <string name="decoders">Decodificadores (importar)</string>
+    <string name="hardware">Hardware</string>
+    <string name="software">Software</string>
+    <string name="none_found">Ninguno disponible</string>
+</resources>
