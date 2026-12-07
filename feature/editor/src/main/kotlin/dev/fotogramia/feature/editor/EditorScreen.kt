@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,7 +73,7 @@ fun EditorRoute(
     viewModel: EditorViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val playback by viewModel.playback.collectAsStateWithLifecycle()
+    val playback = viewModel.playback.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.pause() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshMissingMedia() }
 
@@ -148,7 +149,7 @@ class EditorActions(
 @Composable
 fun EditorScreen(
     state: EditorUiState,
-    playback: PlaybackState,
+    playback: State<PlaybackState>,
     thumbnails: ThumbnailCache,
     onBack: () -> Unit,
     onExport: () -> Unit,
@@ -189,6 +190,7 @@ fun EditorScreen(
                                 }
                             }
                         }
+                        PreviewError(playback, Modifier.align(Alignment.BottomCenter))
                         if (state.importing) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter), color = FotogramiaColors.Accent)
                     }
                     MissingMediaBanner(state, onRelink)
@@ -198,7 +200,7 @@ fun EditorScreen(
                         Timeline(
                             project = project,
                             track = track,
-                            positionUs = playback.positionUs,
+                            positionUs = { playback.value.positionUs },
                             selectedClipId = state.selectedClipId,
                             missingMediaIds = state.missingMediaIds,
                             thumbnails = thumbnails,
@@ -207,6 +209,7 @@ fun EditorScreen(
                             onSelect = actions.select,
                             onTrim = actions.trim,
                             onMove = actions.move,
+                            onAddMedia = onAddMedia,
                         )
                     } else {
                         Spacer(Modifier.height(110.dp))
@@ -274,8 +277,16 @@ private fun MissingMediaBanner(state: EditorUiState, onRelink: (String) -> Unit)
     }
 }
 
+/** Lee el estado de reproducción en su propio ámbito para no recomponer toda la pantalla. */
 @Composable
-private fun Transport(playback: PlaybackState, onTogglePlayback: () -> Unit) {
+private fun PreviewError(playback: State<PlaybackState>, modifier: Modifier) {
+    val error = playback.value.error ?: return
+    Text("No se puede previsualizar: $error", color = FotogramiaColors.Negative, modifier = modifier.padding(FotogramiaSpacing.md))
+}
+
+@Composable
+private fun Transport(playbackState: State<PlaybackState>, onTogglePlayback: () -> Unit) {
+    val playback = playbackState.value
     Row(
         Modifier.fillMaxWidth().padding(horizontal = FotogramiaSpacing.lg, vertical = FotogramiaSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,

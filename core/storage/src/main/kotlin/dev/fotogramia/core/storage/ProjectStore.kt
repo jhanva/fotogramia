@@ -1,5 +1,6 @@
 package dev.fotogramia.core.storage
 
+import dev.fotogramia.engine.model.Cover
 import dev.fotogramia.engine.model.Project
 import dev.fotogramia.engine.model.ProjectCodec
 import java.io.File
@@ -13,6 +14,8 @@ data class ProjectSummary(
     val modifiedAtMs: Long,
     val canvasWidth: Int,
     val canvasHeight: Int,
+    val frameRate: Double = 30.0,
+    val cover: Cover? = null,
 )
 
 /** Resultado de abrir un proyecto: indica si hubo que recurrir al respaldo. */
@@ -64,6 +67,8 @@ class ProjectStore(private val root: File) {
                 modifiedAtMs = File(folder, DOCUMENT).lastModified(),
                 canvasWidth = project.canvas.width,
                 canvasHeight = project.canvas.height,
+                frameRate = project.canvas.frameRateNum.toDouble() / project.canvas.frameRateDen,
+                cover = project.cover,
             )
         }.sortedByDescending { it.modifiedAtMs }
     }

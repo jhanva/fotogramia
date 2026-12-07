@@ -29,6 +29,7 @@ fun FotogramiaNavHost(thumbnails: ThumbnailCache) {
     NavHost(navController, startDestination = Routes.PROJECTS) {
         composable(Routes.PROJECTS) {
             ProjectsRoute(
+                thumbnails = thumbnails,
                 onOpenProject = { navController.navigate(Routes.editor(it)) },
                 onOpenDiagnostics = { navController.navigate(Routes.DEVICE) },
             )

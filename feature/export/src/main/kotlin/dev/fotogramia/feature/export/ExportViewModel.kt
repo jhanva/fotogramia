@@ -26,6 +26,7 @@ data class ExportSummary(
     val height: Int,
     val frameRate: Double,
     val estimatedBytes: Long,
+    val hasAudio: Boolean,
 )
 
 data class ExportUiState(
@@ -74,6 +75,7 @@ class ExportViewModel @Inject constructor(
                         summary = ExportSummary(
                             project.name, project.durationUs, canvas.width, canvas.height, frameRate,
                             ExportPlanning.estimatedBytes(project.durationUs, canvas.width, canvas.height, frameRate),
+                            project.hasAudibleAudio,
                         ),
                         codecs = if (hevc) listOf(VideoCodec.H264, VideoCodec.HEVC) else listOf(VideoCodec.H264),
                     )

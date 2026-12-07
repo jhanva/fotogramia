@@ -42,7 +42,9 @@ class ExportService : Service() {
             return START_NOT_STICKY
         }
         createChannel()
-        ServiceCompat.startForeground(this, PROGRESS_ID, progressNotification("", 0), foregroundType())
+        // Llamada directa: ServiceCompat (androidx.core 1.19.1) enmascara el tipo con los valores de
+        // API 34 y borra mediaProcessing, con lo que Android rechaza el inicio por tipo "none".
+        startForeground(PROGRESS_ID, progressNotification("", 0), foregroundType())
         if (!observing) {
             observing = true
             scope.launch { observe() }
@@ -81,8 +83,7 @@ class ExportService : Service() {
 
     private fun foregroundType(): Int = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-        else -> 0
+        else -> ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
     }
 
     private fun createChannel() {

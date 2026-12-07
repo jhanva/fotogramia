@@ -119,7 +119,7 @@ fun ExportScreen(
                     "${TimeFormat.duration(summary.durationUs)} · ${summary.width}×${summary.height} · ${String.format(Locale.ROOT, "%.0f", summary.frameRate)} fps",
                     color = FotogramiaColors.TextSecondary,
                 )
-                Text("MP4 con audio AAC · tamaño estimado hasta ${ExportPlanning.formatBytes(summary.estimatedBytes)}", color = FotogramiaColors.TextSecondary)
+                Text("${if (summary.hasAudio) "MP4 con audio AAC" else "MP4 sin audio"} · tamaño estimado hasta ${ExportPlanning.formatBytes(summary.estimatedBytes)}", color = FotogramiaColors.TextSecondary)
             }
 
             when (val job = state.job) {

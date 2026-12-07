@@ -2,6 +2,27 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-07 - Fase 1: editor mínimo real
+
+Hecho y verificado en el S23 Ultra:
+- Proyectos: crear con formato, renombrar, duplicar, borrar. Importación desde el selector de
+  fotos con lectura de metadatos y huella de archivo; relocalización de medios faltantes.
+- Editor: preview con `CompositionPlayer`, timeline táctil propia (zoom, arrastre, recorte por
+  asas, mover, dividir, duplicar, unir, borrar, fundido), silenciar pista, deshacer y rehacer,
+  autoguardado.
+- Export desde la app con servicio en primer plano, progreso, cancelación y guardado en
+  `Movies/fotogramia`. Probado: exportar, cancelar sin dejar archivo parcial, resultado de
+  12,5 s en H.264 sin audio. Compartir no se probó en el teléfono para no mostrar contactos.
+- Interfaz según `docs/DESIGN.md`: tarjetas de formato para empezar, miniatura real de cada
+  proyecto, botón ancho "Nuevo proyecto", píldora de tiempo sobre el cabezal, asas con flechas y
+  botón "+" al final de la pista.
+- PoC 1, 3 y 9 superadas (ver `docs/RESEARCH.md` y `docs/PERFORMANCE.md`).
+- Corregido: servicio de export rechazado en Android 17 por el tipo "none" (máscara de
+  `ServiceCompat`); el texto de la pantalla de export dice "sin audio" cuando no lo hay.
+
+Limitaciones conocidas: con dos carriles el visor solo se actualiza al soltar el arrastre;
+historial de deshacer en memoria (ADR-0004).
+
 ## 2026-12-07 - Fase 0 cerrada
 
 - Pruebas instrumentadas ejecutadas en el S23 Ultra: 7 de 7 superadas (fundido, cortinilla,

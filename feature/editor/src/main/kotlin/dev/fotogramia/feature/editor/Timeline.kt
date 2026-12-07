@@ -18,6 +18,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import dev.fotogramia.core.designsystem.TimeFormat
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -66,17 +70,19 @@ private val TRACK_TOP = 30.dp
 private val TRACK_HEIGHT = 60.dp
 private val HANDLE_WIDTH = 16.dp
 private val TIMELINE_HEIGHT = 110.dp
+private const val SCRUB_SEEK_INTERVAL_MS = 50L
 
 /**
  * Timeline de la pista principal. El cabezal queda fijo en el centro; arrastrar desplaza el tiempo,
  * pellizcar cambia el zoom, tocar selecciona, las asas del clip seleccionado recortan y una
- * pulsación larga permite moverlo. Las ediciones solo se confirman al soltar.
+ * pulsación larga permite moverlo. Las ediciones solo se confirman al soltar. El botón "+" al
+ * final de la pista añade medios, y una píldora sobre el cabezal muestra el tiempo exacto.
  */
 @Composable
 fun Timeline(
     project: Project,
     track: Track,
-    positionUs: Long,
+    positionUs: () -> Long,
     selectedClipId: String?,
     missingMediaIds: Set<String>,
     thumbnails: ThumbnailCache,
@@ -85,12 +91,18 @@ fun Timeline(
     onSelect: (String?) -> Unit,
     onTrim: (clipId: String, sourceStartUs: Long, sourceDurationUs: Long) -> Unit,
     onMove: (clipId: String, toIndex: Int) -> Unit,
+    onAddMedia: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
     var dpPerSecond by rememberSaveable { mutableFloatStateOf(60f) }
     var trimDraft by remember { mutableStateOf<TrimDraft?>(null) }
     var moveDraft by remember { mutableStateOf<MoveDraft?>(null) }
+    // Posición propia mientras se arrastra: se dibuja a la frecuencia de la pantalla y el
+    // reproductor recibe saltos espaciados (SCRUB_SEEK_INTERVAL_MS) para no saturar el hilo principal.
+    var scrubUs by remember { mutableStateOf<Long?>(null) }
+    val externalPosition = positionUs
+    val position: () -> Long = { scrubUs ?: externalPosition() }
     val bitmaps = remember { mutableStateMapOf<String, ImageBitmap>() }
     val textMeasurer = rememberTextMeasurer()
     val touchSlop = LocalViewConfiguration.current.touchSlop
@@ -105,7 +117,6 @@ fun Timeline(
 
     val latestProject by rememberUpdatedState(project)
     val latestTrack by rememberUpdatedState(track)
-    val latestPosition by rememberUpdatedState(positionUs)
     val latestSelected by rememberUpdatedState(selectedClipId)
 
     BoxWithConstraints(modifier.fillMaxWidth().height(TIMELINE_HEIGHT)) {
@@ -114,7 +125,15 @@ fun Timeline(
         val trackHeightPx = with(density) { TRACK_HEIGHT.toPx() }
         val handlePx = with(density) { HANDLE_WIDTH.toPx() }
         val thumbHeightPx = trackHeightPx.roundToInt()
-        fun geometry() = TimelineGeometry(widthPx, with(density) { dpPerSecond.dp.toPx() }, latestPosition)
+        fun geometry() = TimelineGeometry(widthPx, with(density) { dpPerSecond.dp.toPx() }, position())
+
+        /** Botón "+" pegado al final de la pista. */
+        fun addButtonRect(g: TimelineGeometry): Rect {
+            val side = trackHeightPx * 0.7f
+            val left = g.xOf(latestProject.durationUs) + with(density) { 10.dp.toPx() }
+            val top = trackTopPx + (trackHeightPx - side) / 2
+            return Rect(left, top, left + side, top + side)
+        }
 
         fun tileWidth(media: MediaRef): Float {
             val aspect = if (media.width > 0 && media.height > 0) media.width.toFloat() / media.height
@@ -125,7 +144,7 @@ fun Timeline(
         // Carga de miniaturas de lo visible; se cancela y reinicia al desplazar o hacer zoom.
         LaunchedEffect(thumbnails, widthPx) {
             snapshotFlow {
-                val g = TimelineGeometry(widthPx, with(density) { dpPerSecond.dp.toPx() }, latestPosition)
+                val g = TimelineGeometry(widthPx, with(density) { dpPerSecond.dp.toPx() }, position())
                 latestTrack.clips.filter { g.isVisible(it.timelineStartUs, it.timelineEndUs, widthPx / 2) }.flatMap { clip ->
                     val media = latestProject.mediaById(clip.mediaId) ?: return@flatMap emptyList()
                     if (media.id in missingMediaIds) return@flatMap emptyList()
@@ -201,7 +220,9 @@ fun Timeline(
 
                         when (pending) {
                             Pending.TAP -> {
-                                if (onTrack) {
+                                if (addButtonRect(g).inflate(with(density) { 6.dp.toPx() }).contains(down.position)) {
+                                    onAddMedia()
+                                } else if (onTrack) {
                                     onSelect(clipUnder?.id?.takeIf { it != latestSelected })
                                 } else {
                                     onScrubStart()
@@ -210,8 +231,10 @@ fun Timeline(
                             }
                             Pending.SCRUB -> {
                                 onScrubStart()
-                                val startUs = latestPosition
+                                val startUs = position()
                                 var last = startUs
+                                var lastSeekMs = 0L
+                                scrubUs = startUs
                                 while (true) {
                                     val event = awaitPointerEvent()
                                     if (event.changes.count { it.pressed } >= 2) break
@@ -219,9 +242,14 @@ fun Timeline(
                                     last = (startUs - g.durationOf(change.position.x - down.position.x)).coerceIn(0, latestProject.durationUs)
                                     change.consume()
                                     if (!change.pressed) break
-                                    onScrub(last, false)
+                                    scrubUs = last
+                                    if (change.uptimeMillis - lastSeekMs >= SCRUB_SEEK_INTERVAL_MS) {
+                                        lastSeekMs = change.uptimeMillis
+                                        onScrub(last, false)
+                                    }
                                 }
                                 onScrub(last, true)
+                                scrubUs = null
                             }
                             Pending.ZOOM -> {
                                 var previousSpan = 0f
@@ -261,15 +289,17 @@ fun Timeline(
                     }
                 },
         ) {
-            val g = TimelineGeometry(size.width, with(density) { dpPerSecond.dp.toPx() }, positionUs)
+            val g = TimelineGeometry(size.width, with(density) { dpPerSecond.dp.toPx() }, position())
             drawRuler(g, textMeasurer, project.durationUs)
             val moving = moveDraft
-            for (clip in shownTrack.clips) {
+            // El clip seleccionado se dibuja al final para que sus asas queden encima de los vecinos.
+            for (clip in shownTrack.clips.sortedBy { it.id == selectedClipId }) {
                 if (!g.isVisible(clip.timelineStartUs, clip.timelineEndUs)) continue
                 val media = project.mediaById(clip.mediaId) ?: continue
                 val alpha = if (moving?.clipId == clip.id) 0.35f else 1f
                 drawClip(g, clip, media, clip.mediaId in missingMediaIds, clip.id == selectedClipId && moving == null, trackTopPx, trackHeightPx, handlePx, alpha, bitmaps, thumbHeightPx, thumbnails, textMeasurer, ::tileWidth)
             }
+            drawAddButton(addButtonRect(g))
             if (moving != null) {
                 shownTrack.clips.firstOrNull { it.id == moving.clipId }?.let { clip ->
                     val width = (g.xOf(clip.timelineEndUs) - g.xOf(clip.timelineStartUs)).coerceAtMost(size.width / 3)
@@ -290,16 +320,21 @@ fun Timeline(
                     drawLine(FotogramiaColors.Accent, Offset(mx, trackTopPx - 4.dp.toPx()), Offset(mx, trackTopPx + trackHeightPx + 4.dp.toPx()), 3.dp.toPx())
                 }
             }
-            // Cabezal.
+            // Cabezal con la píldora de tiempo exacto.
             val cx = g.centerX
-            drawLine(Color.White, Offset(cx, 0f), Offset(cx, size.height), 2.dp.toPx())
+            val pill = textMeasurer.measure(TimeFormat.precise(g.positionUs), TextStyle(color = FotogramiaColors.OnAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
+            val pillW = pill.size.width + 12.dp.toPx()
+            val pillH = pill.size.height + 2.dp.toPx()
+            drawLine(Color.White, Offset(cx, pillH), Offset(cx, size.height), 2.dp.toPx())
             val head = Path().apply {
-                moveTo(cx - 6.dp.toPx(), 0f)
-                lineTo(cx + 6.dp.toPx(), 0f)
-                lineTo(cx, 8.dp.toPx())
+                moveTo(cx - 5.dp.toPx(), pillH - 1f)
+                lineTo(cx + 5.dp.toPx(), pillH - 1f)
+                lineTo(cx, pillH + 6.dp.toPx())
                 close()
             }
-            drawPath(head, Color.White)
+            drawPath(head, FotogramiaColors.Accent)
+            drawRoundRect(FotogramiaColors.Accent, Offset(cx - pillW / 2, 0f), Size(pillW, pillH), CornerRadius(pillH / 2))
+            drawText(pill, topLeft = Offset(cx - pill.size.width / 2f, 1.dp.toPx()))
         }
     }
 }
@@ -397,10 +432,29 @@ private fun DrawScope.drawClip(
         val grip = handlePx * 0.75f
         drawRoundRect(FotogramiaColors.Accent, Offset(x0 - grip / 2, top), Size(grip, height), CornerRadius(4.dp.toPx()))
         drawRoundRect(FotogramiaColors.Accent, Offset(x1 - grip / 2, top), Size(grip, height), CornerRadius(4.dp.toPx()))
-        for (x in floatArrayOf(x0, x1)) {
-            drawLine(FotogramiaColors.OnAccent, Offset(x, top + height * 0.35f), Offset(x, top + height * 0.65f), 2.dp.toPx())
+        // Flechas hacia fuera en cada asa: indican que se puede arrastrar para recortar.
+        val arrow = 3.5.dp.toPx()
+        val cy = top + height / 2
+        for ((x, dir) in listOf(x0 to -1f, x1 to 1f)) {
+            val chevron = Path().apply {
+                moveTo(x - dir * arrow / 2, cy - arrow)
+                lineTo(x + dir * arrow / 2, cy)
+                lineTo(x - dir * arrow / 2, cy + arrow)
+            }
+            drawPath(chevron, FotogramiaColors.OnAccent, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
+}
+
+private fun DrawScope.drawAddButton(rect: Rect) {
+    if (rect.right < 0f || rect.left > size.width) return
+    drawRoundRect(FotogramiaColors.SurfaceRaised, rect.topLeft, rect.size, CornerRadius(8.dp.toPx()))
+    drawRoundRect(FotogramiaColors.Outline, rect.topLeft, rect.size, CornerRadius(8.dp.toPx()), style = Stroke(1.dp.toPx()))
+    val c = rect.center
+    val arm = rect.width * 0.22f
+    val stroke = 2.dp.toPx()
+    drawLine(FotogramiaColors.TextPrimary, Offset(c.x - arm, c.y), Offset(c.x + arm, c.y), stroke, StrokeCap.Round)
+    drawLine(FotogramiaColors.TextPrimary, Offset(c.x, c.y - arm), Offset(c.x, c.y + arm), stroke, StrokeCap.Round)
 }
 
 private fun durationLabel(us: Long): String = String.format(Locale.ROOT, "%.1f s", us / 1_000_000.0)

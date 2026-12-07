@@ -9,11 +9,11 @@ Estados: Hecha, Parcial (motor sin UI o UI sin todas las opciones), Pendiente, N
 
 | Área | Requisito | Estado | Fase | Evidencia o nota |
 |---|---|---|---|---|
-| Motor | Documento de proyecto versionado con tiempos en µs | Parcial | 0-1 | `engine:model`, pruebas JVM; faltan comandos y persistencia |
-| Motor | Mismo modelo para preview y export | Parcial | 0-1 | `CompositionCompiler`; preview pendiente |
-| Motor | Undo/redo y recuperación | Pendiente | 1 | |
-| Timeline | Timeline táctil propia | Pendiente | 1-2 | |
-| Video | Recortar, dividir, unir | Pendiente | 1 | El compilador ya acepta recortes de fuente |
+| Motor | Documento de proyecto versionado con tiempos en µs | Hecha | 0-1 | `engine:model`, comandos de edición y guardado atómico con pruebas JVM |
+| Motor | Mismo modelo para preview y export | Hecha | 0-1 | `CompositionCompiler` en ambos; `PreviewCoherenceTest` en S23 |
+| Motor | Undo/redo y recuperación | Parcial | 1 | Historial por instantáneas en memoria (ADR-0012); respaldo del guardado |
+| Timeline | Timeline táctil propia | Parcial | 1-2 | Una pista: zoom, arrastre, recorte, mover; 200 clips medidos (PoC 9) |
+| Video | Recortar, dividir, unir | Hecha | 1 | Comandos con pruebas JVM; UI en el editor |
 | Video | Velocidad, rampas, congelar, reversa | Pendiente | 3 | El compilador rechaza velocidad distinta de 1 |
 | Video | Rotar, voltear, encuadre, escala, posición, opacidad | Pendiente | 2 | |
 | Video | PiP, pantalla dividida, modos de fusión | Pendiente | 2 | |
@@ -21,7 +21,7 @@ Estados: Hecha, Parcial (motor sin UI o UI sin todas las opciones), Pendiente, N
 | Keyframes | Interpolaciones lineal, hold, Bézier, ease, spring, bounce | Parcial | 0-3 | Probadas en JVM; aplicadas al brillo en export (S23) |
 | Efectos | Shaders propios con parámetros animables | Parcial | 0-3 | Brillo animable verificado en export; catálogo pendiente |
 | Efectos | LUT .cube | Pendiente | 3 | |
-| Transiciones | Fundido con solapamiento real | Hecha (motor) | 0 | `ExportPocTest.crossfadeSaleEnElExport`; falta UI |
+| Transiciones | Fundido con solapamiento real | Hecha | 0-1 | `ExportPocTest.crossfadeSaleEnElExport`; botón en el editor |
 | Transiciones | Cortinilla | Hecha (motor) | 0 | `ExportPocTest.cortinillaSaleEnElExport`; falta UI |
 | Transiciones | Resto del catálogo | Pendiente | 2 | |
 | Texto | Texto, estilos, animaciones | Pendiente | 2-3 | |
@@ -31,10 +31,10 @@ Estados: Hecha, Parcial (motor sin UI o UI sin todas las opciones), Pendiente, N
 | Máscaras | Geométricas, chroma y luma key | Pendiente | 2 | |
 | Audio | Multipista, EQ, compresor, ducking, BPM | Pendiente | 2-3 | |
 | Plantillas | Plantillas locales | Pendiente | 3 | |
-| Export | H.264 y HEVC por hardware | Parcial | 0-1 | Verificado hasta 4K60 HEVC en S23; falta UI y presets |
-| Export | Progreso y cancelación | Parcial | 0-1 | `Media3ExportEngine`; cancelación probada |
-| Export | HDR, solo audio, presets sociales, segundo plano | Pendiente | 1-3 | Detección de `FEATURE_HdrEditing` hecha |
-| Persistencia | Autoguardado atómico, migraciones, relocalización | Pendiente | 1 | Control de versión de esquema hecho |
+| Export | H.264 y HEVC por hardware | Parcial | 0-1 | Elección de códec en la app; faltan presets |
+| Export | Progreso y cancelación | Hecha | 0-1 | `ExportPocTest` y flujo en la app con servicio en primer plano |
+| Export | HDR, solo audio, presets sociales, segundo plano | Parcial | 1-3 | Segundo plano hecho (servicio `mediaProcessing`); resto pendiente |
+| Persistencia | Autoguardado atómico, migraciones, relocalización | Parcial | 1 | Autoguardado atómico y relocalización hechos; migraciones al cambiar el esquema |
 | Seguridad | Sin permisos de red | Hecha | 0 | `verify*ManifestPermissions` en cada build |
 | Seguridad | Bibliotecas nativas a 16 KB | Parcial | 0-5 | APK verificado; auditoría por biblioteca en Fase 5 |
 | Rendimiento | Mediciones en dispositivo | Parcial | 0-5 | `docs/PERFORMANCE.md` |

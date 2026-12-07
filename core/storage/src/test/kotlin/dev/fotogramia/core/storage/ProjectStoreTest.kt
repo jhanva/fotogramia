@@ -70,6 +70,8 @@ class ProjectStoreTest {
         val summaries = store.list()
         assertThat(summaries.map { it.id }).containsExactly("p1", "p2")
         assertThat(summaries.first { it.id == "p2" }.durationUs).isEqualTo(4_000_000)
+        assertThat(summaries.first { it.id == "p2" }.cover).isEqualTo(project().cover)
+        assertThat(summaries.first { it.id == "p2" }.frameRate).isEqualTo(30.0)
         store.delete("p1")
         assertThat(store.list().map { it.id }).containsExactly("p2")
     }
