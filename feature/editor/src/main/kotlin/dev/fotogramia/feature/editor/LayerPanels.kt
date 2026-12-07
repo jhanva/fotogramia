@@ -1,0 +1,408 @@
+package dev.fotogramia.feature.editor
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Typeface
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.fotogramia.core.designsystem.FotogramiaColors
+import dev.fotogramia.core.designsystem.FotogramiaIcons
+import dev.fotogramia.core.designsystem.FotogramiaSpacing
+import dev.fotogramia.engine.model.AnimatedValue
+import dev.fotogramia.engine.model.Background
+import dev.fotogramia.engine.model.Canvas
+import dev.fotogramia.engine.model.CanvasPreset
+import dev.fotogramia.engine.model.Clip
+import dev.fotogramia.engine.model.ClipTransform
+import dev.fotogramia.engine.model.CropRect
+import dev.fotogramia.engine.model.MediaRef
+import dev.fotogramia.engine.model.TextAlignment
+import dev.fotogramia.engine.model.TextFont
+import dev.fotogramia.engine.rendering.SystemTypefaces
+import dev.fotogramia.engine.model.TextSpec
+import java.util.Locale
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+/** Alto máximo del contenido de un panel: el visor debe seguir siendo usable mientras se ajusta. */
+private val PANEL_MAX_HEIGHT = 168.dp
+
+/** Paleta común de los selectores de color (ARGB). */
+private val SWATCHES = listOf(
+    0xFFFFFFFF, 0xFF000000, 0xFFF2A93B, 0xFFE5675C, 0xFFF4D35E, 0xFF5FC88F,
+    0xFF4C7DD9, 0xFF6BD1F2, 0xFFC77DDB, 0xFFFF8FB1, 0xFF8D6E63, 0xFF9EA3AA,
+).map { it.toInt() }
+
+private val GRADIENTS = listOf(
+    Background.Gradient(0xFF232526.toInt(), 0xFF414345.toInt(), 90f),
+    Background.Gradient(0xFF0F2027.toInt(), 0xFF2C5364.toInt(), 90f),
+    Background.Gradient(0xFFF2A93B.toInt(), 0xFFE5675C.toInt(), 45f),
+    Background.Gradient(0xFF4C7DD9.toInt(), 0xFFC77DDB.toInt(), 0f),
+)
+
+/** Panel inferior con cabecera (cerrar a la izquierda, listo a la derecha) y contenido desplazable. */
+@Composable
+private fun Panel(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(FotogramiaColors.Surface).padding(bottom = FotogramiaSpacing.sm)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = FotogramiaSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose) { Icon(FotogramiaIcons.Close, contentDescription = "Cerrar") }
+            Text(title, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            IconButton(onClick = onClose) { Icon(FotogramiaIcons.Check, contentDescription = "Listo", tint = FotogramiaColors.Accent) }
+        }
+        Column(Modifier.heightIn(max = PANEL_MAX_HEIGHT).verticalScroll(rememberScrollState())) { content() }
+    }
+}
+
+/**
+ * Ajuste con valor: etiqueta, deslizador ámbar y valor a la derecha. El cambio se confirma al
+ * soltar ([onCommit]) para que cada arrastre sea un solo paso de deshacer.
+ */
+@Composable
+private fun ValueSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    format: (Float) -> String,
+    onCommit: (Float) -> Unit,
+) {
+    var draft by remember(value) { mutableFloatStateOf(value) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = FotogramiaSpacing.lg), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = FotogramiaColors.TextSecondary, modifier = Modifier.width(84.dp))
+        Slider(
+            value = draft.coerceIn(range.start, range.endInclusive),
+            onValueChange = { draft = it },
+            onValueChangeFinished = { if (draft != value) onCommit(draft) },
+            valueRange = range,
+            colors = SliderDefaults.colors(
+                thumbColor = FotogramiaColors.Accent,
+                activeTrackColor = FotogramiaColors.Accent,
+                inactiveTrackColor = FotogramiaColors.SurfaceRaised,
+            ),
+            modifier = Modifier.weight(1f).padding(horizontal = FotogramiaSpacing.xs),
+        )
+        Text(format(draft), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
+    }
+}
+
+@Composable
+private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        style = MaterialTheme.typography.labelLarge,
+        color = if (selected) FotogramiaColors.OnAccent else FotogramiaColors.TextPrimary,
+        modifier = Modifier
+            .semantics { this.selected = selected }
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) FotogramiaColors.Accent else FotogramiaColors.SurfaceRaised)
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = FotogramiaSpacing.md, vertical = 6.dp),
+    )
+}
+
+@Composable
+private fun ChipRow(content: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = FotogramiaSpacing.lg, vertical = FotogramiaSpacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) { content() }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = FotogramiaColors.TextSecondary,
+        modifier = Modifier.padding(start = FotogramiaSpacing.lg, top = FotogramiaSpacing.sm),
+    )
+}
+
+@Composable
+private fun IconChip(icon: ImageVector, label: String, selected: Boolean = false, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = FotogramiaSpacing.sm, vertical = FotogramiaSpacing.xs),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, contentDescription = null, tint = if (selected) FotogramiaColors.Accent else FotogramiaColors.TextPrimary)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = if (selected) FotogramiaColors.Accent else FotogramiaColors.TextPrimary)
+    }
+}
+
+/** Fila de colores; [none] añade una opción "sin color" al principio (valor 0). */
+@Composable
+private fun SwatchRow(selected: Int, none: Boolean = false, onPick: (Int) -> Unit) {
+    ChipRow {
+        if (none) Swatch(0, selected == 0, onPick)
+        SWATCHES.forEach { Swatch(it, it == selected, onPick) }
+    }
+}
+
+@Composable
+private fun Swatch(color: Int, selected: Boolean, onPick: (Int) -> Unit) {
+    val description = if (color == 0) "Sin color" else String.format(Locale.ROOT, "Color #%06X", color and 0xFFFFFF)
+    Box(
+        Modifier
+            .size(30.dp)
+            .semantics {
+                this.selected = selected
+                contentDescription = description
+            }
+            .clip(CircleShape)
+            .background(if (color == 0) FotogramiaColors.SurfaceRaised else Color(color))
+            .border(if (selected) 3.dp else 1.dp, if (selected) FotogramiaColors.Accent else FotogramiaColors.Outline, CircleShape)
+            .clickable(role = Role.RadioButton) { onPick(color) },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (color == 0) Icon(FotogramiaIcons.Close, contentDescription = null, modifier = Modifier.size(14.dp), tint = FotogramiaColors.TextSecondary)
+    }
+}
+
+private fun seconds(us: Float) = String.format(Locale.ROOT, "%.1f s", us / 1_000_000f)
+private fun percent(value: Float) = "${(value * 100).roundToInt()} %"
+
+// --- Transformar ---
+
+/**
+ * Posición, escala, rotación, opacidad, volteos y recorte del clip seleccionado. También ofrece
+ * pantalla dividida con el clip de otra pista de video bajo el cabezal.
+ */
+@Composable
+fun TransformPanel(
+    transform: ClipTransform,
+    media: MediaRef?,
+    canvas: Canvas,
+    canSplitScreen: Boolean,
+    onCommit: (ClipTransform) -> Unit,
+    onSplitScreen: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Panel("Transformar", onClose) {
+        ValueSlider("Escala", transform.scale.constant, 0.1f..3f, ::percent) { onCommit(transform.copy(scale = AnimatedValue.of(it))) }
+        ValueSlider("Posición X", transform.offsetX.constant, -0.75f..0.75f, ::percent) { onCommit(transform.copy(offsetX = AnimatedValue.of(it))) }
+        ValueSlider("Posición Y", transform.offsetY.constant, -0.75f..0.75f, ::percent) { onCommit(transform.copy(offsetY = AnimatedValue.of(it))) }
+        ValueSlider("Rotación", transform.rotationDegrees.constant, -180f..180f, { "${it.roundToInt()}°" }) {
+            onCommit(transform.copy(rotationDegrees = AnimatedValue.of(it)))
+        }
+        ValueSlider("Opacidad", transform.opacity.constant, 0f..1f, ::percent) { onCommit(transform.copy(opacity = AnimatedValue.of(it))) }
+        ChipRow {
+            IconChip(FotogramiaIcons.Transform, "Voltear H", transform.flipHorizontal) { onCommit(transform.copy(flipHorizontal = !transform.flipHorizontal)) }
+            IconChip(FotogramiaIcons.Transform, "Voltear V", transform.flipVertical) { onCommit(transform.copy(flipVertical = !transform.flipVertical)) }
+            if (canSplitScreen) IconChip(FotogramiaIcons.SplitScreen, "Dividida", onClick = onSplitScreen)
+            IconChip(FotogramiaIcons.Undo, "Restablecer") { onCommit(ClipTransform.IDENTITY) }
+        }
+        if (media != null) {
+            SectionLabel("Recorte")
+            ChipRow {
+                Chip("Original", transform.crop.isFull) { onCommit(transform.copy(crop = CropRect.FULL)) }
+                Chip("Lienzo", false) { onCommit(transform.copy(crop = SplitScreen.centerCrop(media, canvas.width.toFloat() / canvas.height))) }
+                listOf("1:1" to 1f, "9:16" to 9f / 16f, "16:9" to 16f / 9f, "4:5" to 0.8f).forEach { (label, aspect) ->
+                    Chip(label, false) { onCommit(transform.copy(crop = SplitScreen.centerCrop(media, aspect))) }
+                }
+            }
+        }
+    }
+}
+
+// --- Audio del clip ---
+
+/** Volumen (hasta 200 %) y fundidos de entrada y salida del clip seleccionado. */
+@Composable
+fun ClipAudioPanel(clip: Clip, onCommit: (volume: Float, fadeInUs: Long, fadeOutUs: Long) -> Unit, onClose: () -> Unit) {
+    val maxFade = minOf(clip.timelineDurationUs / 2, 10_000_000L).toFloat().coerceAtLeast(1f)
+    Panel("Audio del clip", onClose) {
+        ValueSlider("Volumen", clip.volume, 0f..Clip.MAX_VOLUME, ::percent) { onCommit(it, clip.fadeInUs, clip.fadeOutUs) }
+        ValueSlider("Entrada", clip.fadeInUs.toFloat(), 0f..maxFade, ::seconds) {
+            onCommit(clip.volume, (it / 100_000f).roundToLong() * 100_000, clip.fadeOutUs)
+        }
+        ValueSlider("Salida", clip.fadeOutUs.toFloat(), 0f..maxFade, ::seconds) {
+            onCommit(clip.volume, clip.fadeInUs, (it / 100_000f).roundToLong() * 100_000)
+        }
+        ChipRow {
+            Chip("Silenciar", clip.volume == 0f) { onCommit(if (clip.volume == 0f) 1f else 0f, clip.fadeInUs, clip.fadeOutUs) }
+            Chip("Sin fundidos", clip.fadeInUs == 0L && clip.fadeOutUs == 0L) { onCommit(clip.volume, 0, 0) }
+        }
+    }
+}
+
+// --- Texto ---
+
+private enum class TextTarget(val label: String) { FILL("Texto"), STROKE("Contorno"), BOX("Fondo") }
+
+/**
+ * Edición de un clip de texto: contenido (se aplica con Listo del teclado o al cerrar), fuente,
+ * negrita y cursiva, tamaño, alineación, colores de texto, contorno y caja, y sombra.
+ */
+@Composable
+fun TextPanel(spec: TextSpec, onCommit: (TextSpec) -> Unit, onClose: () -> Unit) {
+    var content by rememberSaveable(spec.content) { mutableStateOf(spec.content) }
+    var target by rememberSaveable { mutableStateOf(TextTarget.FILL) }
+    val commitContent = { if (content.isNotBlank() && content != spec.content) onCommit(spec.copy(content = content)) }
+    Panel("Texto", onClose = { commitContent(); onClose() }) {
+        OutlinedTextField(
+            value = content,
+            onValueChange = { content = it },
+            singleLine = false,
+            maxLines = 3,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { commitContent() }),
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FotogramiaColors.Accent, cursorColor = FotogramiaColors.Accent),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = FotogramiaSpacing.lg),
+        )
+        ChipRow {
+            TextFont.entries.forEach { font ->
+                FontSample(font, spec.font == font) { onCommit(spec.copy(font = font)) }
+            }
+            Chip("B", spec.bold) { onCommit(spec.copy(bold = !spec.bold)) }
+            Chip("I", spec.italic) { onCommit(spec.copy(italic = !spec.italic)) }
+            Chip("Sombra", spec.shadow) { onCommit(spec.copy(shadow = !spec.shadow)) }
+        }
+        ValueSlider("Tamaño", spec.sizeFraction, 0.02f..0.2f, { "${(it * 100).roundToInt()}" }) { onCommit(spec.copy(sizeFraction = it)) }
+        ChipRow {
+            Chip("Izquierda", spec.align == TextAlignment.START) { onCommit(spec.copy(align = TextAlignment.START)) }
+            Chip("Centro", spec.align == TextAlignment.CENTER) { onCommit(spec.copy(align = TextAlignment.CENTER)) }
+            Chip("Derecha", spec.align == TextAlignment.END) { onCommit(spec.copy(align = TextAlignment.END)) }
+        }
+        ChipRow { TextTarget.entries.forEach { Chip(it.label, target == it) { target = it } } }
+        when (target) {
+            TextTarget.FILL -> SwatchRow(spec.color) { onCommit(spec.copy(color = it)) }
+            TextTarget.STROKE -> {
+                SwatchRow(if (spec.strokeWidth > 0f) spec.strokeColor else 0, none = true) {
+                    onCommit(if (it == 0) spec.copy(strokeWidth = 0f) else spec.copy(strokeColor = it, strokeWidth = spec.strokeWidth.takeIf { w -> w > 0f } ?: 0.08f))
+                }
+                if (spec.strokeWidth > 0f) {
+                    ValueSlider("Grosor", spec.strokeWidth, 0.02f..0.3f, ::percent) { onCommit(spec.copy(strokeWidth = it)) }
+                }
+            }
+            TextTarget.BOX -> SwatchRow(spec.backgroundColor, none = true) { onCommit(spec.copy(backgroundColor = it)) }
+        }
+    }
+}
+
+@Composable
+private fun FontSample(font: TextFont, selected: Boolean, onClick: () -> Unit) {
+    // La misma tipografía que dibuja el video, para que la muestra coincida con el resultado.
+    val family = remember(font) { FontFamily(Typeface(SystemTypefaces.resolve(font, bold = false, italic = false))) }
+    val name = when (font) {
+        TextFont.SANS -> "Sans"
+        TextFont.SERIF -> "Serif"
+        TextFont.MONO -> "Mono"
+        TextFont.CONDENSED -> "Estrecha"
+    }
+    Column(
+        Modifier
+            .semantics { this.selected = selected }
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) FotogramiaColors.Accent.copy(alpha = 0.18f) else FotogramiaColors.SurfaceRaised)
+            .border(if (selected) 2.dp else 0.dp, if (selected) FotogramiaColors.Accent else Color.Transparent, RoundedCornerShape(8.dp))
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = FotogramiaSpacing.md, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            "Aa",
+            style = TextStyle(
+                fontFamily = family,
+                fontSize = 18.sp,
+                fontWeight = if (font == TextFont.CONDENSED) FontWeight.Light else FontWeight.Normal,
+                fontStyle = FontStyle.Normal,
+            ),
+        )
+        Text(name, style = MaterialTheme.typography.labelSmall, color = FotogramiaColors.TextSecondary)
+    }
+}
+
+// --- Lienzo ---
+
+/** Formato del lienzo y fondo donde los clips no lo cubren. */
+@Composable
+fun CanvasPanel(
+    canvas: Canvas,
+    background: Background,
+    onPreset: (CanvasPreset) -> Unit,
+    onBackground: (Background) -> Unit,
+    onClose: () -> Unit,
+) {
+    Panel("Lienzo", onClose) {
+        SectionLabel("Formato")
+        ChipRow {
+            CanvasPreset.entries.forEach { preset ->
+                Chip(preset.label, canvas.width == preset.width && canvas.height == preset.height) { onPreset(preset) }
+            }
+        }
+        SectionLabel("Fondo")
+        ChipRow {
+            Chip("Color", background is Background.Solid) { if (background !is Background.Solid) onBackground(Background.DEFAULT) }
+            Chip("Degradado", background is Background.Gradient) { if (background !is Background.Gradient) onBackground(GRADIENTS.first()) }
+            Chip("Desenfoque", background is Background.Blur) { if (background !is Background.Blur) onBackground(Background.Blur()) }
+        }
+        when (background) {
+            is Background.Solid -> SwatchRow(background.color) { onBackground(Background.Solid(it)) }
+            is Background.Gradient -> ChipRow {
+                GRADIENTS.forEach { gradient ->
+                    Box(
+                        Modifier
+                            .size(width = 52.dp, height = 32.dp)
+                            .semantics { selected = gradient == background }
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Brush.linearGradient(listOf(Color(gradient.startColor), Color(gradient.endColor))))
+                            .border(if (gradient == background) 3.dp else 1.dp, if (gradient == background) FotogramiaColors.Accent else FotogramiaColors.Outline, RoundedCornerShape(6.dp))
+                            .clickable(role = Role.RadioButton) { onBackground(gradient) },
+                    )
+                }
+            }
+            is Background.Blur -> ValueSlider("Desenfoque", background.sigma, 4f..60f, { "${it.roundToInt()}" }) { onBackground(Background.Blur(it)) }
+        }
+    }
+}

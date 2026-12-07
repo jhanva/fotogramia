@@ -222,3 +222,27 @@ Hallazgos de la Fase 1 (Media3 1.11.1, S23 Ultra, Android 17):
   kotlin-metadata-jvm 2.5.0 en `ksp` y `annotationProcessor`.
 - KSP 2.3.15 falla de forma intermitente con compilación incremental ("Number of loaded files in
   snapshots differs"): `ksp.incremental=false`.
+
+Hallazgos de la Fase 2 (Media3 1.11.1, comprobados con `javap` sobre los artefactos):
+- `CompositionPlayerInternal.setCompositionInternal` pasa `Composition.effects` al grafo de
+  preview (`setCompositionEffects` para video y `setAudioProcessors` para audio), así que los
+  efectos de composición (fondo y texto) se ven igual en preview y export.
+- `GainProcessor` con un `GainProvider` propio aplica volumen y fundidos por clip. El contador de
+  muestras arranca en `StreamMetadata.positionOffsetUs` en cada vaciado; si
+  `isUnityUntil(0)` devuelve `C.TIME_END_OF_SOURCE` el procesador queda inactivo.
+- `GaussianBlur(sigma)` y `Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP` bastan para el fondo
+  desenfocado compilando la pista principal dos veces. `GaussianBlurWithFrameOverlaid` no sirve
+  sin perder resolución, porque superpone el cuadro nítido escalado desde la entrada ya recortada.
+- `CanvasOverlay(useInputFrameSize = true)` dibuja con `android.graphics` sobre un mapa de bits
+  del tamaño del cuadro, base del texto (`TextLayerOverlay`).
+- `CompositionPlayer` calcula la duración de cada secuencia con
+  `EditedMediaItem.getPresentationDurationUs`, que exige `setDurationUs` con la duración completa
+  del medio; sin ella falla con `IllegalStateException` al cargar la composición. Transformer no
+  la necesita, por eso las pruebas de export pasaban. El compilador la fija en videos y audios.
+- Con varias secuencias, volver a cargar la composición en el mismo `CompositionPlayer` no
+  redibuja el visor (el mismo síntoma que los saltos en la PoC 1); se recrea el reproductor.
+- Fuentes en el Galaxy S23 Ultra (medido con `TextFontTest`): `Typeface.SERIF`, `MONOSPACE`,
+  `create("serif")` y `sans-serif-condensed` miden igual que la sans del sistema, y
+  `create(SANS_SERIF, BOLD)` o `create(DEFAULT, 400, true)` no cambian el dibujo. Funcionan
+  `Typeface.createFromFile` sobre `/system/fonts` (Noto Serif, Droid Sans Mono, Roboto variable
+  con `wdth` 75) y `create("sans-serif", estilo)`. `SystemTypefaces` usa esas vías.

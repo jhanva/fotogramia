@@ -7,6 +7,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.fotogramia.core.media.ThumbnailCache
+import dev.fotogramia.core.media.WaveformCache
 import dev.fotogramia.feature.editor.EditorRoute
 import dev.fotogramia.feature.editor.EditorViewModel
 import dev.fotogramia.feature.export.ExportRoute
@@ -24,7 +25,7 @@ private object Routes {
 }
 
 @Composable
-fun FotogramiaNavHost(thumbnails: ThumbnailCache) {
+fun FotogramiaNavHost(thumbnails: ThumbnailCache, waveforms: WaveformCache) {
     val navController = rememberNavController()
     NavHost(navController, startDestination = Routes.PROJECTS) {
         composable(Routes.PROJECTS) {
@@ -37,6 +38,7 @@ fun FotogramiaNavHost(thumbnails: ThumbnailCache) {
         composable(Routes.EDITOR, arguments = listOf(navArgument(EditorViewModel.ARG_PROJECT_ID) { type = NavType.StringType })) {
             EditorRoute(
                 thumbnails = thumbnails,
+                waveforms = waveforms,
                 onBack = { navController.popBackStack() },
                 onExport = { navController.navigate(Routes.export(it)) },
             )

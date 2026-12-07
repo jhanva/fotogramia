@@ -18,6 +18,7 @@ import dev.fotogramia.core.media.ContentMediaProbe
 import dev.fotogramia.core.media.MediaAccess
 import dev.fotogramia.core.media.MediaProbe
 import dev.fotogramia.core.media.ThumbnailCache
+import dev.fotogramia.core.media.WaveformCache
 import dev.fotogramia.core.storage.ProjectStore
 import dev.fotogramia.engine.export.ExportEngine
 import dev.fotogramia.engine.export.Media3ExportEngine
@@ -48,6 +49,9 @@ object AppModule {
 
     @Provides @Singleton
     fun thumbnails(@ApplicationContext context: Context): ThumbnailCache = ThumbnailCache(context)
+
+    @Provides @Singleton
+    fun waveforms(@ApplicationContext context: Context): WaveformCache = WaveformCache(context)
 
     @OptIn(UnstableApi::class)
     @Provides @Singleton

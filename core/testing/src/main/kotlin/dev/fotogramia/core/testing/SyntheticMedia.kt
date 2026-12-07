@@ -26,14 +26,110 @@ object SyntheticMedia {
 
     fun canvas() = Canvas(WIDTH, HEIGHT, 30, 1)
 
-    fun solidPng(context: Context, name: String, color: Int): File {
+    fun solidPng(context: Context, name: String, color: Int, width: Int = WIDTH, height: Int = HEIGHT): File =
+        png(context, name, width, height) { it.eraseColor(color) }
+
+    /** Imagen partida en dos mitades verticales: [left] a la izquierda y [right] a la derecha. */
+    fun splitPng(context: Context, name: String, left: Int, right: Int): File = png(context, name, WIDTH, HEIGHT) { bitmap ->
+        val canvas = android.graphics.Canvas(bitmap)
+        canvas.drawColor(right)
+        canvas.drawRect(0f, 0f, WIDTH / 2f, HEIGHT.toFloat(), android.graphics.Paint().apply { color = left })
+    }
+
+    fun imageRef(id: String, file: File, width: Int = WIDTH, height: Int = HEIGHT) =
+        MediaRef(id, Uri.fromFile(file).toString(), MediaKind.IMAGE, 0, width, height)
+
+    private fun png(context: Context, name: String, width: Int, height: Int, paint: (Bitmap) -> Unit): File {
         val file = File(context.cacheDir, "synthetic/$name.png")
         file.parentFile!!.mkdirs()
-        val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
-        bitmap.eraseColor(color)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        paint(bitmap)
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         bitmap.recycle()
         return file
+    }
+
+    /** WAV PCM de 16 bits, mono, 44,1 kHz, con un seno de [frequencyHz] a amplitud constante. */
+    fun sineWav(context: Context, name: String, durationUs: Long, frequencyHz: Double = 440.0, amplitude: Double = 0.5): File {
+        val rate = 44_100
+        val samples = (durationUs * rate / 1_000_000L).toInt()
+        val data = java.nio.ByteBuffer.allocate(44 + samples * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        data.put("RIFF".toByteArray()).putInt(36 + samples * 2).put("WAVE".toByteArray())
+        data.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16)
+        data.put("data".toByteArray()).putInt(samples * 2)
+        for (i in 0 until samples) {
+            val value = amplitude * Math.sin(2 * Math.PI * frequencyHz * i / rate)
+            data.putShort((value * Short.MAX_VALUE).toInt().toShort())
+        }
+        val file = File(context.cacheDir, "synthetic/$name.wav")
+        file.parentFile!!.mkdirs()
+        file.writeBytes(data.array())
+        return file
+    }
+
+    fun audioRef(id: String, file: File, durationUs: Long) =
+        MediaRef(id, Uri.fromFile(file).toString(), MediaKind.AUDIO, durationUs, hasAudio = true)
+
+    /**
+     * Raíz cuadrática media (0 a 1) del audio decodificado de [file] entre [fromUs] y [toUs],
+     * mezclando canales. Sirve para comprobar volumen y fundidos del export.
+     */
+    fun audioRms(file: File, fromUs: Long, toUs: Long): Double {
+        val extractor = android.media.MediaExtractor()
+        extractor.setDataSource(file.absolutePath)
+        val index = (0 until extractor.trackCount).first {
+            extractor.getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME)!!.startsWith("audio/")
+        }
+        val format = extractor.getTrackFormat(index)
+        extractor.selectTrack(index)
+        val codec = android.media.MediaCodec.createDecoderByType(format.getString(android.media.MediaFormat.KEY_MIME)!!)
+        codec.configure(format, null, null, 0)
+        codec.start()
+        val channels = format.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT)
+        val rate = format.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE)
+        var sum = 0.0
+        var count = 0L
+        val info = android.media.MediaCodec.BufferInfo()
+        var inputDone = false
+        var outputDone = false
+        while (!outputDone) {
+            if (!inputDone) {
+                val inIndex = codec.dequeueInputBuffer(10_000)
+                if (inIndex >= 0) {
+                    val buffer = codec.getInputBuffer(inIndex)!!
+                    val size = extractor.readSampleData(buffer, 0)
+                    if (size < 0) {
+                        codec.queueInputBuffer(inIndex, 0, 0, 0, android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inputDone = true
+                    } else {
+                        codec.queueInputBuffer(inIndex, 0, size, extractor.sampleTime, 0)
+                        extractor.advance()
+                    }
+                }
+            }
+            val outIndex = codec.dequeueOutputBuffer(info, 10_000)
+            if (outIndex >= 0) {
+                val buffer = codec.getOutputBuffer(outIndex)!!.order(java.nio.ByteOrder.nativeOrder()).asShortBuffer()
+                val frames = buffer.remaining() / channels
+                for (frame in 0 until frames) {
+                    val timeUs = info.presentationTimeUs + frame * 1_000_000L / rate
+                    if (timeUs < fromUs || timeUs >= toUs) continue
+                    var mixed = 0.0
+                    for (c in 0 until channels) mixed += buffer.get(frame * channels + c) / 32768.0
+                    mixed /= channels
+                    sum += mixed * mixed
+                    count++
+                }
+                codec.releaseOutputBuffer(outIndex, false)
+                if (info.flags and android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
+            }
+        }
+        codec.stop()
+        codec.release()
+        extractor.release()
+        val rms = if (count == 0L) 0.0 else Math.sqrt(sum / count)
+        Log.i("FotogramiaPoc", "${file.name} rms[$fromUs, $toUs) = $rms ($count muestras)")
+        return rms
     }
 
     /** Video de color sólido creado con el propio motor a partir de una imagen. */

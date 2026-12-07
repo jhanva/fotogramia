@@ -18,6 +18,7 @@ data class Project(
     val canvas: Canvas,
     val media: List<MediaRef> = emptyList(),
     val tracks: List<Track> = emptyList(),
+    val background: Background = Background.DEFAULT,
 ) {
     fun mediaById(id: String): MediaRef? = media.firstOrNull { it.id == id }
 
@@ -33,15 +34,32 @@ data class Project(
             .minByOrNull { it.timelineStartUs }
             ?.let { clip -> mediaById(clip.mediaId)?.let { Cover(it, clip.sourceStartUs) } }
 
-    /** Hay sonido en la salida: algún clip de una pista de video visible y sin silenciar usa un medio con audio. */
+    /**
+     * Hay sonido en la salida: algún clip audible (volumen mayor que cero) de una pista de video
+     * visible o de audio, sin silenciar, usa un medio con audio.
+     */
     val hasAudibleAudio: Boolean
-        get() = tracks.any { track ->
-            track.kind == TrackKind.VIDEO && !track.hidden && !track.muted &&
-                track.clips.any { mediaById(it.mediaId)?.hasAudio == true }
+        get() = tracks.any { trackHasAudibleAudio(it) }
+
+    fun trackHasAudibleAudio(track: Track): Boolean {
+        val playable = when (track.kind) {
+            TrackKind.VIDEO -> !track.hidden
+            TrackKind.AUDIO -> true
+            TrackKind.TEXT -> false
         }
+        return playable && !track.muted && track.clips.any { clip ->
+            clip.volume > 0f && mediaById(clip.mediaId).let { it != null && (it.hasAudio || it.kind == MediaKind.AUDIO) }
+        }
+    }
+
+    /** Pista principal: la primera de video. Es magnética y la única con transiciones. */
+    val mainTrack: Track?
+        get() = tracks.firstOrNull { it.kind == TrackKind.VIDEO }
+
+    fun isMainTrack(trackId: String): Boolean = mainTrack?.id == trackId
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 2
     }
 }
 
@@ -85,7 +103,16 @@ data class MediaRef(
 )
 
 @Serializable
-enum class TrackKind { VIDEO, AUDIO }
+enum class TrackKind {
+    /** Clips de video o imagen. */
+    VIDEO,
+
+    /** Clips de audio, o el sonido de un video. */
+    AUDIO,
+
+    /** Clips de texto, sin medio. */
+    TEXT,
+}
 
 @Serializable
 data class Track(

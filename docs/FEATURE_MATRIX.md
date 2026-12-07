@@ -12,29 +12,31 @@ Estados: Hecha, Parcial (motor sin UI o UI sin todas las opciones), Pendiente, N
 | Motor | Documento de proyecto versionado con tiempos en µs | Hecha | 0-1 | `engine:model`, comandos de edición y guardado atómico con pruebas JVM |
 | Motor | Mismo modelo para preview y export | Hecha | 0-1 | `CompositionCompiler` en ambos; `PreviewCoherenceTest` en S23 |
 | Motor | Undo/redo y recuperación | Parcial | 1 | Historial por instantáneas en memoria (ADR-0012); respaldo del guardado |
-| Timeline | Timeline táctil propia | Parcial | 1-2 | Una pista: zoom, arrastre, recorte, mover; 200 clips medidos (PoC 9) |
+| Timeline | Timeline táctil propia | Parcial | 1-2 | Pista principal y pistas libres de capas, texto y audio con miniaturas y forma de onda; recorte, mover en el tiempo y entre pistas, ocultar y silenciar; 200 clips medidos (PoC 9) |
 | Video | Recortar, dividir, unir | Hecha | 1 | Comandos con pruebas JVM; UI en el editor |
 | Video | Velocidad, rampas, congelar, reversa | Pendiente | 3 | El compilador rechaza velocidad distinta de 1 |
-| Video | Rotar, voltear, encuadre, escala, posición, opacidad | Pendiente | 2 | |
-| Video | PiP, pantalla dividida, modos de fusión | Pendiente | 2 | |
-| Video | Aspectos 9:16, 16:9, 1:1, 4:5, 3:4, 21:9 y libres | Parcial | 2 | El lienzo admite cualquier tamaño; falta UI |
+| Video | Rotar, voltear, encuadre, escala, posición, opacidad | Hecha | 2 | `LayerExportTest` (superposición, opacidad, recorte y volteo); panel Transformar y gestos en el visor |
+| Video | PiP, pantalla dividida | Hecha | 2 | `LayerExportTest.superposicionReducidaDejaVerLaPrincipal`; pantalla dividida desde Transformar |
+| Video | Modos de fusión | Pendiente | 3 | Movidos a la Fase 3 (ADR-0013) |
+| Video | Aspectos 9:16, 16:9, 1:1, 4:5, 3:4, 21:9 y libres | Parcial | 2 | Los seis formatos en el panel Lienzo, con fondo de color, degradado o desenfoque (`LayerExportTest`); falta tamaño libre en la UI |
 | Keyframes | Interpolaciones lineal, hold, Bézier, ease, spring, bounce | Parcial | 0-3 | Probadas en JVM; aplicadas al brillo en export (S23) |
 | Efectos | Shaders propios con parámetros animables | Parcial | 0-3 | Brillo animable verificado en export; catálogo pendiente |
 | Efectos | LUT .cube | Pendiente | 3 | |
 | Transiciones | Fundido con solapamiento real | Hecha | 0-1 | `ExportPocTest.crossfadeSaleEnElExport`; botón en el editor |
 | Transiciones | Cortinilla | Hecha (motor) | 0 | `ExportPocTest.cortinillaSaleEnElExport`; falta UI |
-| Transiciones | Resto del catálogo | Pendiente | 2 | |
-| Texto | Texto, estilos, animaciones | Pendiente | 2-3 | |
+| Transiciones | Resto del catálogo | Pendiente | 2 | Bloque B de la Fase 2 |
+| Texto | Texto, estilos, animaciones | Parcial | 2-3 | Texto con fuente, negrita, cursiva, tamaño, alineación, color, contorno, caja y sombra (`LayerExportTest.textoApareceSoloEnSuIntervalo`, `TextFontTest`); animaciones en la Fase 3 |
 | Subtítulos | Whisper local, SRT y VTT | Pendiente | 4 | Requiere autorizar modelo |
 | IA | Segmentación, caras, reencuadre, silencios, BPM | Pendiente | 4 | |
 | IA | Superresolución, interpolación, inpainting | Pendiente | 4 | Solo con benchmark favorable |
-| Máscaras | Geométricas, chroma y luma key | Pendiente | 2 | |
-| Audio | Multipista, EQ, compresor, ducking, BPM | Pendiente | 2-3 | |
+| Máscaras | Geométricas, chroma y luma key | Pendiente | 2 | Bloque B de la Fase 2 |
+| Audio | Multipista con volumen y fundidos | Hecha | 2 | `LayerExportTest.pistaDeAudioConVolumenYFundido` (nivel medido en el export); panel Audio del clip |
+| Audio | EQ, compresor, ducking, BPM | Pendiente | 3 | |
 | Plantillas | Plantillas locales | Pendiente | 3 | |
 | Export | H.264 y HEVC por hardware | Parcial | 0-1 | Elección de códec en la app; faltan presets |
 | Export | Progreso y cancelación | Hecha | 0-1 | `ExportPocTest` y flujo en la app con servicio en primer plano |
 | Export | HDR, solo audio, presets sociales, segundo plano | Parcial | 1-3 | Segundo plano hecho (servicio `mediaProcessing`); resto pendiente |
-| Persistencia | Autoguardado atómico, migraciones, relocalización | Parcial | 1 | Autoguardado atómico y relocalización hechos; migraciones al cambiar el esquema |
+| Persistencia | Autoguardado atómico, migraciones, relocalización | Hecha | 1-2 | Autoguardado atómico, relocalización y migración del esquema 1 al 2 con pruebas JVM |
 | Seguridad | Sin permisos de red | Hecha | 0 | `verify*ManifestPermissions` en cada build |
 | Seguridad | Bibliotecas nativas a 16 KB | Parcial | 0-5 | APK verificado; auditoría por biblioteca en Fase 5 |
 | Rendimiento | Mediciones en dispositivo | Parcial | 0-5 | `docs/PERFORMANCE.md` |

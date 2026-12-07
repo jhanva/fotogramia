@@ -34,11 +34,27 @@ object MainTrack {
         }
     }
 
+    /**
+     * Aplica [transform] a los clips de una pista. La principal se reacomoda con [relayout]; las
+     * libres (ADR-0013) conservan las posiciones, se ordenan, no pueden solaparse y desaparecen
+     * al quedar vacías.
+     */
     fun Project.updateTrack(trackId: String, transform: (List<Clip>) -> List<Clip>): Project {
         val track = tracks.firstOrNull { it.id == trackId } ?: throw EditException("Pista inexistente: $trackId")
         if (track.locked) throw EditException("La pista está bloqueada")
-        val updated: Track = track.copy(clips = relayout(transform(track.clips)))
-        return copy(tracks = tracks.map { if (it.id == trackId) updated else it })
+        if (isMainTrack(trackId)) {
+            val updated: Track = track.copy(clips = relayout(transform(track.clips)))
+            return copy(tracks = tracks.map { if (it.id == trackId) updated else it })
+        }
+        val clips = FreeTrack.arrange(transform(track.clips))
+        if (clips.isEmpty()) return copy(tracks = tracks.filterNot { it.id == trackId })
+        return copy(tracks = tracks.map { if (it.id == trackId) track.copy(clips = clips) else it })
+    }
+
+    /** Sustituye un clip de cualquier pista por el resultado de [change]. */
+    fun Project.updateClip(clipId: String, change: (Clip) -> Clip): Project {
+        val track = trackOf(clipId)
+        return updateTrack(track.id) { clips -> clips.map { if (it.id == clipId) change(it) else it } }
     }
 
     fun Project.trackOf(clipId: String): Track =
@@ -47,3 +63,20 @@ object MainTrack {
 }
 
 class EditException(message: String) : IllegalArgumentException(message)
+
+/** Reglas de las pistas libres: superposiciones, texto y audio (ADR-0013). */
+object FreeTrack {
+
+    /** Ordena por inicio y rechaza solapes: en una pista libre cada instante tiene un solo clip. */
+    fun arrange(clips: List<Clip>): List<Clip> {
+        val sorted = clips.sortedBy { it.timelineStartUs }
+        sorted.zipWithNext().firstOrNull { (a, b) -> a.timelineEndUs > b.timelineStartUs }?.let { (_, b) ->
+            throw EditException("El clip se solapa con otro de la misma pista: ${b.id}")
+        }
+        return sorted
+    }
+
+    /** `true` si un clip de [startUs] a [endUs] cabe en la pista sin solapar a nadie salvo a [ignoreClipId]. */
+    fun fits(track: Track, startUs: Long, endUs: Long, ignoreClipId: String? = null): Boolean =
+        track.clips.none { it.id != ignoreClipId && it.timelineStartUs < endUs && startUs < it.timelineEndUs }
+}

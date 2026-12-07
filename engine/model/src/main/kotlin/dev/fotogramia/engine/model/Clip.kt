@@ -22,12 +22,20 @@ data class Clip(
     val effects: List<EffectInstance> = emptyList(),
     /** Transición con el clip anterior de la misma pista; exige solapamiento real. */
     val transitionIn: Transition? = null,
+    val transform: ClipTransform = ClipTransform.IDENTITY,
+    /** Fundidos de audio de entrada y salida, en tiempo de proyecto. */
+    val fadeInUs: Long = 0,
+    val fadeOutUs: Long = 0,
+    /** Solo en pistas de texto, que no usan medio ([mediaId] vacío). */
+    val text: TextSpec? = null,
 ) {
     init {
         require(timelineStartUs >= 0) { "El clip no puede empezar antes de cero" }
         require(sourceStartUs >= 0) { "El inicio en la fuente no puede ser negativo" }
         require(sourceDurationUs > 0) { "La duración en la fuente debe ser positiva" }
         require(speed > 0.0 && speed.isFinite()) { "La velocidad debe ser positiva" }
+        require(volume in 0f..MAX_VOLUME) { "Volumen fuera de rango" }
+        require(fadeInUs >= 0 && fadeOutUs >= 0) { "Los fundidos no pueden ser negativos" }
     }
 
     val timelineDurationUs: Long
@@ -47,6 +55,11 @@ data class Clip(
     /** Tiempo de proyecto a tiempo de fuente, aplicando la velocidad. */
     fun toSourceTime(projectUs: Long): Long =
         sourceStartUs + (toClipTime(projectUs) * speed).roundToLong()
+
+    companion object {
+        /** Volumen máximo: el doble del original (+6 dB). */
+        const val MAX_VOLUME = 2f
+    }
 }
 
 @Serializable

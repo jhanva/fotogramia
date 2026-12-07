@@ -7,6 +7,14 @@ sealed interface ValidationError {
     data class UnexpectedOverlap(val trackId: String, val clipId: String) : ValidationError
     data class TransitionWithoutOverlap(val clipId: String) : ValidationError
     data class DuplicateId(val id: String) : ValidationError
+
+    /** El tipo de medio o de contenido no corresponde a la pista (por ejemplo, audio en una pista de video). */
+    data class WrongContent(val trackId: String, val clipId: String) : ValidationError
+
+    /** Solo la pista principal admite transiciones (ADR-0013). */
+    data class TransitionOutsideMainTrack(val clipId: String) : ValidationError
+
+    data class FadesTooLong(val clipId: String) : ValidationError
 }
 
 object ProjectValidator {
@@ -17,15 +25,13 @@ object ProjectValidator {
         ids.groupingBy { it }.eachCount().filterValues { it > 1 }.keys.forEach {
             errors += ValidationError.DuplicateId(it)
         }
+        val mainId = project.mainTrack?.id
         for (track in project.tracks) {
             val sorted = track.clips.sortedBy { it.timelineStartUs }
             for (clip in sorted) {
-                val media = project.mediaById(clip.mediaId)
-                if (media == null) {
-                    errors += ValidationError.MissingMedia(clip.id, clip.mediaId)
-                } else if (media.kind != MediaKind.IMAGE && clip.sourceEndUs > media.durationUs) {
-                    errors += ValidationError.SourceOutOfRange(clip.id)
-                }
+                errors += contentErrors(project, track, clip)
+                if (clip.fadeInUs + clip.fadeOutUs > clip.timelineDurationUs) errors += ValidationError.FadesTooLong(clip.id)
+                if (track.id != mainId && clip.transitionIn != null) errors += ValidationError.TransitionOutsideMainTrack(clip.id)
             }
             for ((previous, current) in sorted.zipWithNext()) {
                 val overlapUs = previous.timelineEndUs - current.timelineStartUs
@@ -39,6 +45,24 @@ object ProjectValidator {
             }
             sorted.firstOrNull()?.transitionIn?.let { errors += ValidationError.TransitionWithoutOverlap(sorted.first().id) }
         }
-        return errors
+        return errors.distinct()
+    }
+
+    private fun contentErrors(project: Project, track: Track, clip: Clip): List<ValidationError> {
+        if (track.kind == TrackKind.TEXT) {
+            val valid = clip.text != null && clip.mediaId.isEmpty()
+            return if (valid) emptyList() else listOf(ValidationError.WrongContent(track.id, clip.id))
+        }
+        if (clip.text != null) return listOf(ValidationError.WrongContent(track.id, clip.id))
+        val media = project.mediaById(clip.mediaId) ?: return listOf(ValidationError.MissingMedia(clip.id, clip.mediaId))
+        val fits = when (track.kind) {
+            TrackKind.VIDEO -> media.kind != MediaKind.AUDIO
+            TrackKind.AUDIO -> media.kind == MediaKind.AUDIO || (media.kind == MediaKind.VIDEO && media.hasAudio)
+            TrackKind.TEXT -> false
+        }
+        return buildList {
+            if (!fits) add(ValidationError.WrongContent(track.id, clip.id))
+            if (media.kind != MediaKind.IMAGE && clip.sourceEndUs > media.durationUs) add(ValidationError.SourceOutOfRange(clip.id))
+        }
     }
 }

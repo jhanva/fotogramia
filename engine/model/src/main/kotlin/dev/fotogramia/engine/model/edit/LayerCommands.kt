@@ -1,0 +1,172 @@
+package dev.fotogramia.engine.model.edit
+
+import dev.fotogramia.engine.model.Background
+import dev.fotogramia.engine.model.Canvas
+import dev.fotogramia.engine.model.Clip
+import dev.fotogramia.engine.model.ClipTransform
+import dev.fotogramia.engine.model.MediaKind
+import dev.fotogramia.engine.model.MediaRef
+import dev.fotogramia.engine.model.Project
+import dev.fotogramia.engine.model.TextSpec
+import dev.fotogramia.engine.model.Track
+import dev.fotogramia.engine.model.TrackKind
+import dev.fotogramia.engine.model.edit.MainTrack.MIN_CLIP_DURATION_US
+import dev.fotogramia.engine.model.edit.MainTrack.trackOf
+import dev.fotogramia.engine.model.edit.MainTrack.updateClip
+import dev.fotogramia.engine.model.edit.MainTrack.updateTrack
+
+/**
+ * Comandos de capas (ADR-0013): pistas libres de superposición, texto y audio, transformaciones,
+ * audio por clip, fondo y lienzo.
+ */
+
+/**
+ * Coloca [clip] en [startUs] sobre la primera pista libre de [kind] donde quepa; si no cabe en
+ * ninguna crea la pista [newTrackId]. Las superposiciones de video nuevas quedan encima de las
+ * existentes. [media] se registra si aún no está en el proyecto.
+ */
+data class AddToLayer(
+    val kind: TrackKind,
+    val clip: Clip,
+    val newTrackId: String,
+    val media: MediaRef? = null,
+) : EditCommand {
+    override val label = when (kind) {
+        TrackKind.VIDEO -> "Añadir superposición"
+        TrackKind.AUDIO -> "Añadir audio"
+        TrackKind.TEXT -> "Añadir texto"
+    }
+
+    override fun apply(project: Project): Project {
+        if (clip.transitionIn != null) throw EditException("Las pistas libres no admiten transiciones")
+        val known = project.media.map { it.id }.toSet()
+        val withMedia = if (media == null || media.id in known) project else project.copy(media = project.media + media)
+        val mainId = withMedia.mainTrack?.id
+        val target = withMedia.tracks.firstOrNull { track ->
+            track.kind == kind && track.id != mainId && !track.locked &&
+                FreeTrack.fits(track, clip.timelineStartUs, clip.timelineEndUs)
+        }
+        if (target != null) return withMedia.updateTrack(target.id) { it + clip }
+        if (withMedia.tracks.any { it.id == newTrackId }) throw EditException("La pista ya existe: $newTrackId")
+        return withMedia.copy(tracks = withMedia.tracks + Track(newTrackId, kind, listOf(clip)))
+    }
+
+    companion object {
+        /** Clip de texto de [durationUs] que empieza en [startUs]. */
+        fun text(clipId: String, newTrackId: String, startUs: Long, durationUs: Long, spec: TextSpec) = AddToLayer(
+            kind = TrackKind.TEXT,
+            clip = Clip(clipId, mediaId = "", timelineStartUs = startUs, sourceStartUs = 0, sourceDurationUs = durationUs, text = spec),
+            newTrackId = newTrackId,
+        )
+
+        /** Medio completo (o [imageDurationUs] para imágenes) en [startUs]. */
+        fun media(
+            kind: TrackKind,
+            media: MediaRef,
+            clipId: String,
+            newTrackId: String,
+            startUs: Long,
+            imageDurationUs: Long = EditCommand.DEFAULT_IMAGE_DURATION_US,
+            transform: ClipTransform = ClipTransform.IDENTITY,
+        ): AddToLayer {
+            val duration = if (media.kind == MediaKind.IMAGE) imageDurationUs else media.durationUs
+            if (duration <= 0) throw EditException("El medio no tiene duración válida: ${media.id}")
+            val clip = Clip(clipId, media.id, startUs, 0, duration, transform = transform)
+            return AddToLayer(kind, clip, newTrackId, media)
+        }
+    }
+}
+
+/**
+ * Mueve un clip de una pista libre a [startUs], opcionalmente a otra pista libre del mismo tipo.
+ * Se rechaza si se solapa en el destino.
+ */
+data class MoveInTime(val clipId: String, val startUs: Long, val toTrackId: String? = null) : EditCommand {
+    override val label = "Mover"
+
+    override fun apply(project: Project): Project {
+        if (startUs < 0) throw EditException("El clip no puede empezar antes de cero")
+        val source = project.trackOf(clipId)
+        if (project.isMainTrack(source.id)) throw EditException("En la pista principal se mueve por orden")
+        val clip = source.clips.first { it.id == clipId }.copy(timelineStartUs = startUs)
+        val destinationId = toTrackId ?: source.id
+        if (destinationId == source.id) return project.updateClip(clipId) { clip }
+        val destination = project.tracks.firstOrNull { it.id == destinationId } ?: throw EditException("Pista inexistente: $destinationId")
+        if (destination.kind != source.kind || project.isMainTrack(destinationId)) {
+            throw EditException("Solo se mueve a otra pista libre del mismo tipo")
+        }
+        return project.updateTrack(destinationId) { it + clip }.updateTrack(source.id) { clips -> clips.filterNot { it.id == clipId } }
+    }
+}
+
+/** Fija transformaciones de varios clips en un solo paso (por ejemplo, pantalla dividida). */
+data class SetTransforms(val transforms: Map<String, ClipTransform>, override val label: String = "Transformar") : EditCommand {
+    override fun apply(project: Project): Project =
+        transforms.entries.fold(project) { current, (clipId, transform) ->
+            current.updateClip(clipId) { it.copy(transform = transform) }
+        }
+}
+
+/** Volumen y fundidos de audio de un clip. Los fundidos no pueden sumar más que el clip. */
+data class SetClipAudio(val clipId: String, val volume: Float, val fadeInUs: Long, val fadeOutUs: Long) : EditCommand {
+    override val label = "Audio del clip"
+
+    override fun apply(project: Project): Project = project.updateClip(clipId) { clip ->
+        if (volume !in 0f..Clip.MAX_VOLUME) throw EditException("Volumen fuera de rango")
+        if (fadeInUs < 0 || fadeOutUs < 0 || fadeInUs + fadeOutUs > clip.timelineDurationUs) {
+            throw EditException("Los fundidos no caben en el clip")
+        }
+        clip.copy(volume = volume, fadeInUs = fadeInUs, fadeOutUs = fadeOutUs)
+    }
+}
+
+/** Cambia el contenido o el estilo de un clip de texto. */
+data class SetText(val clipId: String, val spec: TextSpec) : EditCommand {
+    override val label = "Editar texto"
+
+    override fun apply(project: Project): Project = project.updateClip(clipId) { clip ->
+        if (clip.text == null) throw EditException("El clip no es de texto")
+        clip.copy(text = spec)
+    }
+}
+
+/** Cambia la duración de un clip de texto o de imagen en una pista libre manteniendo su inicio. */
+data class SetLayerDuration(val clipId: String, val durationUs: Long) : EditCommand {
+    override val label = "Duración"
+
+    override fun apply(project: Project): Project {
+        if (durationUs < MIN_CLIP_DURATION_US) throw EditException("Duración demasiado corta")
+        val track = project.trackOf(clipId)
+        val clip = track.clips.first { it.id == clipId }
+        val stretchable = clip.text != null || project.mediaById(clip.mediaId)?.kind == MediaKind.IMAGE
+        if (!stretchable) throw EditException("Solo el texto y las imágenes cambian de duración libremente")
+        return EditCommand.Trim(clipId, clip.sourceStartUs, (durationUs * clip.speed).toLong()).apply(project)
+    }
+}
+
+data class SetBackground(val background: Background) : EditCommand {
+    override val label = "Fondo"
+
+    override fun apply(project: Project): Project = project.copy(background = background)
+}
+
+/** Cambia la proporción o la resolución del lienzo; la frecuencia de cuadros no cambia. */
+data class SetCanvasSize(val width: Int, val height: Int) : EditCommand {
+    override val label = "Formato"
+
+    override fun apply(project: Project): Project {
+        if (width <= 0 || height <= 0 || width % 2 != 0 || height % 2 != 0) {
+            throw EditException("El lienzo necesita dimensiones pares y positivas")
+        }
+        return project.copy(canvas = Canvas(width, height, project.canvas.frameRateNum, project.canvas.frameRateDen))
+    }
+}
+
+data class SetTrackHidden(val trackId: String, val hidden: Boolean) : EditCommand {
+    override val label = if (hidden) "Ocultar pista" else "Mostrar pista"
+
+    override fun apply(project: Project): Project {
+        if (project.tracks.none { it.id == trackId }) throw EditException("Pista inexistente: $trackId")
+        return project.copy(tracks = project.tracks.map { if (it.id == trackId) it.copy(hidden = hidden) else it })
+    }
+}

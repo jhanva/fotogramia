@@ -1,11 +1,13 @@
 package dev.fotogramia.engine.model
 
 /** Formatos de lienzo ofrecidos al crear un proyecto (sección de proyectos de la especificación). */
-enum class CanvasPreset(val label: String, val width: Int, val height: Int) {
+enum class CanvasPreset(val label: String, val width: Int, val height: Int, val featured: Boolean = true) {
     VERTICAL("9:16", 1080, 1920),
     HORIZONTAL("16:9", 1920, 1080),
     SQUARE("1:1", 1080, 1080),
     PORTRAIT("4:5", 1080, 1350),
+    CLASSIC("3:4", 1080, 1440, featured = false),
+    CINEMA("21:9", 2520, 1080, featured = false),
 }
 
 object NewProject {
