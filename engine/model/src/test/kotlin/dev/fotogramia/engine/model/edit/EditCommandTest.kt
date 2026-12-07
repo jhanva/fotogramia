@@ -115,6 +115,21 @@ class EditCommandTest {
         assertThat(ProjectValidator.validate(shortened)).isEmpty()
     }
 
+    @Test
+    fun `aplicar a todos pone la transicion en cada union y la acorta si no cabe`() {
+        val three = EditCommand.InsertMedia("main", listOf(video, image, image.copy(id = "i2")), listOf("a", "b", "c")).apply(empty)
+        val one = EditCommand.ApplyTransitionToAll("main", Transition(TransitionType.WIPE_LEFT, 1_000_000)).apply(three)
+        assertThat(one.clips().map { it.transitionIn?.durationUs }).containsExactly(null, 1_000_000L, 1_000_000L).inOrder()
+        assertThat(ProjectValidator.validate(one)).isEmpty()
+        // Cada transición ocupa como mucho la mitad del clip más corto: las de entrada y salida no se pisan.
+        val long = EditCommand.ApplyTransitionToAll("main", Transition(TransitionType.CROSSFADE, 5_000_000)).apply(three)
+        val half = long.clips()[1].timelineDurationUs / 2
+        assertThat(long.clips().drop(1).map { it.transitionIn?.durationUs }).containsExactly(half, half)
+        assertThat(ProjectValidator.validate(long)).isEmpty()
+        val none = EditCommand.ApplyTransitionToAll("main", null).apply(long)
+        assertThat(none.clips().map { it.transitionIn }).containsExactly(null, null, null)
+    }
+
     @Test(expected = EditException::class)
     fun `el primer clip no admite transicion`() {
         EditCommand.SetTransition("a", Transition(TransitionType.CROSSFADE, 500_000)).apply(withTwoClips())

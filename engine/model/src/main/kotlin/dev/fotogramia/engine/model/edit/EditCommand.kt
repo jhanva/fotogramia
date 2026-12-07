@@ -176,6 +176,24 @@ sealed interface EditCommand {
         }
     }
 
+    /**
+     * Pone la misma transición en todas las uniones de la pista (o las quita con null). Cada una
+     * se acorta a la mitad del clip más corto de su unión, para que las transiciones de entrada y
+     * de salida de un clip no se solapen; las uniones donde no cabe un cuadro quedan sin transición.
+     */
+    data class ApplyTransitionToAll(val trackId: String, val transition: Transition?) : EditCommand {
+        override val label = if (transition == null) "Quitar transiciones" else "Transición en todos"
+
+        override fun apply(project: Project): Project = project.updateTrack(trackId) { clips ->
+            clips.mapIndexed { index, clip ->
+                val previous = clips.getOrNull(index - 1)
+                if (previous == null || transition == null) return@mapIndexed clip.copy(transitionIn = null)
+                val fits = minOf(previous.timelineDurationUs, clip.timelineDurationUs) / 2
+                clip.copy(transitionIn = if (fits < MIN_CLIP_DURATION_US) null else transition.copy(durationUs = minOf(transition.durationUs, fits)))
+            }
+        }
+    }
+
     /** Silencia o activa el audio de una pista entera. */
     data class SetTrackMuted(val trackId: String, val muted: Boolean) : EditCommand {
         override val label = if (muted) "Silenciar pista" else "Activar audio de la pista"
