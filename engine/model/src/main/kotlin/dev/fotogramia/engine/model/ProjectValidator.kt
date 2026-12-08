@@ -18,6 +18,9 @@ sealed interface ValidationError {
 
     /** Las transiciones de entrada y de salida de un clip no pueden solaparse (ADR-0014). */
     data class TransitionsOverlap(val clipId: String) : ValidationError
+
+    /** Velocidad o reversa en un clip que no las admite: imagen, texto, o reversa sin video (ADR-0015). */
+    data class SpeedNotAllowed(val clipId: String) : ValidationError
 }
 
 object ProjectValidator {
@@ -60,9 +63,13 @@ object ProjectValidator {
         if (track.kind != TrackKind.VIDEO && (clip.mask != null || clip.key != null)) {
             return listOf(ValidationError.WrongContent(track.id, clip.id))
         }
+        val retimed = !clip.isNormalSpeed || clip.reversed
         if (track.kind == TrackKind.TEXT) {
             val valid = clip.text != null && clip.mediaId.isEmpty()
-            return if (valid) emptyList() else listOf(ValidationError.WrongContent(track.id, clip.id))
+            return listOfNotNull(
+                ValidationError.WrongContent(track.id, clip.id).takeUnless { valid },
+                ValidationError.SpeedNotAllowed(clip.id).takeIf { retimed },
+            )
         }
         if (clip.text != null) return listOf(ValidationError.WrongContent(track.id, clip.id))
         val media = project.mediaById(clip.mediaId) ?: return listOf(ValidationError.MissingMedia(clip.id, clip.mediaId))
@@ -74,6 +81,9 @@ object ProjectValidator {
         return buildList {
             if (!fits) add(ValidationError.WrongContent(track.id, clip.id))
             if (media.kind != MediaKind.IMAGE && clip.sourceEndUs > media.durationUs) add(ValidationError.SourceOutOfRange(clip.id))
+            if ((retimed && media.kind == MediaKind.IMAGE) || (clip.reversed && media.kind != MediaKind.VIDEO)) {
+                add(ValidationError.SpeedNotAllowed(clip.id))
+            }
         }
     }
 }

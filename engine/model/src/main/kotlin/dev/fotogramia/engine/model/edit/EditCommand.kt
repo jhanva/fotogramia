@@ -9,7 +9,6 @@ import dev.fotogramia.engine.model.edit.MainTrack.MIN_CLIP_DURATION_US
 import dev.fotogramia.engine.model.edit.MainTrack.trackOf
 import dev.fotogramia.engine.model.edit.MainTrack.updateClip
 import dev.fotogramia.engine.model.edit.MainTrack.updateTrack
-import kotlin.math.roundToLong
 
 /**
  * Operación de edición con nombre. Es una función pura del proyecto: el historial guarda las
@@ -59,14 +58,24 @@ sealed interface EditCommand {
                 if (offsetUs < MIN_CLIP_DURATION_US || clip.timelineDurationUs - offsetUs < MIN_CLIP_DURATION_US) {
                     throw EditException("El punto de corte está demasiado cerca de un extremo")
                 }
-                val sourceOffset = (offsetUs * clip.speed).roundToLong()
-                val first = clip.copy(sourceDurationUs = sourceOffset, fadeOutUs = 0)
+                // Las partes van en orden de reproducción; en un clip invertido la primera es el
+                // final del tramo de fuente (ADR-0015).
+                val sourceOffset = clip.sourceOffsetAt(offsetUs).coerceIn(1, clip.sourceDurationUs - 1)
+                val fraction = sourceOffset.toFloat() / clip.sourceDurationUs
+                val rest = clip.sourceDurationUs - sourceOffset
+                val first = clip.copy(
+                    sourceStartUs = if (clip.reversed) clip.sourceStartUs + rest else clip.sourceStartUs,
+                    sourceDurationUs = sourceOffset,
+                    speedRamp = clip.speedRamp?.slice(0f, fraction),
+                    fadeOutUs = 0,
+                )
                 val second = clip.copy(
                     id = newClipId,
                     timelineStartUs = clip.timelineStartUs + first.timelineDurationUs,
                     fadeInUs = 0,
-                    sourceStartUs = clip.sourceStartUs + sourceOffset,
-                    sourceDurationUs = clip.sourceDurationUs - sourceOffset,
+                    sourceStartUs = if (clip.reversed) clip.sourceStartUs else clip.sourceStartUs + sourceOffset,
+                    sourceDurationUs = rest,
+                    speedRamp = clip.speedRamp?.slice(fraction, 1f),
                     transitionIn = null,
                 )
                 clips.take(index) + first + second + clips.drop(index + 1)
@@ -92,18 +101,21 @@ sealed interface EditCommand {
             val clip = track.clips.first { it.id == clipId }
             val media = project.mediaById(clip.mediaId)
             if (media == null && clip.text == null) throw EditException("Medio faltante: ${clip.mediaId}")
-            if (sourceStartUs < 0 || (sourceDurationUs / clip.speed) < MIN_CLIP_DURATION_US) {
-                throw EditException("Recorte fuera de rango")
-            }
+            if (sourceStartUs < 0 || sourceDurationUs <= 0) throw EditException("Recorte fuera de rango")
+            val resized = clip.copy(sourceStartUs = sourceStartUs, sourceDurationUs = sourceDurationUs)
+            if (resized.timelineDurationUs < MIN_CLIP_DURATION_US) throw EditException("Recorte fuera de rango")
             if (media != null && media.kind != MediaKind.IMAGE && sourceStartUs + sourceDurationUs > media.durationUs) {
                 throw EditException("El recorte supera la duración del medio")
             }
-            // En una pista libre el extremo que no se recorta queda quieto en la timeline.
-            val shiftUs = ((sourceStartUs - clip.sourceStartUs) / clip.speed).roundToLong()
+            // En una pista libre el extremo que no se recorta queda quieto en la timeline. Se
+            // recorta el inicio de la reproducción si cambia el inicio de la fuente (o su final en
+            // un clip invertido).
+            val playbackStartMoved = if (clip.reversed) resized.sourceEndUs != clip.sourceEndUs else sourceStartUs != clip.sourceStartUs
             val start = when {
                 project.isMainTrack(track.id) -> clip.timelineStartUs
                 timelineStartUs != null -> timelineStartUs
-                else -> clip.timelineStartUs + shiftUs
+                playbackStartMoved -> clip.timelineEndUs - resized.timelineDurationUs
+                else -> clip.timelineStartUs
             }
             if (start < 0) throw EditException("Recorte fuera de rango")
             return project.updateClip(clipId) {
@@ -172,12 +184,21 @@ sealed interface EditCommand {
                 val first = clips[index]
                 val second = clips.getOrNull(index + 1)
                 if (second == null || second.id != secondClipId) throw EditException("Los clips no son consecutivos")
-                val joinable = first.mediaId == second.mediaId && first.sourceEndUs == second.sourceStartUs &&
-                    first.speed == second.speed && second.transitionIn == null && second.effects == first.effects &&
+                val continuous = if (first.reversed) second.sourceEndUs == first.sourceStartUs else first.sourceEndUs == second.sourceStartUs
+                val joinable = first.mediaId == second.mediaId && continuous && first.reversed == second.reversed &&
+                    first.speed == second.speed && (first.speedRamp == null) == (second.speedRamp == null) &&
+                    first.keepPitch == second.keepPitch && second.transitionIn == null && second.effects == first.effects &&
                     first.transform == second.transform && first.volume == second.volume &&
                     first.mask == second.mask && first.key == second.key
                 if (!joinable) throw EditException("Solo se unen partes continuas del mismo medio")
-                val merged = first.copy(sourceDurationUs = first.sourceDurationUs + second.sourceDurationUs, fadeOutUs = second.fadeOutUs)
+                val total = first.sourceDurationUs + second.sourceDurationUs
+                val ramp = first.speedRamp?.concat(second.speedRamp!!, first.sourceDurationUs.toFloat() / total)
+                val merged = first.copy(
+                    sourceStartUs = if (first.reversed) second.sourceStartUs else first.sourceStartUs,
+                    sourceDurationUs = total,
+                    speedRamp = ramp,
+                    fadeOutUs = second.fadeOutUs,
+                )
                 clips.take(index) + merged + clips.drop(index + 2)
             }
         }

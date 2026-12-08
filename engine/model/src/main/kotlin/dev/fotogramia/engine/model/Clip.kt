@@ -1,14 +1,13 @@
 package dev.fotogramia.engine.model
 
 import kotlinx.serialization.Serializable
-import kotlin.math.roundToLong
 
 /**
  * Segmento de un medio colocado en la timeline.
  *
  * [sourceStartUs] y [sourceDurationUs] están en tiempo de fuente; [timelineStartUs] en tiempo
- * de proyecto. Con [speed] distinta de 1 la duración en la timeline es
- * `sourceDurationUs / speed`.
+ * de proyecto. La velocidad ([speed] o la curva [speedRamp]) relaciona ambos tiempos a través de
+ * [speedMap] (ADR-0015).
  */
 @Serializable
 data class Clip(
@@ -31,18 +30,31 @@ data class Clip(
     /** Máscara geométrica y clave de color; solo en pistas de video (ADR-0014). */
     val mask: ClipMask? = null,
     val key: ClipKey? = null,
+    /** Curva de velocidad; si existe, sustituye a [speed] (ADR-0015). */
+    val speedRamp: SpeedRamp? = null,
+    /** Conservar el tono del audio al cambiar la velocidad. */
+    val keepPitch: Boolean = true,
+    /** Reproducir el tramo al revés, desde un proxy invertido del medio. */
+    val reversed: Boolean = false,
 ) {
     init {
         require(timelineStartUs >= 0) { "El clip no puede empezar antes de cero" }
         require(sourceStartUs >= 0) { "El inicio en la fuente no puede ser negativo" }
         require(sourceDurationUs > 0) { "La duración en la fuente debe ser positiva" }
         require(speed > 0.0 && speed.isFinite()) { "La velocidad debe ser positiva" }
+        require(speed in SpeedRamp.MIN_SPEED.toDouble()..SpeedRamp.MAX_SPEED.toDouble()) { "Velocidad fuera de rango" }
         require(volume in 0f..MAX_VOLUME) { "Volumen fuera de rango" }
         require(fadeInUs >= 0 && fadeOutUs >= 0) { "Los fundidos no pueden ser negativos" }
     }
 
+    /** Relación entre tiempo de clip y de fuente; se calcula una vez por instancia. */
+    val speedMap: SpeedMap by lazy { SpeedMap(sourceDurationUs, speed, speedRamp) }
+
+    /** `true` si el clip no cambia la velocidad. */
+    val isNormalSpeed: Boolean get() = speedRamp == null && speed == 1.0
+
     val timelineDurationUs: Long
-        get() = (sourceDurationUs / speed).roundToLong()
+        get() = if (isNormalSpeed) sourceDurationUs else speedMap.timelineDurationUs
 
     val timelineEndUs: Long
         get() = timelineStartUs + timelineDurationUs
@@ -55,9 +67,15 @@ data class Clip(
     /** Tiempo de proyecto a tiempo relativo del clip. */
     fun toClipTime(projectUs: Long): Long = projectUs - timelineStartUs
 
-    /** Tiempo de proyecto a tiempo de fuente, aplicando la velocidad. */
-    fun toSourceTime(projectUs: Long): Long =
-        sourceStartUs + (toClipTime(projectUs) * speed).roundToLong()
+    /** Tiempo de proyecto a tiempo de fuente, aplicando la velocidad y la reversa. */
+    fun toSourceTime(projectUs: Long): Long = sourceAtOffset(sourceOffsetAt(toClipTime(projectUs)))
+
+    /** Desplazamiento de fuente, en orden de reproducción, que se ve en el tiempo de clip [clipUs]. */
+    fun sourceOffsetAt(clipUs: Long): Long =
+        if (isNormalSpeed) clipUs.coerceIn(0, sourceDurationUs) else speedMap.sourceOffsetAt(clipUs)
+
+    /** Tiempo de fuente del medio para un desplazamiento en orden de reproducción. */
+    fun sourceAtOffset(offsetUs: Long): Long = if (reversed) sourceEndUs - offsetUs else sourceStartUs + offsetUs
 
     companion object {
         /** Volumen máximo: el doble del original (+6 dB). */

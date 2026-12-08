@@ -252,3 +252,19 @@ Hallazgos de la Fase 2 (Media3 1.11.1, comprobados con `javap` sobre los artefac
   secundarias van unos dos cuadros desfasadas (0,11 de progreso en una transición de 0,6 s). Los
   huecos de una secuencia son cuadros vacíos a 30 fps (`GapSignalingAssetLoader`). Por eso solo
   el carril superior decide la visibilidad en las transiciones (ADR-0014).
+
+Hallazgos de la Fase 3, bloque A (Media3 1.11.1, leídos en las fuentes y medidos en el S23):
+- `EditedMediaItem.Builder.setSpeed(SpeedProvider)` aplica la velocidad en `CompositionPlayer`
+  (`SpeedChangingMediaSource`) y en Transformer (`SpeedChangingAudioProcessor` y el ajuste de
+  marcas de video). El proveedor recibe el tiempo desde el inicio del tramo recortado.
+  `SpeedParameters(provider, shouldMaintainPitch)` es experimental y decide el tono del audio.
+- La duración resultante la calcula `SpeedProviderUtil.getDurationAfterSpeedProviderApplied`:
+  suma cada tramo dividido por su velocidad en `float` y redondea hacia abajo. `SpeedMap` usa la
+  misma fórmula para que la timeline y el archivo coincidan.
+- Reversa: no hay inversión en Media3. Se recodifica con todos los cuadros clave
+  (`VideoEncoderSettings.setiFrameIntervalSeconds(0f)`, que además fuerza la transcodificación)
+  y se remuxan las muestras en orden inverso con `MediaExtractor` y `MediaMuxer`; el audio se
+  decodifica a PCM, se lee al revés y se codifica a AAC.
+- Una vez, tras reinstalar con una sesión abierta, el visor falló con
+  `IllegalStateException: Source not found` en `DefaultAudioMixer.getSourceById` al llegar al
+  final y desplazar. No se reprodujo en tres intentos; el visor recrea el reproductor una vez.

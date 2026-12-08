@@ -102,6 +102,7 @@ class EditorViewModelTest {
         SavedStateHandle(mapOf(EditorViewModel.ARG_PROJECT_ID to "p")),
         store, UnusedProbe(), access, preview,
         AppDispatchers(dispatcher, dispatcher),
+        UnusedDerivatives(),
     ) { "n${++counter}" }
 
     @Test
@@ -268,4 +269,13 @@ class EditorViewModelTest {
         vm.applySplitScreen()
         assertThat(vm.state.value.message).isNotNull()
     }
+}
+
+/** Las pruebas de ViewModel no congelan ni invierten: esas rutas se prueban en el dispositivo. */
+private class UnusedDerivatives : dev.fotogramia.core.media.MediaDerivatives {
+    override suspend fun extractFrame(media: dev.fotogramia.engine.model.MediaRef, sourceUs: Long, output: java.io.File): Pair<Int, Int> =
+        error("No se usa en estas pruebas")
+
+    override suspend fun buildReversed(media: dev.fotogramia.engine.model.MediaRef, output: java.io.File, onProgress: (Int) -> Unit) =
+        error("No se usa en estas pruebas")
 }

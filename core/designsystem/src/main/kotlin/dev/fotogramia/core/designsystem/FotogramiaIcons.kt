@@ -141,6 +141,31 @@ object FotogramiaIcons {
         moveTo(9f, 15f); quadTo(9f, 18f, 12f, 18f)
     }
 
+    /** Velocímetro: arco y aguja. */
+    val Speed = stroked("speed") {
+        moveTo(4f, 17f); arcTo(8f, 8f, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = 20f, y1 = 17f)
+        moveTo(12f, 15f); lineTo(16f, 9f)
+    }
+
+    /** Copo: tres ejes cruzados. */
+    val Freeze = stroked("freeze") {
+        moveTo(12f, 3f); lineTo(12f, 21f)
+        moveTo(4.2f, 7.5f); lineTo(19.8f, 16.5f)
+        moveTo(4.2f, 16.5f); lineTo(19.8f, 7.5f)
+        moveTo(9.5f, 4.5f); lineTo(12f, 6.5f); lineTo(14.5f, 4.5f)
+        moveTo(9.5f, 19.5f); lineTo(12f, 17.5f); lineTo(14.5f, 19.5f)
+    }
+
+    /** Flecha que vuelve hacia atrás. */
+    val Reverse = stroked("reverse") {
+        // Flecha horizontal hacia la izquierda sobre una línea de tiempo.
+        moveTo(20f, 9f); lineTo(5f, 9f)
+        moveTo(9f, 5f); lineTo(5f, 9f); lineTo(9f, 13f)
+        moveTo(4f, 18f); lineTo(20f, 18f)
+        moveTo(8f, 16f); lineTo(8f, 20f)
+        moveTo(16f, 16f); lineTo(16f, 20f)
+    }
+
     private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
         moveTo(cx - r, cy)
         arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = cx + r, y1 = cy)
