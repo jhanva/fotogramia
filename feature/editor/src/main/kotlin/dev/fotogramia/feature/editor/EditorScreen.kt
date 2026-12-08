@@ -70,6 +70,7 @@ import dev.fotogramia.core.designsystem.TimeFormat
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.media.WaveformCache
 import dev.fotogramia.engine.model.Background
+import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.CanvasPreset
 import dev.fotogramia.engine.model.ClipKey
 import dev.fotogramia.engine.model.ClipMask
@@ -285,6 +286,7 @@ fun EditorScreen(
                                 canvas = project.canvas,
                                 clip = selectedForTransform,
                                 media = project.mediaById(selectedForTransform.mediaId),
+                                clipTimeUs = clipTimeOf(selectedForTransform, playback.value.positionUs),
                                 onCommit = actions.setTransform,
                                 modifier = Modifier.aspectRatio(project.canvas.width.toFloat() / project.canvas.height),
                             )
@@ -342,6 +344,7 @@ fun EditorScreen(
                             onAddMedia = onAddMedia,
                             onAddOverlay = onAddOverlay,
                             onAddAudio = onAddAudio,
+                            playback = playback,
                             actions = actions,
                         )
                     }
@@ -549,6 +552,7 @@ private fun EditorBottom(
     onAddMedia: () -> Unit,
     onAddOverlay: () -> Unit,
     onAddAudio: () -> Unit,
+    playback: State<PlaybackState>,
     actions: EditorActions,
 ) {
     val project = state.project ?: return
@@ -580,7 +584,10 @@ private fun EditorBottom(
             media = project.mediaById(selected.mediaId),
             canvas = project.canvas,
             canSplitScreen = state.selectedTrack?.kind == TrackKind.VIDEO && project.tracks.count { it.kind == TrackKind.VIDEO } > 1,
+            clipTimeUs = clipTimeOf(selected, playback.value.positionUs),
+            clipDurationUs = selected.timelineDurationUs,
             onCommit = actions.setTransform,
+            onSeekClip = { actions.seek(selected.timelineStartUs + it, false) },
             onSplitScreen = actions.splitScreen,
             onClose = close,
         )
@@ -700,3 +707,6 @@ private fun BusyBanner(task: BusyTask, modifier: Modifier) {
         }
     }
 }
+
+/** Cabezal en tiempo relativo de [clip], limitado a su duración (los keyframes usan esta base). */
+internal fun clipTimeOf(clip: Clip, positionUs: Long): Long = (positionUs - clip.timelineStartUs).coerceIn(0, clip.timelineDurationUs)

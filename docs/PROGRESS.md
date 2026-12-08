@@ -2,6 +2,31 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-08 - Fase 3, bloque B: keyframes con editor de curvas
+
+Hecho y verificado en el S23 Ultra:
+- Keyframes de posición, escala, rotación y opacidad en clips de video, imagen y texto
+  (ADR-0016). En el panel Transformar: anterior, poner o quitar y siguiente; los deslizadores y
+  los gestos del visor editan el keyframe del cabezal cuando la propiedad está animada.
+- Curva por tramo: Lineal, Entrada, Salida, Suave, Mantener, Resorte, Rebote y una Bézier propia
+  con dos tiradores que admite pasarse del valor.
+- Rombos de los keyframes sobre el clip seleccionado en la timeline.
+- Dividir, unir, recortar el inicio, cambiar la velocidad y congelar conservan la animación
+  respecto del contenido (`KeyframeCommandsTest`, 9 pruebas).
+- `KeyframeExportTest` (4 pruebas) comprueba el brillo de cada cuadro contra el modelo, con curva
+  de entrada, velocidad 2x, división y reversa.
+
+Corregido durante el bloque:
+- Con el fondo negro por defecto no se añadía el relleno de fondo y el codificador descartaba el
+  alfa: la opacidad parcial de la pista principal no se veía. Ahora el fondo sólido se rellena
+  siempre.
+
+Limitaciones conocidas: tocar un rombo de la timeline no salta a él (se usan los botones de
+anterior y siguiente); el volumen y los parámetros de máscara, clave y efectos aún no se animan.
+
+Siguiente paso: bloque C de la Fase 3 (catálogo de efectos con manifiestos, LUT .cube y modos de
+fusión).
+
 ## 2026-12-08 - Fase 3, bloque A: velocidad, rampas, congelar y reversa
 
 Hecho y verificado en el S23 Ultra:

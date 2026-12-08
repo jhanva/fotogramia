@@ -19,7 +19,7 @@ Estados: Hecha, Parcial (motor sin UI o UI sin todas las opciones), Pendiente, N
 | Video | PiP, pantalla dividida | Hecha | 2 | `LayerExportTest.superposicionReducidaDejaVerLaPrincipal`; pantalla dividida desde Transformar |
 | Video | Modos de fusión | Pendiente | 3 | Movidos a la Fase 3 (ADR-0013) |
 | Video | Aspectos 9:16, 16:9, 1:1, 4:5, 3:4, 21:9 y libres | Parcial | 2 | Los seis formatos en el panel Lienzo, con fondo de color, degradado o desenfoque (`LayerExportTest`); falta tamaño libre en la UI |
-| Keyframes | Interpolaciones lineal, hold, Bézier, ease, spring, bounce | Parcial | 0-3 | Probadas en JVM; aplicadas al brillo en export (S23) |
+| Keyframes | Interpolaciones lineal, hold, Bézier, ease, spring, bounce | Hecha | 0-3 | Keyframes de posición, escala, rotación y opacidad con editor de curvas y Bézier propia (ADR-0016); `KeyframeExportTest` (curva, velocidad, división y reversa) y `KeyframeCommandsTest`; volumen y parámetros de efectos en los bloques C y D |
 | Efectos | Shaders propios con parámetros animables | Parcial | 0-3 | Brillo animable verificado en export; catálogo pendiente |
 | Efectos | LUT .cube | Pendiente | 3 | |
 | Transiciones | Fundido con solapamiento real | Hecha | 0-1 | `ExportPocTest.crossfadeSaleEnElExport`; botón en el editor |

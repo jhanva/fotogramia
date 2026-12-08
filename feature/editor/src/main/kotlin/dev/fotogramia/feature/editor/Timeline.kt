@@ -563,6 +563,7 @@ private fun DrawScope.drawClip(
             }
             drawPath(chevron, FotogramiaColors.OnAccent, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
+        drawClipKeyframes(g, clip, top)
     }
 }
 
@@ -650,6 +651,7 @@ private fun DrawScope.drawLaneClip(
         val grip = handlePx * 0.6f
         drawRoundRect(FotogramiaColors.Accent, Offset(x0 - grip / 2, top), Size(grip, height), CornerRadius(3.dp.toPx()))
         drawRoundRect(FotogramiaColors.Accent, Offset(x1 - grip / 2, top), Size(grip, height), CornerRadius(3.dp.toPx()))
+        drawClipKeyframes(g, clip, top)
     }
 }
 
@@ -675,4 +677,13 @@ internal fun clipLabel(clip: Clip): String {
     }
     if (clip.reversed) parts += "reversa"
     return parts.joinToString(" · ")
+}
+
+/** Rombos de los keyframes del clip seleccionado, en el borde superior (ADR-0016). */
+private fun DrawScope.drawClipKeyframes(g: TimelineGeometry, clip: Clip, top: Float) {
+    val y = top + 8.dp.toPx()
+    for (time in clip.transform.keyframeTimes) {
+        if (time !in 0..clip.timelineDurationUs) continue
+        drawKeyframeDiamond(Offset(g.xOf(clip.timelineStartUs + time), y), 5.dp.toPx(), FotogramiaColors.Accent, Color.Black)
+    }
 }

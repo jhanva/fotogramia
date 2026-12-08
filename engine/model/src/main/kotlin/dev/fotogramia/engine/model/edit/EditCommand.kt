@@ -77,6 +77,8 @@ sealed interface EditCommand {
                     sourceDurationUs = rest,
                     speedRamp = clip.speedRamp?.slice(fraction, 1f),
                     transitionIn = null,
+                    // Los keyframes son tiempo de clip: la segunda parte los ve corridos (ADR-0016).
+                    transform = clip.transform.shifted(-first.timelineDurationUs),
                 )
                 clips.take(index) + first + second + clips.drop(index + 1)
             }
@@ -118,8 +120,15 @@ sealed interface EditCommand {
                 else -> clip.timelineStartUs
             }
             if (start < 0) throw EditException("Recorte fuera de rango")
+            // Si se recorta el inicio de la reproducción, la animación sigue pegada al contenido.
+            val keyShift = if (playbackStartMoved) resized.timelineDurationUs - clip.timelineDurationUs else 0L
             return project.updateClip(clipId) {
-                val trimmed = it.copy(timelineStartUs = start, sourceStartUs = sourceStartUs, sourceDurationUs = sourceDurationUs)
+                val trimmed = it.copy(
+                    timelineStartUs = start,
+                    sourceStartUs = sourceStartUs,
+                    sourceDurationUs = sourceDurationUs,
+                    transform = it.transform.shifted(keyShift),
+                )
                 trimmed.copy(fadeInUs = minOf(it.fadeInUs, trimmed.timelineDurationUs / 2), fadeOutUs = minOf(it.fadeOutUs, trimmed.timelineDurationUs / 2))
             }
         }
@@ -188,7 +197,8 @@ sealed interface EditCommand {
                 val joinable = first.mediaId == second.mediaId && continuous && first.reversed == second.reversed &&
                     first.speed == second.speed && (first.speedRamp == null) == (second.speedRamp == null) &&
                     first.keepPitch == second.keepPitch && second.transitionIn == null && second.effects == first.effects &&
-                    first.transform == second.transform && first.volume == second.volume &&
+                    // Tras dividir, la segunda parte tiene la animación corrida (ADR-0016).
+                    first.transform == second.transform.shifted(first.timelineDurationUs) && first.volume == second.volume &&
                     first.mask == second.mask && first.key == second.key
                 if (!joinable) throw EditException("Solo se unen partes continuas del mismo medio")
                 val total = first.sourceDurationUs + second.sourceDurationUs

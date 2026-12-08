@@ -320,7 +320,9 @@ object CompositionCompiler {
     /** Fondo (debajo de todo) y texto (encima de todo), aplicados a la salida del compositor. */
     private fun compositionEffects(project: Project): List<Effect> = buildList {
         when (val background = project.background) {
-            is Background.Solid -> if (background.color != Background.Solid().color) add(BackgroundFillEffect(background.color))
+            // Siempre se rellena: el codificador descarta el alfa sin mezclarlo, y un clip con
+            // opacidad parcial sobre el negro por defecto saldría con su color entero (ADR-0016).
+            is Background.Solid -> add(BackgroundFillEffect(background.color))
             is Background.Gradient -> add(BackgroundFillEffect(background.startColor, background.endColor, background.angleDegrees))
             is Background.Blur -> Unit
         }
