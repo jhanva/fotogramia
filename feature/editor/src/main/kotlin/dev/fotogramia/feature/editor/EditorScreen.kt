@@ -71,6 +71,8 @@ import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.media.WaveformCache
 import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.CanvasPreset
+import dev.fotogramia.engine.model.ClipKey
+import dev.fotogramia.engine.model.ClipMask
 import dev.fotogramia.engine.model.ClipTransform
 import dev.fotogramia.engine.model.TextSpec
 import dev.fotogramia.engine.model.Track
@@ -158,6 +160,7 @@ fun EditorRoute(
             addText = { viewModel.addText() },
             setText = viewModel::setText,
             setTransform = viewModel::setTransform,
+            setMatte = viewModel::setMatte,
             splitScreen = viewModel::applySplitScreen,
             clipAudio = viewModel::setClipAudio,
             setBackground = viewModel::setBackground,
@@ -192,6 +195,7 @@ class EditorActions(
     val addText: () -> Boolean,
     val setText: (TextSpec) -> Unit,
     val setTransform: (ClipTransform) -> Unit,
+    val setMatte: (ClipMask?, ClipKey?) -> Unit,
     val splitScreen: () -> Unit,
     val clipAudio: (Float, Long, Long) -> Unit,
     val setBackground: (Background) -> Unit,
@@ -526,7 +530,7 @@ private fun Transport(state: EditorUiState, playbackState: State<PlaybackState>,
 }
 
 /** Panel inferior abierto; reemplaza a la barra de herramientas mientras se edita. */
-enum class EditorPanel { NONE, TRANSITION, TRANSFORM, AUDIO, TEXT, CANVAS }
+enum class EditorPanel { NONE, TRANSITION, TRANSFORM, AUDIO, TEXT, CANVAS, MASK, KEY }
 
 /** Barra contextual o el panel abierto. */
 @Composable
@@ -573,6 +577,8 @@ private fun EditorBottom(
             onClose = close,
         )
         panel == EditorPanel.AUDIO && selected != null -> ClipAudioPanel(selected, actions.clipAudio, close)
+        panel == EditorPanel.MASK && selected != null -> MaskPanel(selected, actions.setMatte, close)
+        panel == EditorPanel.KEY && selected != null -> KeyPanel(selected, actions.setMatte, close)
         panel == EditorPanel.TEXT && selected?.text != null -> TextPanel(selected.text!!, actions.setText, close)
         else -> Toolbar(state, onPanel, onAddMedia, onAddOverlay, onAddAudio, actions)
     }
@@ -617,6 +623,10 @@ private fun Toolbar(
             val hasSound = media != null && (media.hasAudio || media.kind == MediaKind.AUDIO)
             if (selected.text != null) ToolButton(FotogramiaIcons.Text, "Editar", enabled = true) { onPanel(EditorPanel.TEXT) }
             if (track.kind != TrackKind.AUDIO) ToolButton(FotogramiaIcons.Transform, "Transformar", enabled = true) { onPanel(EditorPanel.TRANSFORM) }
+            if (track.kind == TrackKind.VIDEO) {
+                ToolButton(FotogramiaIcons.Mask, "Máscara", enabled = true, highlighted = selected.mask != null) { onPanel(EditorPanel.MASK) }
+                ToolButton(FotogramiaIcons.Chroma, "Croma", enabled = true, highlighted = selected.key != null) { onPanel(EditorPanel.KEY) }
+            }
             if (hasSound) ToolButton(FotogramiaIcons.Volume, "Volumen", enabled = true) { onPanel(EditorPanel.AUDIO) }
             ToolButton(FotogramiaIcons.Split, "Dividir", enabled = true, onClick = actions.split)
             if (state.selectionIsMain) {

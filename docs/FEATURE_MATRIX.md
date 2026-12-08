@@ -23,13 +23,12 @@ Estados: Hecha, Parcial (motor sin UI o UI sin todas las opciones), Pendiente, N
 | Efectos | Shaders propios con parámetros animables | Parcial | 0-3 | Brillo animable verificado en export; catálogo pendiente |
 | Efectos | LUT .cube | Pendiente | 3 | |
 | Transiciones | Fundido con solapamiento real | Hecha | 0-1 | `ExportPocTest.crossfadeSaleEnElExport`; botón en el editor |
-| Transiciones | Cortinilla | Hecha (motor) | 0 | `ExportPocTest.cortinillaSaleEnElExport`; falta UI |
-| Transiciones | Resto del catálogo | Pendiente | 2 | Bloque B de la Fase 2 |
+| Transiciones | Catálogo de 21 tipos en cuatro categorías | Hecha | 2 | `TransitionCatalogExportTest` compara cada tipo con `TransitionMath`; `ExportPocTest.cortinillaSaleEnElExport`; panel con pestañas y vistas previas animadas (ADR-0014) |
 | Texto | Texto, estilos, animaciones | Parcial | 2-3 | Texto con fuente, negrita, cursiva, tamaño, alineación, color, contorno, caja y sombra (`LayerExportTest.textoApareceSoloEnSuIntervalo`, `TextFontTest`); animaciones en la Fase 3 |
 | Subtítulos | Whisper local, SRT y VTT | Pendiente | 4 | Requiere autorizar modelo |
 | IA | Segmentación, caras, reencuadre, silencios, BPM | Pendiente | 4 | |
 | IA | Superresolución, interpolación, inpainting | Pendiente | 4 | Solo con benchmark favorable |
-| Máscaras | Geométricas, chroma y luma key | Pendiente | 2 | Bloque B de la Fase 2 |
+| Máscaras | Geométricas, chroma y luma key | Hecha | 2 | `MatteExportTest` (elipse, rectángulo invertido con lineal, croma, luma); paneles Máscara y Croma; falta cuentagotas y edición con gestos |
 | Audio | Multipista con volumen y fundidos | Hecha | 2 | `LayerExportTest.pistaDeAudioConVolumenYFundido` (nivel medido en el export); panel Audio del clip |
 | Audio | EQ, compresor, ducking, BPM | Pendiente | 3 | |
 | Plantillas | Plantillas locales | Pendiente | 3 | |

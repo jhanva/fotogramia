@@ -246,3 +246,9 @@ Hallazgos de la Fase 2 (Media3 1.11.1, comprobados con `javap` sobre los artefac
   `create(SANS_SERIF, BOLD)` o `create(DEFAULT, 400, true)` no cambian el dibujo. Funcionan
   `Typeface.createFromFile` sobre `/system/fonts` (Noto Serif, Droid Sans Mono, Roboto variable
   con `wdth` 75) y `create("sans-serif", estilo)`. `SystemTypefaces` usa esas vías.
+- `DefaultVideoCompositor` elige el cuadro de cada entrada secundaria por la marca de tiempo más
+  cercana a la de la principal, y `getOverlaySettings(inputId, pts)` recibe la marca del cuadro de
+  esa entrada, no la de salida. Medido en el S23 con imágenes y con video: las entradas
+  secundarias van unos dos cuadros desfasadas (0,11 de progreso en una transición de 0,6 s). Los
+  huecos de una secuencia son cuadros vacíos a 30 fps (`GapSignalingAssetLoader`). Por eso solo
+  el carril superior decide la visibilidad en las transiciones (ADR-0014).

@@ -24,7 +24,10 @@ object MainTrack {
         return clips.map { original ->
             val transition = original.transitionIn?.takeIf { t ->
                 val prev = previous ?: return@takeIf false
-                t.durationUs < prev.timelineDurationUs && t.durationUs < original.timelineDurationUs
+                // Las ventanas de entrada y salida de un clip no pueden solaparse (ADR-0014).
+                val previousIn = prev.transitionIn?.durationUs ?: 0L
+                t.durationUs < prev.timelineDurationUs && t.durationUs + previousIn <= prev.timelineDurationUs &&
+                    t.durationUs < original.timelineDurationUs
             }
             val start = cursor - (transition?.durationUs ?: 0L)
             val placed = original.copy(timelineStartUs = start, transitionIn = transition)

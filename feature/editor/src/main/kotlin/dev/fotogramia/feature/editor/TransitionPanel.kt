@@ -6,17 +6,21 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,8 +38,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -46,15 +54,18 @@ import dev.fotogramia.core.designsystem.FotogramiaIcons
 import dev.fotogramia.core.designsystem.FotogramiaShapes
 import dev.fotogramia.core.designsystem.FotogramiaSpacing
 import dev.fotogramia.engine.model.Transition
+import dev.fotogramia.engine.model.TransitionCategory
 import dev.fotogramia.engine.model.TransitionType
+import dev.fotogramia.engine.rendering.TransitionMath
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 private const val MIN_PANEL_DURATION_US = 100_000L
 
 /**
- * Panel inferior de transiciones del clip seleccionado: elegir tipo con vista previa animada,
- * ajustar la duración y confirmar, o aplicar la elección a todas las uniones.
+ * Panel inferior de transiciones del clip seleccionado: elegir categoría y tipo con vista previa
+ * animada, ajustar la duración y confirmar, o aplicar la elección a todas las uniones.
  */
 @Composable
 fun TransitionPanel(
@@ -78,13 +89,26 @@ fun TransitionPanel(
                 Icon(FotogramiaIcons.Check, contentDescription = "Aplicar", tint = FotogramiaColors.Accent)
             }
         }
+        var category by remember(current) { mutableStateOf(current?.type?.let(TransitionCategory::of) ?: TransitionCategory.BASIC) }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = FotogramiaSpacing.lg),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = FotogramiaSpacing.lg),
+            horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.xs),
+        ) {
+            TransitionCategory.entries.forEach { entry ->
+                CategoryTab(categoryName(entry), entry == category) { category = entry }
+            }
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = FotogramiaSpacing.lg, vertical = FotogramiaSpacing.sm),
             horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.md),
         ) {
             TransitionOption(null, "Ninguna", type == null) { type = null }
-            TransitionOption(TransitionType.CROSSFADE, "Fundido", type == TransitionType.CROSSFADE) { type = TransitionType.CROSSFADE }
-            TransitionOption(TransitionType.WIPE_LEFT, "Cortinilla", type == TransitionType.WIPE_LEFT) { type = TransitionType.WIPE_LEFT }
+            category.types.forEach { option ->
+                TransitionOption(option, transitionName(option), type == option) { type = option }
+            }
         }
         if (maxDurationUs == null) {
             Text(
@@ -154,24 +178,108 @@ private fun TransitionOption(type: TransitionType?, label: String, selected: Boo
     }
 }
 
-/** Vista previa en bucle: un cuadro azul pasa a uno violeta con la transición elegida. */
+/** Pestaña de categoría: texto con subrayado ámbar cuando está elegida. */
+@Composable
+private fun CategoryTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .semantics { this.selected = selected }
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = FotogramiaSpacing.sm, vertical = FotogramiaSpacing.xs),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) FotogramiaColors.TextPrimary else FotogramiaColors.TextSecondary,
+        )
+        Box(
+            Modifier
+                .padding(top = 2.dp)
+                .size(width = 20.dp, height = 2.dp)
+                .background(if (selected) FotogramiaColors.Accent else Color.Transparent, RoundedCornerShape(1.dp)),
+        )
+    }
+}
+
+fun categoryName(category: TransitionCategory): String = when (category) {
+    TransitionCategory.BASIC -> "Básicas"
+    TransitionCategory.WIPE -> "Cortinillas"
+    TransitionCategory.MOTION -> "Movimiento"
+    TransitionCategory.EFFECT -> "Efectos"
+}
+
+fun transitionName(type: TransitionType): String = when (type) {
+    TransitionType.CROSSFADE -> "Fundido"
+    TransitionType.DIP_BLACK -> "A negro"
+    TransitionType.DIP_WHITE -> "A blanco"
+    TransitionType.WIPE_LEFT -> "Izquierda"
+    TransitionType.WIPE_RIGHT -> "Derecha"
+    TransitionType.WIPE_UP -> "Arriba"
+    TransitionType.WIPE_DOWN -> "Abajo"
+    TransitionType.IRIS -> "Iris"
+    TransitionType.CLOCK -> "Reloj"
+    TransitionType.BLINDS -> "Persianas"
+    TransitionType.PUSH_LEFT -> "Empujar izq."
+    TransitionType.PUSH_RIGHT -> "Empujar der."
+    TransitionType.PUSH_UP -> "Empujar arr."
+    TransitionType.PUSH_DOWN -> "Empujar abajo"
+    TransitionType.SLIDE_LEFT -> "Deslizar izq."
+    TransitionType.SLIDE_RIGHT -> "Deslizar der."
+    TransitionType.SLIDE_UP -> "Deslizar arr."
+    TransitionType.SLIDE_DOWN -> "Deslizar abajo"
+    TransitionType.ZOOM_IN -> "Acercar"
+    TransitionType.ZOOM_OUT -> "Alejar"
+    TransitionType.PIXELATE -> "Pixelado"
+}
+
+private const val PREVIEW_FRAMES = 24
+private const val PREVIEW_WIDTH = 48
+private const val PREVIEW_HEIGHT = 36
+
+/**
+ * Cuadros de la vista previa calculados con [TransitionMath], la misma referencia que valida el
+ * export: un clip ámbar con un cuadrante claro pasa a uno violeta.
+ */
+private fun previewFrames(type: TransitionType?): List<ImageBitmap> {
+    val from = FotogramiaColors.TrackVideo.toArgb()
+    val to = FotogramiaColors.TrackText.toArgb()
+    fun pattern(base: Int): (Float, Float) -> Int = { x, y ->
+        if (x < 0.5f && y < 0.5f) TransitionMath.mix(base, 0xFFFFFFFF.toInt(), 0.45f) else base
+    }
+    val outgoing = pattern(from)
+    val incoming = pattern(to)
+    val aspect = PREVIEW_WIDTH.toFloat() / PREVIEW_HEIGHT
+    return (0 until PREVIEW_FRAMES).map { frame ->
+        val p = frame / (PREVIEW_FRAMES - 1f)
+        val pixels = IntArray(PREVIEW_WIDTH * PREVIEW_HEIGHT)
+        for (j in 0 until PREVIEW_HEIGHT) {
+            for (i in 0 until PREVIEW_WIDTH) {
+                val x = (i + 0.5f) / PREVIEW_WIDTH
+                val y = (j + 0.5f) / PREVIEW_HEIGHT
+                pixels[j * PREVIEW_WIDTH + i] = when (type) {
+                    null -> if (p < 0.5f) outgoing(x, y) else incoming(x, y)
+                    else -> TransitionMath.composite(type, p, x, y, aspect, outgoing, incoming)
+                }
+            }
+        }
+        Bitmap.createBitmap(pixels, PREVIEW_WIDTH, PREVIEW_HEIGHT, Bitmap.Config.ARGB_8888).asImageBitmap()
+    }
+}
+
+/** Vista previa en bucle con pausas al principio y al final. */
 @Composable
 private fun TransitionPreview(type: TransitionType?, modifier: Modifier) {
+    val frames = remember(type) { previewFrames(type) }
     val loop by rememberInfiniteTransition(label = "transicion").animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
         label = "progreso",
     )
-    val from = FotogramiaColors.TrackVideo
-    val to = FotogramiaColors.TrackText
     Canvas(modifier.background(Color.Black)) {
         val t = ((loop - 0.2f) / 0.6f).coerceIn(0f, 1f)
-        drawRect(from)
-        when (type) {
-            null -> if (t >= 0.5f) drawRect(to)
-            TransitionType.CROSSFADE -> drawRect(to, alpha = t)
-            TransitionType.WIPE_LEFT -> drawRect(to, size = Size(size.width * t, size.height))
-        }
+        val frame = frames[(t * (frames.size - 1)).roundToInt()]
+        drawImage(frame, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Low)
     }
 }

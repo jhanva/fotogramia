@@ -3,6 +3,8 @@ package dev.fotogramia.engine.model.edit
 import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.Canvas
 import dev.fotogramia.engine.model.Clip
+import dev.fotogramia.engine.model.ClipKey
+import dev.fotogramia.engine.model.ClipMask
 import dev.fotogramia.engine.model.ClipTransform
 import dev.fotogramia.engine.model.MediaKind
 import dev.fotogramia.engine.model.MediaRef
@@ -117,6 +119,17 @@ data class SetClipAudio(val clipId: String, val volume: Float, val fadeInUs: Lon
             throw EditException("Los fundidos no caben en el clip")
         }
         clip.copy(volume = volume, fadeInUs = fadeInUs, fadeOutUs = fadeOutUs)
+    }
+}
+
+/** Máscara geométrica y clave de color de un clip de video; `null` las quita (ADR-0014). */
+data class SetMatte(val clipId: String, val mask: ClipMask?, val key: ClipKey?) : EditCommand {
+    override val label = "Máscara"
+
+    override fun apply(project: Project): Project {
+        val track = project.trackOf(clipId)
+        if (track.kind != TrackKind.VIDEO) throw EditException("Solo los clips de video admiten máscara")
+        return project.updateClip(clipId) { it.copy(mask = mask, key = key) }
     }
 }
 

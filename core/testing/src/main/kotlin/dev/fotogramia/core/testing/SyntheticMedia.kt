@@ -169,5 +169,32 @@ object SyntheticMedia {
         }
     }
 
+    /** Cuadro más cercano a [timeUs], para leer muchos píxeles sin volver a decodificar. */
+    fun frameAt(file: File, timeUs: Long): Bitmap {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(file.absolutePath)
+            return retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                ?: error("No se pudo extraer el cuadro en $timeUs us")
+        } finally {
+            retriever.release()
+        }
+    }
+
+    /** Imagen partida en cuadrantes de izquierda y derecha con colores propios. */
+    fun quadPng(context: Context, name: String, topLeft: Int, topRight: Int, bottomLeft: Int, bottomRight: Int): File =
+        png(context, name, WIDTH, HEIGHT) { bitmap ->
+            val canvas = android.graphics.Canvas(bitmap)
+            val paint = android.graphics.Paint()
+            fun rect(color: Int, l: Float, t: Float) {
+                paint.color = color
+                canvas.drawRect(l, t, l + WIDTH / 2f, t + HEIGHT / 2f, paint)
+            }
+            rect(topLeft, 0f, 0f)
+            rect(topRight, WIDTH / 2f, 0f)
+            rect(bottomLeft, 0f, HEIGHT / 2f)
+            rect(bottomRight, WIDTH / 2f, HEIGHT / 2f)
+        }
+
     fun describe(color: Int) = "rgb(${Color.red(color)}, ${Color.green(color)}, ${Color.blue(color)})"
 }

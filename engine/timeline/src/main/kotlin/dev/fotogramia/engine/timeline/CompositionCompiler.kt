@@ -26,10 +26,11 @@ import dev.fotogramia.engine.model.TransitionType
 import dev.fotogramia.engine.rendering.BackgroundFillEffect
 import dev.fotogramia.engine.rendering.KeyframedBrightnessEffect
 import dev.fotogramia.engine.rendering.LayerTransformation
+import dev.fotogramia.engine.rendering.MatteEffect
 import dev.fotogramia.engine.rendering.OpacityEffect
 import dev.fotogramia.engine.rendering.TextLayer
 import dev.fotogramia.engine.rendering.TextLayerOverlay
-import dev.fotogramia.engine.rendering.WipeMaskEffect
+import dev.fotogramia.engine.rendering.TransitionEffect
 
 class CompilationException(message: String) : IllegalArgumentException(message)
 
@@ -48,8 +49,9 @@ class CompiledComposition(
  * Traduce el documento de proyecto a una [Composition] de Media3 (ADR-0001, ADR-0013). Es la
  * única puerta entre el modelo y Media3.
  *
- * Alcance (Fase 2): pistas de video e imagen con capas, transformaciones, opacidad y recorte;
- * transiciones con solapamiento en la pista principal, con fundido de audio; pistas de audio con
+ * Alcance (Fase 2): pistas de video e imagen con capas, transformaciones, opacidad, recorte,
+ * máscaras y claves de color; catálogo de transiciones con solapamiento en la pista principal,
+ * con fundido de audio; pistas de audio con
  * volumen y fundidos; texto; fondo sólido, degradado o desenfocado. Lo que aún no se soporta
  * (velocidad distinta de 1) se rechaza con un mensaje explícito en lugar de ignorarse.
  */
@@ -138,34 +140,35 @@ object CompositionCompiler {
         for (segment in segments) {
             when (segment) {
                 is LaneSegment.Gap -> builder.addGap(segment.durationUs)
-                is LaneSegment.ClipSegment -> builder.addItem(videoItem(project, segment.clip, layout, audible, profile))
+                is LaneSegment.Part -> builder.addItem(videoItem(project, segment, layout, audible, profile))
             }
         }
         return builder.build()
     }
 
-    private fun videoItem(project: Project, clip: Clip, layout: LaneLayout, audible: Boolean, profile: Profile): EditedMediaItem {
+    private fun videoItem(project: Project, part: LaneSegment.Part, layout: LaneLayout, audible: Boolean, profile: Profile): EditedMediaItem {
+        val clip = part.clip
         val media = project.mediaById(clip.mediaId) ?: throw CompilationException("Medio faltante: ${clip.mediaId}")
         val effects = when (profile) {
-            Profile.FOREGROUND -> foregroundEffects(project, clip, layout)
-            is Profile.Backdrop -> backdropEffects(project, clip, layout, profile.sigma)
+            Profile.FOREGROUND -> foregroundEffects(project, part, layout)
+            is Profile.Backdrop -> backdropEffects(project, part, layout, profile.sigma)
         }
         return when (media.kind) {
             MediaKind.VIDEO -> {
                 val keepAudio = audible && media.hasAudio && clip.volume > 0f
-                EditedMediaItem.Builder(clippedItem(media.uri, clip))
+                EditedMediaItem.Builder(clippedItem(media.uri, clip, part.offsetInClipUs, part.durationUs))
                     .setDurationUs(media.durationUs)
                     .setRemoveAudio(!keepAudio)
-                    .setEffects(Effects(if (keepAudio) audioProcessors(clip, layout) else emptyList(), effects))
+                    .setEffects(Effects(if (keepAudio) audioProcessors(clip, layout, part.offsetInClipUs) else emptyList(), effects))
                     .build()
             }
             MediaKind.IMAGE -> {
                 val item = MediaItem.Builder()
                     .setUri(media.uri)
-                    .setImageDurationMs(clip.timelineDurationUs / 1000)
+                    .setImageDurationMs(part.durationUs / 1000)
                     .build()
                 EditedMediaItem.Builder(item)
-                    .setDurationUs(clip.timelineDurationUs)
+                    .setDurationUs(part.durationUs)
                     .setFrameRate(project.canvas.frameRateNum / project.canvas.frameRateDen)
                     .setEffects(Effects(emptyList(), effects))
                     .build()
@@ -179,40 +182,45 @@ object CompositionCompiler {
      * completa del medio en el `EditedMediaItem` (`setDurationUs`) para calcular la duración de
      * cada secuencia; el export no la pide (hallazgo en el S23, ver docs/RESEARCH.md).
      */
-    private fun clippedItem(uri: String, clip: Clip): MediaItem = MediaItem.Builder()
-        .setUri(uri)
-        .setClippingConfiguration(
-            MediaItem.ClippingConfiguration.Builder()
-                .setStartPositionUs(clip.sourceStartUs)
-                .setEndPositionUs(clip.sourceEndUs)
-                .build(),
-        )
-        .build()
+    private fun clippedItem(uri: String, clip: Clip, offsetUs: Long = 0, durationUs: Long = clip.timelineDurationUs): MediaItem =
+        MediaItem.Builder()
+            .setUri(uri)
+            .setClippingConfiguration(
+                MediaItem.ClippingConfiguration.Builder()
+                    .setStartPositionUs(clip.sourceStartUs + offsetUs)
+                    .setEndPositionUs(clip.sourceStartUs + offsetUs + durationUs)
+                    .build(),
+            )
+            .build()
 
     /**
-     * Orden: color (brillo), recorte y volteo de la fuente, ajuste al lienzo, transformación,
-     * opacidad y máscara de cortinilla, que trabaja en coordenadas del lienzo.
+     * Orden: color (brillo), recorte y volteo de la fuente, máscara y clave de color (en
+     * coordenadas del medio), ajuste al lienzo, transformación, opacidad y transiciones, que
+     * trabajan en coordenadas del lienzo.
      */
-    private fun foregroundEffects(project: Project, clip: Clip, layout: LaneLayout): List<Effect> = buildList {
+    private fun foregroundEffects(project: Project, part: LaneSegment.Part, layout: LaneLayout): List<Effect> = buildList {
+        val clip = part.clip
         val base = effectPtsBase(clip)
         addAll(colorEffects(clip))
         addAll(sourceGeometry(clip))
+        if (clip.mask != null || clip.key != null) add(MatteEffect(clip.mask, clip.key))
         add(Presentation.createForWidthAndHeight(project.canvas.width, project.canvas.height, Presentation.LAYOUT_SCALE_TO_FIT))
         if (!clip.transform.isIdentity) {
             add(LayerTransformation(clip.transform, base))
             add(OpacityEffect(clip.transform.opacity, base))
         }
-        wipeMask(clip, layout)?.let(::add)
+        addAll(transitionEffects(part, layout))
     }
 
     /** Fondo desenfocado: el mismo clip ampliado hasta cubrir el lienzo, sin transformación. */
-    private fun backdropEffects(project: Project, clip: Clip, layout: LaneLayout, sigma: Float): List<Effect> = buildList {
+    private fun backdropEffects(project: Project, part: LaneSegment.Part, layout: LaneLayout, sigma: Float): List<Effect> = buildList {
+        val clip = part.clip
         addAll(colorEffects(clip))
         addAll(sourceGeometry(clip))
         add(Presentation.createForWidthAndHeight(project.canvas.width, project.canvas.height, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP))
         val side = minOf(project.canvas.width, project.canvas.height)
         add(GaussianBlur(sigma * side / BLUR_REFERENCE_SIDE))
-        wipeMask(clip, layout)?.let(::add)
+        addAll(transitionEffects(part, layout))
     }
 
     private fun sourceGeometry(clip: Clip): List<Effect> = buildList {
@@ -242,22 +250,20 @@ object CompositionCompiler {
     }
 
     /**
-     * Cortinilla: siempre se enmascara el clip del carril superior. Si ese clip es el entrante
-     * aparece desde la izquierda; si es el saliente desaparece descubriendo el inferior.
+     * Transiciones del catálogo (ADR-0014). El cuerpo de un clip con transición de entrada lleva
+     * el efecto como entrante, que decide qué se ve; la cola del saliente solo lo lleva cuando
+     * también se mueve o se pixela. El fundido simple lo resuelve el compositor.
      */
-    private fun wipeMask(clip: Clip, layout: LaneLayout): WipeMaskEffect? {
-        if (!layout.isOnTopLane(clip)) return null
-        val incoming = clip.transitionIn
-        if (incoming?.type == TransitionType.WIPE_LEFT) {
-            return WipeMaskEffect(effectPtsBase(clip), incoming.durationUs, incoming.easing, revealing = true)
+    private fun transitionEffects(part: LaneSegment.Part, layout: LaneLayout): List<Effect> {
+        val clip = part.clip
+        if (!part.isTail) {
+            val incoming = clip.transitionIn ?: return emptyList()
+            if (incoming.type == TransitionType.CROSSFADE) return emptyList()
+            return listOf(TransitionEffect(incoming.type, TransitionEffect.Role.INCOMING, effectPtsBase(clip), incoming.durationUs, incoming.easing))
         }
-        val next = layout.nextClip(clip) ?: return null
-        val outgoing = next.transitionIn
-        if (outgoing?.type == TransitionType.WIPE_LEFT) {
-            val start = effectPtsBase(clip) + (next.timelineStartUs - clip.timelineStartUs)
-            return WipeMaskEffect(start, outgoing.durationUs, outgoing.easing, revealing = false)
-        }
-        return null
+        val outgoing = layout.nextClip(clip)?.transitionIn ?: return emptyList()
+        if (!TransitionEffect.affectsOutgoing(outgoing.type)) return emptyList()
+        return listOf(TransitionEffect(outgoing.type, TransitionEffect.Role.OUTGOING, part.startUs, outgoing.durationUs, outgoing.easing))
     }
 
     /**
@@ -265,7 +271,7 @@ object CompositionCompiler {
      * de su misma duración (entrada en el clip entrante, salida en el saliente) para que los dos
      * sonidos se crucen en lugar de sumarse.
      */
-    private fun audioProcessors(clip: Clip, layout: LaneLayout?): List<AudioProcessor> {
+    private fun audioProcessors(clip: Clip, layout: LaneLayout?, offsetUs: Long = 0): List<AudioProcessor> {
         val transitionIn = clip.transitionIn?.durationUs ?: 0L
         val transitionOut = layout?.nextClip(clip)?.transitionIn?.durationUs ?: 0L
         val envelope = GainEnvelope(
@@ -274,7 +280,7 @@ object CompositionCompiler {
             fadeInUs = maxOf(clip.fadeInUs, transitionIn),
             fadeOutUs = maxOf(clip.fadeOutUs, transitionOut),
         )
-        return if (envelope.isUnity) emptyList() else listOf(envelope.toProcessor())
+        return if (envelope.isUnity) emptyList() else listOf(envelope.toProcessor(offsetUs))
     }
 
     private fun audioSequence(project: Project, track: Track, totalUs: Long): EditedMediaItemSequence {
