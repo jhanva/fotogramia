@@ -60,7 +60,7 @@ concretas. La identidad propia se mantiene: fondo casi negro y acento ámbar (`T
 | Cabecera con chips, fila de transporte, controles flotantes y pantalla completa, columna de pista, barra contextual | 1 (hecho) |
 | Panel de transiciones con vista previa animada, duración y "Aplicar a todos" | 1 (hecho) |
 | Pistas de texto y audio con forma de onda en la columna de tipos | 2 (hecho) |
-| Categorías de transiciones (cuando el catálogo pase de dos tipos) | 2 |
+| Categorías de transiciones | 2 (hecho) |
 | Panel de texto con estilos (muestra de cada fuente en su chip) | 2 (hecho) |
 | Animación de texto | 3 |
 | Subtítulos por palabras y estilos de palabra activa | 4 |

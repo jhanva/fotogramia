@@ -32,7 +32,7 @@ class GainEnvelopeTest {
         val b = Clip("b", "m", 2_000_000, 0, 3_000_000, transitionIn = Transition(TransitionType.CROSSFADE, 1_000_000))
         val layout = LaneLayout.of(listOf(a, b), 6_000_000)
         assertThat(layout.laneAlphaAt(Lane.BOTTOM, 1_000_000)).isEqualTo(0f)
-        assertThat(layout.laneAlphaAt(Lane.BOTTOM, 3_000_000)).isEqualTo(1f)
+        assertThat(layout.laneAlphaAt(Lane.BOTTOM, 2_500_000)).isEqualTo(1f)
         assertThat(layout.laneAlphaAt(Lane.TOP, 5_500_000)).isEqualTo(0f)
         val overlay = LaneLayout.of(listOf(Clip("o", "m", 1_000_000, 0, 1_000_000)), 6_000_000)
         assertThat(overlay.laneAlphaAt(Lane.TOP, 500_000)).isEqualTo(0f)

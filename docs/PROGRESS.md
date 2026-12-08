@@ -2,6 +2,33 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-08 - Fase 2, bloque B: transiciones, máscaras y claves
+
+Hecho y verificado en el S23 Ultra:
+- Catálogo de 21 transiciones en cuatro categorías (básicas, cortinillas, movimiento, efectos)
+  con un shader por tipo y referencia en Kotlin (`TransitionMath`). `TransitionCatalogExportTest`
+  exporta los 21 tipos y compara los cuadros con la referencia.
+- Carriles rediseñados: cuerpo de cada clip arriba y colas abajo, y solo el entrante decide qué
+  se ve (ADR-0014). Nueva regla: las transiciones de entrada y salida de un clip no pueden sumar
+  más que su duración.
+- Máscaras geométricas (rectángulo, elipse, lineal, con giro, suavizado e inversión) y claves de
+  croma y luma por clip, aplicadas antes del ajuste al lienzo (`MatteExportTest`).
+- Panel de transiciones con pestañas por categoría y miniaturas animadas calculadas con la
+  referencia; paneles Máscara y Croma en la barra del clip. Revisados en el teléfono con el
+  proyecto sintético, incluida la reproducción de una transición en el visor.
+
+Corregido durante la revisión:
+- El compositor de Media3 desfasa unos dos cuadros las entradas secundarias; el diseño con
+  regiones disjuntas en ambos carriles dejaba franjas vacías y se sustituyó.
+- "Acercar" en progreso 0 mostraba el píxel central; con escala nula ya no cubre nada.
+- Los zooms pasan a la categoría Efectos para equilibrar las pestañas.
+
+Limitaciones conocidas: faltan el cuentagotas para la clave y la edición de la máscara con
+gestos; los parámetros de máscara y clave no se animan hasta la Fase 3.
+
+Siguiente paso: cerrar la Fase 2 y preparar la Fase 3 (velocidad, keyframes en la UI, efectos,
+modos de fusión).
+
 ## 2026-12-07 - Fase 2, bloque A: multipista, capas, texto y audio
 
 Hecho y verificado en el S23 Ultra:

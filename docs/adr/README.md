@@ -18,3 +18,4 @@ sustituya; no se reescribe.
 | [0011](0011-build-y-dependencias.md) | Build, inyección de dependencias y concurrencia | Aceptada |
 | [0012](0012-historial-por-instantaneas.md) | Historial por instantáneas inmutables | Aceptada |
 | [0013](0013-composicion-multipista.md) | Composición multipista | Aceptada |
+| [0014](0014-transiciones-mascaras-y-claves.md) | Catálogo de transiciones, máscaras y claves de color | Aceptada |

@@ -15,6 +15,8 @@ import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.CanvasPreset
 import dev.fotogramia.engine.model.Clip
+import dev.fotogramia.engine.model.ClipKey
+import dev.fotogramia.engine.model.ClipMask
 import dev.fotogramia.engine.model.ClipTransform
 import dev.fotogramia.engine.model.TextSpec
 import dev.fotogramia.engine.model.edit.AddToLayer
@@ -22,6 +24,7 @@ import dev.fotogramia.engine.model.edit.MoveInTime
 import dev.fotogramia.engine.model.edit.SetBackground
 import dev.fotogramia.engine.model.edit.SetCanvasSize
 import dev.fotogramia.engine.model.edit.SetClipAudio
+import dev.fotogramia.engine.model.edit.SetMatte
 import dev.fotogramia.engine.model.edit.SetText
 import dev.fotogramia.engine.model.edit.SetTrackHidden
 import dev.fotogramia.engine.model.edit.SetTransforms
@@ -91,7 +94,10 @@ data class EditorUiState(
             val clips = mainTrack?.clips ?: return null
             val clip = selectedClip ?: return null
             val previous = clips.getOrNull(clips.indexOf(clip) - 1) ?: return null
-            val limit = minOf(previous.timelineDurationUs, clip.timelineDurationUs) - MainTrack.MIN_CLIP_DURATION_US
+            // Sin solaparse con la transición de entrada del anterior ni con la de salida de este.
+            val previousIn = previous.transitionIn?.durationUs ?: 0L
+            val nextIn = clips.getOrNull(clips.indexOf(clip) + 1)?.transitionIn?.durationUs ?: 0L
+            val limit = minOf(previous.timelineDurationUs - previousIn, clip.timelineDurationUs - nextIn) - MainTrack.MIN_CLIP_DURATION_US
             return limit.takeIf { it >= MainTrack.MIN_CLIP_DURATION_US }
         }
 }
@@ -270,6 +276,12 @@ class EditorViewModel @Inject constructor(
     fun setText(spec: TextSpec) {
         val clip = _state.value.selectedClip ?: return
         if (spec != clip.text) execute(SetText(clip.id, spec))
+    }
+
+    /** Máscara geométrica y clave de color del clip de video seleccionado (ADR-0014). */
+    fun setMatte(mask: ClipMask?, key: ClipKey?) {
+        val clip = _state.value.selectedClip ?: return
+        if (mask != clip.mask || key != clip.key) execute(SetMatte(clip.id, mask, key))
     }
 
     fun setTransform(transform: ClipTransform) {

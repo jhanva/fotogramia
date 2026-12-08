@@ -132,6 +132,14 @@ object FotogramiaIcons {
         moveTo(3f, 5f); lineTo(21f, 5f); lineTo(21f, 19f); lineTo(3f, 19f); close()
         moveTo(12f, 5f); lineTo(12f, 19f)
     }
+    val Mask = stroked("mask") {
+        moveTo(3f, 3f); lineTo(21f, 3f); lineTo(21f, 21f); lineTo(3f, 21f); close()
+        circle(12f, 12f, 5f)
+    }
+    val Chroma = stroked("chroma") {
+        moveTo(12f, 3f); quadTo(19f, 11f, 19f, 15f); quadTo(19f, 21f, 12f, 21f); quadTo(5f, 21f, 5f, 15f); quadTo(5f, 11f, 12f, 3f); close()
+        moveTo(9f, 15f); quadTo(9f, 18f, 12f, 18f)
+    }
 
     private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
         moveTo(cx - r, cy)

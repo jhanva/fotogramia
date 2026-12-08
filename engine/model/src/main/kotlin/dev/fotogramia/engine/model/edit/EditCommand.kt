@@ -174,7 +174,8 @@ sealed interface EditCommand {
                 if (second == null || second.id != secondClipId) throw EditException("Los clips no son consecutivos")
                 val joinable = first.mediaId == second.mediaId && first.sourceEndUs == second.sourceStartUs &&
                     first.speed == second.speed && second.transitionIn == null && second.effects == first.effects &&
-                    first.transform == second.transform && first.volume == second.volume
+                    first.transform == second.transform && first.volume == second.volume &&
+                    first.mask == second.mask && first.key == second.key
                 if (!joinable) throw EditException("Solo se unen partes continuas del mismo medio")
                 val merged = first.copy(sourceDurationUs = first.sourceDurationUs + second.sourceDurationUs, fadeOutUs = second.fadeOutUs)
                 clips.take(index) + merged + clips.drop(index + 2)
@@ -195,6 +196,13 @@ sealed interface EditCommand {
                 val clip = track.clips[index]
                 if (transition.durationUs >= previous.timelineDurationUs || transition.durationUs >= clip.timelineDurationUs) {
                     throw EditException("La transición es más larga que uno de los clips")
+                }
+                val previousIn = previous.transitionIn?.durationUs ?: 0L
+                val nextIn = track.clips.getOrNull(index + 1)?.transitionIn?.durationUs ?: 0L
+                if (transition.durationUs + previousIn > previous.timelineDurationUs ||
+                    transition.durationUs + nextIn > clip.timelineDurationUs
+                ) {
+                    throw EditException("La transición se solaparía con otra")
                 }
             }
             return project.updateTrack(track.id) { clips ->

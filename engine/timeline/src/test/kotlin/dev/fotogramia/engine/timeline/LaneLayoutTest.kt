@@ -19,17 +19,21 @@ class LaneLayoutTest {
     private val layout = LaneLayout.of(listOf(c, a, b), totalDurationUs = 7_000_000)
 
     @Test
-    fun `cambia de carril solo en las transiciones y rellena con huecos`() {
+    fun `el cuerpo de cada clip va arriba y la cola del saliente abajo`() {
         assertThat(layout.top).containsExactly(
-            LaneSegment.ClipSegment(a),
-            LaneSegment.Gap(3_000_000, 4_000_000),
+            LaneSegment.Part(a, 0, 2_000_000),
+            LaneSegment.Part(b, 2_000_000, 5_000_000),
+            LaneSegment.Part(c, 5_000_000, 7_000_000),
         ).inOrder()
         assertThat(layout.bottom).containsExactly(
             LaneSegment.Gap(0, 2_000_000),
-            LaneSegment.ClipSegment(b),
-            LaneSegment.ClipSegment(c),
+            LaneSegment.Part(a, 2_000_000, 3_000_000),
+            LaneSegment.Gap(3_000_000, 4_000_000),
         ).inOrder()
         assertThat(layout.needsSecondLane).isTrue()
+        val tail = layout.bottom[1] as LaneSegment.Part
+        assertThat(tail.isTail).isTrue()
+        assertThat(tail.offsetInClipUs).isEqualTo(2_000_000)
     }
 
     @Test
@@ -49,8 +53,9 @@ class LaneLayoutTest {
     fun `la opacidad del carril superior sigue el fundido`() {
         assertThat(layout.topAlphaAt(1_000_000)).isEqualTo(1f)
         assertThat(layout.topAlphaAt(2_500_000)).isWithin(1e-6f).of(0.5f)
-        assertThat(layout.topAlphaAt(4_000_000)).isEqualTo(0f)
-        assertThat(layout.topAlphaAt(6_000_000)).isEqualTo(0f)
+        assertThat(layout.topAlphaAt(4_000_000)).isEqualTo(1f)
+        assertThat(layout.laneAlphaAt(Lane.BOTTOM, 2_500_000)).isEqualTo(1f)
+        assertThat(layout.laneAlphaAt(Lane.BOTTOM, 3_500_000)).isEqualTo(0f)
     }
 
     @Test
@@ -58,6 +63,16 @@ class LaneLayoutTest {
         val d = c.copy(timelineStartUs = 4_000_000, transitionIn = Transition(TransitionType.CROSSFADE, 1_000_000))
         val layout = LaneLayout.of(listOf(a, b, d), totalDurationUs = 6_000_000)
         assertThat(layout.topAlphaAt(4_250_000)).isWithin(1e-6f).of(0.25f)
+    }
+
+    @Test
+    fun `transiciones encadenadas dejan las colas sin solaparse`() {
+        val d = c.copy(timelineStartUs = 4_000_000, sourceDurationUs = 3_000_000, transitionIn = Transition(TransitionType.PUSH_LEFT, 1_000_000))
+        val chained = LaneLayout.of(listOf(a, b, d), totalDurationUs = 7_000_000)
+        assertThat(chained.bottom.filterIsInstance<LaneSegment.Part>().map { it.clip.id to it.startUs })
+            .containsExactly("a" to 2_000_000L, "b" to 4_000_000L).inOrder()
+        assertThat(chained.top.filterIsInstance<LaneSegment.Part>().map { it.durationUs })
+            .containsExactly(2_000_000L, 2_000_000L, 3_000_000L).inOrder()
     }
 
     @Test

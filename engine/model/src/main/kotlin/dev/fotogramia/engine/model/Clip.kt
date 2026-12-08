@@ -28,6 +28,9 @@ data class Clip(
     val fadeOutUs: Long = 0,
     /** Solo en pistas de texto, que no usan medio ([mediaId] vacío). */
     val text: TextSpec? = null,
+    /** Máscara geométrica y clave de color; solo en pistas de video (ADR-0014). */
+    val mask: ClipMask? = null,
+    val key: ClipKey? = null,
 ) {
     init {
         require(timelineStartUs >= 0) { "El clip no puede empezar antes de cero" }
@@ -62,8 +65,43 @@ data class Clip(
     }
 }
 
+/**
+ * Catálogo de transiciones (ADR-0014). Los nombres son el valor serializado: no se renombran.
+ * En cortinillas, empujes y deslizamientos la dirección es el lado por el que entra el clip
+ * nuevo: `WIPE_LEFT` lo descubre de izquierda a derecha y `PUSH_UP` lo trae desde arriba.
+ */
 @Serializable
-enum class TransitionType { CROSSFADE, WIPE_LEFT }
+enum class TransitionType {
+    CROSSFADE, DIP_BLACK, DIP_WHITE,
+    WIPE_LEFT, WIPE_RIGHT, WIPE_UP, WIPE_DOWN, IRIS, CLOCK, BLINDS,
+    PUSH_LEFT, PUSH_RIGHT, PUSH_UP, PUSH_DOWN,
+    SLIDE_LEFT, SLIDE_RIGHT, SLIDE_UP, SLIDE_DOWN,
+    ZOOM_IN, ZOOM_OUT,
+    PIXELATE,
+}
+
+/** Categorías del panel de transiciones, en orden de presentación. */
+enum class TransitionCategory(val types: List<TransitionType>) {
+    BASIC(listOf(TransitionType.CROSSFADE, TransitionType.DIP_BLACK, TransitionType.DIP_WHITE)),
+    WIPE(
+        listOf(
+            TransitionType.WIPE_LEFT, TransitionType.WIPE_RIGHT, TransitionType.WIPE_UP, TransitionType.WIPE_DOWN,
+            TransitionType.IRIS, TransitionType.CLOCK, TransitionType.BLINDS,
+        ),
+    ),
+    MOTION(
+        listOf(
+            TransitionType.PUSH_LEFT, TransitionType.PUSH_RIGHT, TransitionType.PUSH_UP, TransitionType.PUSH_DOWN,
+            TransitionType.SLIDE_LEFT, TransitionType.SLIDE_RIGHT, TransitionType.SLIDE_UP, TransitionType.SLIDE_DOWN,
+        ),
+    ),
+    EFFECT(listOf(TransitionType.ZOOM_IN, TransitionType.ZOOM_OUT, TransitionType.PIXELATE)),
+    ;
+
+    companion object {
+        fun of(type: TransitionType): TransitionCategory = entries.first { type in it.types }
+    }
+}
 
 @Serializable
 data class Transition(

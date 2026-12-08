@@ -15,6 +15,9 @@ sealed interface ValidationError {
     data class TransitionOutsideMainTrack(val clipId: String) : ValidationError
 
     data class FadesTooLong(val clipId: String) : ValidationError
+
+    /** Las transiciones de entrada y de salida de un clip no pueden solaparse (ADR-0014). */
+    data class TransitionsOverlap(val clipId: String) : ValidationError
 }
 
 object ProjectValidator {
@@ -43,12 +46,20 @@ object ProjectValidator {
                         errors += ValidationError.UnexpectedOverlap(track.id, current.id)
                 }
             }
+            sorted.forEachIndexed { index, clip ->
+                val incoming = clip.transitionIn?.durationUs ?: 0L
+                val outgoing = sorted.getOrNull(index + 1)?.transitionIn?.durationUs ?: 0L
+                if (incoming + outgoing > clip.timelineDurationUs) errors += ValidationError.TransitionsOverlap(clip.id)
+            }
             sorted.firstOrNull()?.transitionIn?.let { errors += ValidationError.TransitionWithoutOverlap(sorted.first().id) }
         }
         return errors.distinct()
     }
 
     private fun contentErrors(project: Project, track: Track, clip: Clip): List<ValidationError> {
+        if (track.kind != TrackKind.VIDEO && (clip.mask != null || clip.key != null)) {
+            return listOf(ValidationError.WrongContent(track.id, clip.id))
+        }
         if (track.kind == TrackKind.TEXT) {
             val valid = clip.text != null && clip.mediaId.isEmpty()
             return if (valid) emptyList() else listOf(ValidationError.WrongContent(track.id, clip.id))

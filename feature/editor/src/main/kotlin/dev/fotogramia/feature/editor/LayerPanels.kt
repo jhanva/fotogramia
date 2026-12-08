@@ -61,7 +61,10 @@ import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.Canvas
 import dev.fotogramia.engine.model.CanvasPreset
 import dev.fotogramia.engine.model.Clip
+import dev.fotogramia.engine.model.ClipKey
+import dev.fotogramia.engine.model.ClipMask
 import dev.fotogramia.engine.model.ClipTransform
+import dev.fotogramia.engine.model.MaskShape
 import dev.fotogramia.engine.model.CropRect
 import dev.fotogramia.engine.model.MediaRef
 import dev.fotogramia.engine.model.TextAlignment
@@ -406,3 +409,73 @@ fun CanvasPanel(
         }
     }
 }
+
+// --- Máscara y croma (ADR-0014) ---
+
+/** Máscara geométrica del clip: forma, posición, tamaño, giro, suavizado e inversión. */
+@Composable
+fun MaskPanel(clip: Clip, onCommit: (ClipMask?, ClipKey?) -> Unit, onClose: () -> Unit) {
+    val mask = clip.mask
+    fun commit(next: ClipMask?) = onCommit(next, clip.key)
+    Panel("Máscara", onClose) {
+        ChipRow {
+            Chip("Ninguna", mask == null) { commit(null) }
+            Chip("Rectángulo", mask?.shape == MaskShape.RECTANGLE) { commit((mask ?: ClipMask()).copy(shape = MaskShape.RECTANGLE)) }
+            Chip("Elipse", mask?.shape == MaskShape.ELLIPSE) { commit((mask ?: ClipMask()).copy(shape = MaskShape.ELLIPSE)) }
+            Chip("Lineal", mask?.shape == MaskShape.LINEAR) { commit((mask ?: ClipMask()).copy(shape = MaskShape.LINEAR)) }
+            if (mask != null) Chip("Invertir", mask.inverted) { commit(mask.copy(inverted = !mask.inverted)) }
+        }
+        if (mask != null) {
+            ValueSlider("Posición X", mask.centerX, 0f..1f, ::percent) { commit(mask.copy(centerX = it)) }
+            ValueSlider("Posición Y", mask.centerY, 0f..1f, ::percent) { commit(mask.copy(centerY = it)) }
+            if (mask.shape != MaskShape.LINEAR) {
+                ValueSlider("Ancho", mask.width, 0.05f..1.5f, ::percent) { commit(mask.copy(width = it)) }
+                ValueSlider("Alto", mask.height, 0.05f..1.5f, ::percent) { commit(mask.copy(height = it)) }
+            }
+            ValueSlider("Rotación", mask.rotationDegrees, -180f..180f, { "${it.roundToInt()}°" }) { commit(mask.copy(rotationDegrees = it)) }
+            ValueSlider("Suavizado", mask.feather, 0f..0.3f, ::percent) { commit(mask.copy(feather = it)) }
+        }
+    }
+}
+
+/** Clave de color del clip: croma (color elegido) o luma (claros u oscuros). */
+@Composable
+fun KeyPanel(clip: Clip, onCommit: (ClipMask?, ClipKey?) -> Unit, onClose: () -> Unit) {
+    val key = clip.key
+    fun commit(next: ClipKey?) = onCommit(clip.mask, next)
+    Panel("Croma", onClose) {
+        ChipRow {
+            Chip("Ninguno", key == null) { commit(null) }
+            Chip("Croma", key is ClipKey.Chroma) { if (key !is ClipKey.Chroma) commit(ClipKey.Chroma()) }
+            Chip("Luma", key is ClipKey.Luma) { if (key !is ClipKey.Luma) commit(ClipKey.Luma()) }
+        }
+        when (key) {
+            is ClipKey.Chroma -> {
+                SectionLabel("Color clave")
+                ChipRow { KEY_COLORS.forEach { Swatch(it, it == key.color) { color -> commit(key.copy(color = color)) } } }
+                ValueSlider("Tono", hueOf(key.color), 0f..360f, { "${it.roundToInt()}°" }) { commit(key.copy(color = keyColorForHue(it))) }
+                ValueSlider("Similitud", key.similarity, 0f..0.6f, ::percent) { commit(key.copy(similarity = it)) }
+                ValueSlider("Suavidad", key.smoothness, 0f..0.3f, ::percent) { commit(key.copy(smoothness = it)) }
+                ValueSlider("Derrame", key.spill, 0f..1f, ::percent) { commit(key.copy(spill = it)) }
+            }
+            is ClipKey.Luma -> {
+                ChipRow { Chip("Conservar oscuros", key.keepDark) { commit(key.copy(keepDark = !key.keepDark)) } }
+                ValueSlider("Umbral", key.threshold, 0f..1f, ::percent) { commit(key.copy(threshold = it)) }
+                ValueSlider("Suavidad", key.smoothness, 0f..0.3f, ::percent) { commit(key.copy(smoothness = it)) }
+            }
+            null -> Unit
+        }
+    }
+}
+
+/** Fondos de croma habituales: verde y azul de estudio, más magenta y un verde lima. */
+private val KEY_COLORS = listOf(ClipKey.GREEN, ClipKey.BLUE, 0xFFFF00FF.toInt(), 0xFF7CFC00.toInt())
+
+private fun hueOf(color: Int): Float {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color, hsv)
+    return hsv[0]
+}
+
+/** Color clave saturado con el tono dado; la clave trabaja en CbCr, así que el brillo no importa. */
+private fun keyColorForHue(hue: Float): Int = android.graphics.Color.HSVToColor(floatArrayOf(hue, 1f, 0.8f))
