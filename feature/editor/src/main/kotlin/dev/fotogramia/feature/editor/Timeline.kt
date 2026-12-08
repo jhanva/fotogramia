@@ -1,0 +1,689 @@
+package dev.fotogramia.feature.editor
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import dev.fotogramia.core.designsystem.TimeFormat
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.fotogramia.core.designsystem.FotogramiaColors
+import dev.fotogramia.core.media.ThumbnailCache
+import dev.fotogramia.engine.model.Clip
+import dev.fotogramia.engine.model.MediaRef
+import dev.fotogramia.engine.model.Project
+import dev.fotogramia.engine.model.Track
+import dev.fotogramia.engine.model.TrackKind
+import dev.fotogramia.core.media.WaveformCache
+import dev.fotogramia.engine.model.GainEnvelope
+import androidx.compose.ui.unit.Dp
+import dev.fotogramia.engine.model.edit.EditCommand
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import java.util.Locale
+import kotlin.math.roundToInt
+
+private data class TrimDraft(val clipId: String, val sourceStartUs: Long, val sourceDurationUs: Long, val timelineStartUs: Long? = null)
+private data class MoveDraft(val clipId: String, val x: Float)
+
+/** Arrastre de un clip libre: nuevo inicio y carril de destino. */
+private data class FreeMoveDraft(val clipId: String, val startUs: Long, val laneIndex: Int)
+
+private enum class Pending { TAP, SCRUB, ZOOM, MOVE }
+
+private val RULER_HEIGHT = 22.dp
+private val TRACK_TOP = 40.dp
+private val TRACK_HEIGHT = 72.dp
+private val HANDLE_WIDTH = 16.dp
+private val LANES_TOP = 122.dp
+private val LANE_HEIGHT = 34.dp
+private val LANE_GAP = 6.dp
+
+/** Alto mínimo de la timeline y centro vertical de la pista principal, para alinear su cabecera. */
+val TIMELINE_HEIGHT = 136.dp
+val MAIN_TRACK_CENTER = TRACK_TOP + TRACK_HEIGHT / 2
+
+/** Alto de la timeline con [lanes] pistas libres bajo la principal. */
+fun timelineHeight(lanes: Int): Dp = maxOf(TIMELINE_HEIGHT, LANES_TOP + (LANE_HEIGHT + LANE_GAP) * lanes + 4.dp)
+
+/** Centro vertical del carril libre [index], para alinear su cabecera. */
+fun laneCenter(index: Int): Dp = LANES_TOP + (LANE_HEIGHT + LANE_GAP) * index + LANE_HEIGHT / 2
+val LANE_ROW_HEIGHT: Dp = LANE_HEIGHT + LANE_GAP
+private const val SCRUB_SEEK_INTERVAL_MS = 50L
+
+/**
+ * Timeline de la pista principal y de las pistas libres (superposiciones, texto y audio) debajo.
+ * El cabezal queda fijo en el centro; arrastrar desplaza el tiempo, pellizcar cambia el zoom,
+ * tocar selecciona, las asas del clip seleccionado recortan y una pulsación larga permite moverlo
+ * (por orden en la principal, por tiempo y entre carriles del mismo tipo en las libres). Las
+ * ediciones solo se confirman al soltar. El botón "+" al final de la pista añade medios, y una
+ * píldora sobre el cabezal muestra el tiempo exacto.
+ */
+@Composable
+fun Timeline(
+    project: Project,
+    track: Track,
+    layers: List<Track>,
+    positionUs: () -> Long,
+    selectedClipId: String?,
+    missingMediaIds: Set<String>,
+    thumbnails: ThumbnailCache,
+    waveforms: WaveformCache,
+    onScrubStart: () -> Unit,
+    onScrub: (positionUs: Long, finished: Boolean) -> Unit,
+    onSelect: (String?) -> Unit,
+    onTrim: (clipId: String, sourceStartUs: Long, sourceDurationUs: Long, timelineStartUs: Long?) -> Unit,
+    onMove: (clipId: String, toIndex: Int) -> Unit,
+    onMoveInTime: (clipId: String, startUs: Long, toTrackId: String?) -> Unit,
+    onAddMedia: () -> Unit,
+    onTransitionTap: (clipId: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    var dpPerSecond by rememberSaveable { mutableFloatStateOf(60f) }
+    var trimDraft by remember { mutableStateOf<TrimDraft?>(null) }
+    var moveDraft by remember { mutableStateOf<MoveDraft?>(null) }
+    var freeMove by remember { mutableStateOf<FreeMoveDraft?>(null) }
+    // Posición propia mientras se arrastra: se dibuja a la frecuencia de la pantalla y el
+    // reproductor recibe saltos espaciados (SCRUB_SEEK_INTERVAL_MS) para no saturar el hilo principal.
+    var scrubUs by remember { mutableStateOf<Long?>(null) }
+    val externalPosition = positionUs
+    val position: () -> Long = { scrubUs ?: externalPosition() }
+    val bitmaps = remember { mutableStateMapOf<String, ImageBitmap>() }
+    val peaks = remember { mutableStateMapOf<String, FloatArray>() }
+    val textMeasurer = rememberTextMeasurer()
+    val touchSlop = LocalViewConfiguration.current.touchSlop
+    val longPressMs = LocalViewConfiguration.current.longPressTimeoutMillis
+
+    // Proyecto mostrado: durante un recorte se ve el resultado antes de confirmarlo.
+    val draft = trimDraft
+    val shownProject = if (draft == null) project else runCatching {
+        EditCommand.Trim(draft.clipId, draft.sourceStartUs, draft.sourceDurationUs, draft.timelineStartUs).apply(project)
+    }.getOrDefault(project)
+    val shownTrack = shownProject.tracks.firstOrNull { it.id == track.id } ?: track
+    val shownLayers = layers.map { layer -> shownProject.tracks.firstOrNull { it.id == layer.id } ?: layer }
+
+    val latestProject by rememberUpdatedState(project)
+    val latestTrack by rememberUpdatedState(track)
+    val latestLayers by rememberUpdatedState(layers)
+    val latestSelected by rememberUpdatedState(selectedClipId)
+    val height = timelineHeight(layers.size)
+
+    BoxWithConstraints(modifier.fillMaxWidth().height(height)) {
+        val widthPx = with(density) { maxWidth.toPx() }
+        val trackTopPx = with(density) { TRACK_TOP.toPx() }
+        val trackHeightPx = with(density) { TRACK_HEIGHT.toPx() }
+        val handlePx = with(density) { HANDLE_WIDTH.toPx() }
+        val thumbHeightPx = trackHeightPx.roundToInt()
+        val lanesTopPx = with(density) { LANES_TOP.toPx() }
+        val laneHeightPx = with(density) { LANE_HEIGHT.toPx() }
+        val laneRowPx = with(density) { LANE_ROW_HEIGHT.toPx() }
+        val laneThumbPx = laneHeightPx.roundToInt()
+        fun laneTop(index: Int) = lanesTopPx + index * laneRowPx
+        fun laneAt(y: Float): Int? {
+            if (y < lanesTopPx - LANE_GAP.value) return null
+            val index = ((y - lanesTopPx) / laneRowPx).toInt()
+            return index.takeIf { it in latestLayers.indices }
+        }
+        fun geometry() = TimelineGeometry(widthPx, with(density) { dpPerSecond.dp.toPx() }, position())
+
+        /** Botón "+" pegado al final de la pista. */
+        fun addButtonRect(g: TimelineGeometry): Rect {
+            val side = trackHeightPx * 0.7f
+            val left = g.xOf(latestProject.durationUs) + with(density) { 10.dp.toPx() }
+            val top = trackTopPx + (trackHeightPx - side) / 2
+            return Rect(left, top, left + side, top + side)
+        }
+
+        fun tileWidth(media: MediaRef): Float {
+            val aspect = if (media.width > 0 && media.height > 0) media.width.toFloat() / media.height
+            else latestProject.canvas.width.toFloat() / latestProject.canvas.height
+            return trackHeightPx * aspect.coerceIn(0.4f, 2.4f)
+        }
+
+        // Carga de miniaturas de lo visible; se cancela y reinicia al desplazar o hacer zoom.
+        LaunchedEffect(thumbnails, widthPx) {
+            snapshotFlow {
+                val g = TimelineGeometry(widthPx, with(density) { dpPerSecond.dp.toPx() }, position())
+                latestTrack.clips.filter { g.isVisible(it.timelineStartUs, it.timelineEndUs, widthPx / 2) }.flatMap { clip ->
+                    val media = latestProject.mediaById(clip.mediaId) ?: return@flatMap emptyList()
+                    if (media.id in missingMediaIds) return@flatMap emptyList()
+                    g.tiles(clip, media, tileWidth(media), widthPx / 2).map { tile ->
+                        val time = thumbnails.quantize(tile.sourceUs)
+                        Triple("${media.uri}|$time|$thumbHeightPx", media, time)
+                    }
+                }.distinctBy { it.first }
+                    .plus(
+                        latestLayers.filter { it.kind == TrackKind.VIDEO }.flatMap { it.clips }
+                            .filter { g.isVisible(it.timelineStartUs, it.timelineEndUs, widthPx / 2) }
+                            .mapNotNull { clip ->
+                                val media = latestProject.mediaById(clip.mediaId) ?: return@mapNotNull null
+                                if (media.id in missingMediaIds) return@mapNotNull null
+                                val time = thumbnails.quantize(clip.sourceStartUs)
+                                Triple("${media.uri}|$time|$laneThumbPx", media, time)
+                            },
+                    )
+            }.distinctUntilChanged().collectLatest { tiles ->
+                val keys = tiles.mapTo(HashSet()) { it.first }
+                bitmaps.keys.retainAll(keys)
+                for ((key, media, time) in tiles) {
+                    if (key in bitmaps) continue
+                    val heightPx = key.substringAfterLast('|').toInt()
+                    val bitmap = thumbnails.frame(media, time, heightPx) ?: continue
+                    bitmaps[key] = bitmap.asImageBitmap()
+                }
+            }
+        }
+
+        // Formas de onda de los clips de audio.
+        LaunchedEffect(waveforms, layers) {
+            for (clip in layers.filter { it.kind == TrackKind.AUDIO }.flatMap { it.clips }) {
+                val media = latestProject.mediaById(clip.mediaId) ?: continue
+                if (media.uri in peaks || media.id in missingMediaIds) continue
+                waveforms.peaks(media)?.let { peaks[media.uri] = it }
+            }
+        }
+
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(height)
+                .semantics { contentDescription = "Línea de tiempo" }
+                .pointerInput(widthPx) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val g = geometry()
+                        val laneIndex = laneAt(down.position.y)
+                        val hitLane = laneIndex?.let { latestLayers[it] }
+                        val clips = hitLane?.clips ?: latestTrack.clips
+                        val onTrack = hitLane != null || down.position.y in trackTopPx..(trackTopPx + trackHeightPx)
+                        val clipUnder = if (onTrack) clips.lastOrNull { down.position.x in g.xOf(it.timelineStartUs)..g.xOf(it.timelineEndUs) } else null
+
+                        // Asas del clip seleccionado.
+                        val selected = clips.firstOrNull { it.id == latestSelected }
+                        val edge = selected?.takeIf { onTrack }?.let { clip ->
+                            val start = g.xOf(clip.timelineStartUs)
+                            val end = g.xOf(clip.timelineEndUs)
+                            when {
+                                down.position.x in (start - handlePx)..(start + handlePx / 2) -> TrimEdge.START
+                                down.position.x in (end - handlePx / 2)..(end + handlePx) -> TrimEdge.END
+                                else -> null
+                            }
+                        }
+                        if (selected != null && edge != null) {
+                            val media = latestProject.mediaById(selected.mediaId)
+                            if (media == null && selected.text == null) return@awaitEachGesture
+                            down.consume()
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                val delta = g.durationOf(change.position.x - down.position.x)
+                                trimDraft = if (hitLane == null && media != null) {
+                                    val (start, duration) = trimmedRange(selected, media, edge, delta)
+                                    TrimDraft(selected.id, start, duration)
+                                } else {
+                                    val range = freeTrimmedRange(selected, media, edge, delta)
+                                    TrimDraft(selected.id, range.sourceStartUs, range.sourceDurationUs, range.timelineStartUs)
+                                }
+                                change.consume()
+                                if (!change.pressed) break
+                            }
+                            trimDraft?.let { result ->
+                                val changed = result.sourceStartUs != selected.sourceStartUs ||
+                                    result.sourceDurationUs != selected.sourceDurationUs ||
+                                    (result.timelineStartUs != null && result.timelineStartUs != selected.timelineStartUs)
+                                if (changed) onTrim(result.clipId, result.sourceStartUs, result.sourceDurationUs, result.timelineStartUs)
+                            }
+                            trimDraft = null
+                            return@awaitEachGesture
+                        }
+
+                        val pending = withTimeoutOrNull(longPressMs) {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Main)
+                                if (event.changes.count { it.pressed } >= 2) return@withTimeoutOrNull Pending.ZOOM
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull Pending.TAP
+                                if (!change.pressed) return@withTimeoutOrNull Pending.TAP
+                                if ((change.position - down.position).getDistance() > touchSlop) return@withTimeoutOrNull Pending.SCRUB
+                            }
+                        } ?: if (clipUnder != null) Pending.MOVE else Pending.SCRUB
+
+                        when (pending) {
+                            Pending.TAP -> {
+                                val reach = with(density) { 18.dp.toPx() }
+                                val transitionHit = clips.firstOrNull { clip ->
+                                    val transition = clip.transitionIn ?: return@firstOrNull false
+                                    val x0 = g.xOf(clip.timelineStartUs)
+                                    val mx = x0 + (g.xOf(clip.timelineStartUs + transition.durationUs) - x0) / 2
+                                    (down.position - Offset(mx, trackTopPx)).getDistance() <= reach
+                                }
+                                if (addButtonRect(g).inflate(with(density) { 6.dp.toPx() }).contains(down.position)) {
+                                    onAddMedia()
+                                } else if (transitionHit != null) {
+                                    onSelect(transitionHit.id)
+                                    onTransitionTap(transitionHit.id)
+                                } else if (onTrack) {
+                                    onSelect(clipUnder?.id?.takeIf { it != latestSelected })
+                                } else {
+                                    onScrubStart()
+                                    onScrub(g.timeAt(down.position.x).coerceIn(0, latestProject.durationUs), true)
+                                }
+                            }
+                            Pending.SCRUB -> {
+                                onScrubStart()
+                                val startUs = position()
+                                var last = startUs
+                                var lastSeekMs = 0L
+                                scrubUs = startUs
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    if (event.changes.count { it.pressed } >= 2) break
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    last = (startUs - g.durationOf(change.position.x - down.position.x)).coerceIn(0, latestProject.durationUs)
+                                    change.consume()
+                                    if (!change.pressed) break
+                                    scrubUs = last
+                                    if (change.uptimeMillis - lastSeekMs >= SCRUB_SEEK_INTERVAL_MS) {
+                                        lastSeekMs = change.uptimeMillis
+                                        onScrub(last, false)
+                                    }
+                                }
+                                onScrub(last, true)
+                                scrubUs = null
+                            }
+                            Pending.ZOOM -> {
+                                var previousSpan = 0f
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val pressed = event.changes.filter { it.pressed }
+                                    if (pressed.size < 2) break
+                                    val span = (pressed[0].position - pressed[1].position).getDistance()
+                                    if (previousSpan > 0f && span > 0f) {
+                                        dpPerSecond = (dpPerSecond * span / previousSpan).coerceIn(
+                                            with(density) { TimelineGeometry.MIN_PX_PER_SECOND.toDp().value },
+                                            with(density) { TimelineGeometry.MAX_PX_PER_SECOND.toDp().value },
+                                        )
+                                    }
+                                    previousSpan = span
+                                    pressed.forEach { it.consume() }
+                                }
+                            }
+                            Pending.MOVE -> if (hitLane != null && laneIndex != null) {
+                                val moving = clipUnder ?: return@awaitEachGesture
+                                onSelect(moving.id)
+                                var target: Int = laneIndex
+                                var startUs = moving.timelineStartUs
+                                freeMove = FreeMoveDraft(moving.id, startUs, target)
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    startUs = (moving.timelineStartUs + g.durationOf(change.position.x - down.position.x)).coerceAtLeast(0)
+                                    // Solo se cambia a carriles del mismo tipo.
+                                    target = laneAt(change.position.y)?.takeIf { latestLayers[it].kind == hitLane.kind } ?: target
+                                    freeMove = FreeMoveDraft(moving.id, startUs, target)
+                                    change.consume()
+                                    if (!change.pressed) break
+                                }
+                                freeMove = null
+                                val destination = latestLayers[target].id.takeIf { it != hitLane.id }
+                                if (startUs != moving.timelineStartUs || destination != null) onMoveInTime(moving.id, startUs, destination)
+                            } else {
+                                val moving = clipUnder ?: return@awaitEachGesture
+                                onSelect(moving.id)
+                                moveDraft = MoveDraft(moving.id, down.position.x)
+                                var lastX = down.position.x
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    lastX = change.position.x
+                                    moveDraft = MoveDraft(moving.id, lastX)
+                                    change.consume()
+                                    if (!change.pressed) break
+                                }
+                                moveDraft = null
+                                val target = dropIndex(clips, moving.id, g.timeAt(lastX))
+                                if (target != clips.indexOfFirst { it.id == moving.id }) onMove(moving.id, target)
+                            }
+                        }
+                    }
+                },
+        ) {
+            val g = TimelineGeometry(size.width, with(density) { dpPerSecond.dp.toPx() }, position())
+            drawRuler(g, textMeasurer, project.durationUs)
+            val moving = moveDraft
+            // El clip seleccionado se dibuja al final para que sus asas queden encima de los vecinos.
+            for (clip in shownTrack.clips.sortedBy { it.id == selectedClipId }) {
+                if (!g.isVisible(clip.timelineStartUs, clip.timelineEndUs)) continue
+                val media = project.mediaById(clip.mediaId) ?: continue
+                val alpha = if (moving?.clipId == clip.id) 0.35f else 1f
+                drawClip(g, clip, media, clip.mediaId in missingMediaIds, clip.id == selectedClipId && moving == null, trackTopPx, trackHeightPx, handlePx, alpha, bitmaps, thumbHeightPx, thumbnails, textMeasurer, ::tileWidth)
+            }
+            val moved = freeMove
+            shownLayers.forEachIndexed { index, layer ->
+                val top = laneTop(index)
+                drawRoundRect(FotogramiaColors.Surface, Offset(0f, top), Size(size.width, laneHeightPx), CornerRadius(4.dp.toPx()))
+                for (clip in layer.clips.sortedBy { it.id == selectedClipId }) {
+                    val shown = if (moved?.clipId == clip.id) clip.copy(timelineStartUs = moved.startUs) else clip
+                    val laneTopPx = if (moved?.clipId == clip.id) laneTop(moved.laneIndex) else top
+                    if (!g.isVisible(shown.timelineStartUs, shown.timelineEndUs)) continue
+                    val media = project.mediaById(clip.mediaId)
+                    drawLaneClip(
+                        g, shown, layer, media, laneTopPx, laneHeightPx, handlePx,
+                        selected = clip.id == selectedClipId && moved == null,
+                        dragging = moved?.clipId == clip.id,
+                        missing = clip.mediaId in missingMediaIds,
+                        thumbnail = media?.let { bitmaps["${it.uri}|${thumbnails.quantize(clip.sourceStartUs)}|$laneThumbPx"] },
+                        peaks = media?.let { peaks[it.uri] },
+                        textMeasurer = textMeasurer,
+                    )
+                }
+            }
+            drawAddButton(addButtonRect(g))
+            if (moving != null) {
+                shownTrack.clips.firstOrNull { it.id == moving.clipId }?.let { clip ->
+                    val width = (g.xOf(clip.timelineEndUs) - g.xOf(clip.timelineStartUs)).coerceAtMost(size.width / 3)
+                    drawRoundRect(
+                        color = FotogramiaColors.Accent.copy(alpha = 0.85f),
+                        topLeft = Offset(moving.x - width / 2, trackTopPx - 6.dp.toPx()),
+                        size = Size(width, trackHeightPx),
+                        cornerRadius = CornerRadius(6.dp.toPx()),
+                    )
+                    val target = dropIndex(shownTrack.clips, clip.id, g.timeAt(moving.x))
+                    val others = shownTrack.clips.filter { it.id != clip.id }
+                    val markerUs = when {
+                        others.isEmpty() -> 0L
+                        target >= others.size -> others.last().timelineEndUs
+                        else -> others[target].timelineStartUs
+                    }
+                    val mx = g.xOf(markerUs)
+                    drawLine(FotogramiaColors.Accent, Offset(mx, trackTopPx - 4.dp.toPx()), Offset(mx, trackTopPx + trackHeightPx + 4.dp.toPx()), 3.dp.toPx())
+                }
+            }
+            // Cabezal con la píldora de tiempo exacto.
+            val cx = g.centerX
+            val pill = textMeasurer.measure(TimeFormat.precise(g.positionUs), TextStyle(color = FotogramiaColors.OnAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
+            val pillW = pill.size.width + 12.dp.toPx()
+            val pillH = pill.size.height + 2.dp.toPx()
+            drawLine(Color.White, Offset(cx, pillH), Offset(cx, size.height), 2.dp.toPx())
+            val head = Path().apply {
+                moveTo(cx - 5.dp.toPx(), pillH - 1f)
+                lineTo(cx + 5.dp.toPx(), pillH - 1f)
+                lineTo(cx, pillH + 6.dp.toPx())
+                close()
+            }
+            drawPath(head, FotogramiaColors.Accent)
+            drawRoundRect(FotogramiaColors.Accent, Offset(cx - pillW / 2, 0f), Size(pillW, pillH), CornerRadius(pillH / 2))
+            drawText(pill, topLeft = Offset(cx - pill.size.width / 2f, 1.dp.toPx()))
+        }
+    }
+}
+
+private val TICK_STEPS_US = longArrayOf(
+    100_000, 250_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000, 15_000_000,
+    30_000_000, 60_000_000, 120_000_000, 300_000_000, 600_000_000,
+)
+
+private fun DrawScope.drawRuler(g: TimelineGeometry, textMeasurer: TextMeasurer, durationUs: Long) {
+    val minLabelPx = 72.dp.toPx()
+    val step = TICK_STEPS_US.firstOrNull { g.xOf(it) - g.xOf(0) >= minLabelPx } ?: TICK_STEPS_US.last()
+    val firstUs = (g.timeAt(0f).coerceAtLeast(0) / step) * step
+    val endUs = minOf(g.timeAt(size.width), durationUs + step)
+    val style = TextStyle(color = FotogramiaColors.TextSecondary, fontSize = 10.sp)
+    var t = firstUs
+    while (t <= endUs) {
+        val x = g.xOf(t)
+        drawLine(FotogramiaColors.Outline, Offset(x, 14.dp.toPx()), Offset(x, RULER_HEIGHT.toPx()), 1.dp.toPx())
+        val half = g.xOf(t + step / 2)
+        drawLine(FotogramiaColors.Outline, Offset(half, 18.dp.toPx()), Offset(half, RULER_HEIGHT.toPx()), 1.dp.toPx())
+        drawText(textMeasurer, rulerLabel(t, step), Offset(x + 3.dp.toPx(), 0f), style)
+        t += step
+    }
+}
+
+private fun rulerLabel(us: Long, step: Long): String {
+    val seconds = us / 1_000_000
+    return if (step < 1_000_000) String.format(Locale.ROOT, "%d:%02d.%d", seconds / 60, seconds % 60, (us % 1_000_000) / 100_000)
+    else String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+}
+
+private fun DrawScope.drawClip(
+    g: TimelineGeometry,
+    clip: Clip,
+    media: MediaRef,
+    missing: Boolean,
+    selected: Boolean,
+    top: Float,
+    height: Float,
+    handlePx: Float,
+    alpha: Float,
+    bitmaps: Map<String, ImageBitmap>,
+    thumbHeightPx: Int,
+    thumbnails: ThumbnailCache,
+    textMeasurer: TextMeasurer,
+    tileWidth: (MediaRef) -> Float,
+) {
+    val x0 = g.xOf(clip.timelineStartUs)
+    val x1 = g.xOf(clip.timelineEndUs)
+    val corner = CornerRadius(6.dp.toPx())
+    val rect = Rect(x0 + 1.dp.toPx(), top, x1 - 1.dp.toPx(), top + height)
+    val shape = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(rect, corner)) }
+    clipPath(shape) {
+        drawRect(if (missing) FotogramiaColors.Negative.copy(alpha = 0.35f * alpha) else FotogramiaColors.TrackVideo.copy(alpha = alpha), rect.topLeft, rect.size)
+        if (!missing) {
+            val w = tileWidth(media)
+            for (tile in g.tiles(clip, media, w, 0f)) {
+                val key = "${media.uri}|${thumbnails.quantize(tile.sourceUs)}|$thumbHeightPx"
+                val bitmap = bitmaps[key] ?: continue
+                clipRect(left = tile.x, top = top, right = tile.x + w, bottom = top + height) {
+                    drawImage(
+                        bitmap,
+                        srcOffset = IntOffset.Zero,
+                        srcSize = IntSize(bitmap.width, bitmap.height),
+                        dstOffset = IntOffset(tile.x.roundToInt(), top.roundToInt()),
+                        dstSize = IntSize(w.roundToInt(), height.roundToInt()),
+                        alpha = alpha,
+                    )
+                }
+            }
+        }
+        // Zona de transición de entrada.
+        clip.transitionIn?.let { transition ->
+            val tx = g.xOf(clip.timelineStartUs + transition.durationUs)
+            drawRect(FotogramiaColors.Accent.copy(alpha = 0.35f), Offset(x0, top), Size(tx - x0, height))
+        }
+        val label = if (missing) "Falta el medio" else clipLabel(clip)
+        val layout = textMeasurer.measure(label, TextStyle(color = Color.White, fontSize = 10.sp))
+        if (layout.size.width + 8.dp.toPx() < x1 - x0) {
+            drawRect(Color.Black.copy(alpha = 0.55f), Offset(x0 + 4.dp.toPx(), top + height - layout.size.height - 6.dp.toPx()), Size(layout.size.width + 6.dp.toPx(), layout.size.height + 2.dp.toPx()))
+            drawText(layout, topLeft = Offset(x0 + 7.dp.toPx(), top + height - layout.size.height - 5.dp.toPx()))
+        }
+    }
+    clip.transitionIn?.let {
+        val mx = x0 + (g.xOf(clip.timelineStartUs + it.durationUs) - x0) / 2
+        val r = 7.dp.toPx()
+        val diamond = Path().apply {
+            moveTo(mx, top - r); lineTo(mx + r, top); lineTo(mx, top + r); lineTo(mx - r, top); close()
+        }
+        drawPath(diamond, FotogramiaColors.Accent)
+    }
+    if (selected) {
+        drawRoundRect(FotogramiaColors.Accent, rect.topLeft, rect.size, corner, style = Stroke(2.5.dp.toPx()))
+        val grip = handlePx * 0.75f
+        drawRoundRect(FotogramiaColors.Accent, Offset(x0 - grip / 2, top), Size(grip, height), CornerRadius(4.dp.toPx()))
+        drawRoundRect(FotogramiaColors.Accent, Offset(x1 - grip / 2, top), Size(grip, height), CornerRadius(4.dp.toPx()))
+        // Flechas hacia fuera en cada asa: indican que se puede arrastrar para recortar.
+        val arrow = 3.5.dp.toPx()
+        val cy = top + height / 2
+        for ((x, dir) in listOf(x0 to -1f, x1 to 1f)) {
+            val chevron = Path().apply {
+                moveTo(x - dir * arrow / 2, cy - arrow)
+                lineTo(x + dir * arrow / 2, cy)
+                lineTo(x - dir * arrow / 2, cy + arrow)
+            }
+            drawPath(chevron, FotogramiaColors.OnAccent, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        drawClipKeyframes(g, clip, top)
+    }
+}
+
+/** Clip de una pista libre: píldora del color de su tipo con miniatura, texto o forma de onda. */
+private fun DrawScope.drawLaneClip(
+    g: TimelineGeometry,
+    clip: Clip,
+    track: Track,
+    media: MediaRef?,
+    top: Float,
+    height: Float,
+    handlePx: Float,
+    selected: Boolean,
+    dragging: Boolean,
+    missing: Boolean,
+    thumbnail: ImageBitmap?,
+    peaks: FloatArray?,
+    textMeasurer: TextMeasurer,
+) {
+    val x0 = g.xOf(clip.timelineStartUs)
+    val x1 = g.xOf(clip.timelineEndUs)
+    val dim = if (track.hidden || track.muted || dragging) 0.45f else 1f
+    val base = when (track.kind) {
+        TrackKind.VIDEO -> FotogramiaColors.TrackVideo
+        TrackKind.TEXT -> FotogramiaColors.TrackText
+        TrackKind.AUDIO -> FotogramiaColors.TrackAudio
+    }
+    val corner = CornerRadius(5.dp.toPx())
+    val rect = Rect(x0 + 1.dp.toPx(), top, x1 - 1.dp.toPx(), top + height)
+    val shape = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(rect, corner)) }
+    clipPath(shape) {
+        drawRect((if (missing) FotogramiaColors.Negative else base).copy(alpha = 0.85f * dim), rect.topLeft, rect.size)
+        var labelX = x0 + 6.dp.toPx()
+        if (thumbnail != null) {
+            val w = height * thumbnail.width / thumbnail.height.coerceAtLeast(1)
+            drawImage(
+                thumbnail,
+                dstOffset = IntOffset(x0.roundToInt(), top.roundToInt()),
+                dstSize = IntSize(w.roundToInt(), height.roundToInt()),
+                alpha = dim,
+            )
+            labelX = x0 + w + 4.dp.toPx()
+        }
+        if (peaks != null && clip.sourceDurationUs > 0) {
+            // Una barra cada 3 dp con el pico del tramo de fuente que cubre.
+            val step = 3.dp.toPx()
+            val mid = top + height / 2
+            var x = maxOf(x0, 0f)
+            val end = minOf(x1, size.width)
+            while (x < end) {
+                val sourceUs = clip.sourceStartUs + g.durationOf(x - x0)
+                val bucket = (sourceUs / WaveformCache.BUCKET_US).toInt()
+                val span = (g.durationOf(step) / WaveformCache.BUCKET_US).toInt().coerceAtLeast(1)
+                var peak = 0f
+                for (i in bucket until minOf(bucket + span, peaks.size)) if (i >= 0) peak = maxOf(peak, peaks[i])
+                val gain = GainEnvelope.of(clip).gainAt(g.durationOf(x - x0))
+                val half = (height / 2 - 3.dp.toPx()) * (peak * gain).coerceIn(0f, 1f)
+                drawLine(Color.White.copy(alpha = 0.7f * dim), Offset(x, mid - half), Offset(x, mid + half), 1.5.dp.toPx())
+                x += step
+            }
+        }
+        val label = when {
+            missing -> "Falta el medio"
+            clip.text != null -> clip.text!!.content.lineSequence().firstOrNull().orEmpty()
+            track.kind == TrackKind.AUDIO -> "Audio"
+            else -> clipLabel(clip)
+        }
+        val layout = textMeasurer.measure(label, TextStyle(color = Color.White, fontSize = 10.sp), maxLines = 1)
+        if (peaks == null) drawText(layout, topLeft = Offset(labelX, top + (height - layout.size.height) / 2))
+        // Fundidos de audio como rampas en las esquinas superiores.
+        if (track.kind != TrackKind.TEXT) {
+            val fadeColor = Color.Black.copy(alpha = 0.35f)
+            if (clip.fadeInUs > 0) {
+                val fx = g.xOf(clip.timelineStartUs + clip.fadeInUs)
+                drawPath(Path().apply { moveTo(x0, top); lineTo(fx, top); lineTo(x0, top + height); close() }, fadeColor)
+            }
+            if (clip.fadeOutUs > 0) {
+                val fx = g.xOf(clip.timelineEndUs - clip.fadeOutUs)
+                drawPath(Path().apply { moveTo(x1, top); lineTo(fx, top); lineTo(x1, top + height); close() }, fadeColor)
+            }
+        }
+    }
+    if (selected) {
+        drawRoundRect(FotogramiaColors.Accent, rect.topLeft, rect.size, corner, style = Stroke(2.dp.toPx()))
+        val grip = handlePx * 0.6f
+        drawRoundRect(FotogramiaColors.Accent, Offset(x0 - grip / 2, top), Size(grip, height), CornerRadius(3.dp.toPx()))
+        drawRoundRect(FotogramiaColors.Accent, Offset(x1 - grip / 2, top), Size(grip, height), CornerRadius(3.dp.toPx()))
+        drawClipKeyframes(g, clip, top)
+    }
+}
+
+private fun DrawScope.drawAddButton(rect: Rect) {
+    if (rect.right < 0f || rect.left > size.width) return
+    drawRoundRect(FotogramiaColors.SurfaceRaised, rect.topLeft, rect.size, CornerRadius(8.dp.toPx()))
+    drawRoundRect(FotogramiaColors.Outline, rect.topLeft, rect.size, CornerRadius(8.dp.toPx()), style = Stroke(1.dp.toPx()))
+    val c = rect.center
+    val arm = rect.width * 0.22f
+    val stroke = 2.dp.toPx()
+    drawLine(FotogramiaColors.TextPrimary, Offset(c.x - arm, c.y), Offset(c.x + arm, c.y), stroke, StrokeCap.Round)
+    drawLine(FotogramiaColors.TextPrimary, Offset(c.x, c.y - arm), Offset(c.x, c.y + arm), stroke, StrokeCap.Round)
+}
+
+private fun durationLabel(us: Long): String = String.format(Locale.ROOT, "%.1f s", us / 1_000_000.0)
+
+/** Duración del clip con su velocidad o curva y la reversa, si las tiene (ADR-0015). */
+internal fun clipLabel(clip: Clip): String {
+    val parts = mutableListOf(durationLabel(clip.timelineDurationUs))
+    when {
+        clip.speedRamp != null -> parts += "curva"
+        clip.speed != 1.0 -> parts += String.format(Locale.ROOT, "%.1fx", clip.speed)
+    }
+    if (clip.reversed) parts += "reversa"
+    return parts.joinToString(" · ")
+}
+
+/** Rombos de los keyframes del clip seleccionado (transformación y efectos), en el borde superior. */
+private fun DrawScope.drawClipKeyframes(g: TimelineGeometry, clip: Clip, top: Float) {
+    val y = top + 8.dp.toPx()
+    for (time in clip.keyframeTimes) {
+        if (time !in 0..clip.timelineDurationUs) continue
+        drawKeyframeDiamond(Offset(g.xOf(clip.timelineStartUs + time), y), 5.dp.toPx(), FotogramiaColors.Accent, Color.Black)
+    }
+}

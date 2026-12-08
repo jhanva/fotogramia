@@ -32,6 +32,9 @@ elimina; lo no viable se documenta con su experimento en `docs/FEATURE_MATRIX.md
 
 ## Fase 1 - Editor mínimo real
 
+Incluye las PoC 1, 3 y 9 trasladadas desde la Fase 0 (preview multipista, coherencia
+preview/export y timeline con 200 clips), que necesitan el reproductor y la timeline reales.
+
 Photo Picker y SAF; modelo de proyecto y EDL con pruebas; comandos con undo/redo; timeline de
 una pista con recortar, dividir, unir, borrar y duplicar; preview y seek; persistencia atómica
 y recuperación; export 1080p H.264/AAC con progreso, cancelación, notificación, falta de espacio,
@@ -44,14 +47,26 @@ aspectos; fondos sólido, degradado y desenfocado; transiciones con solapamiento
 geométricas y chroma key; texto con estilos; audio multipista con volumen y fades; miniaturas y
 formas de onda.
 
+Se entrega en dos bloques: A (multipista, capas, transformaciones, aspectos, fondos, texto,
+audio, miniaturas y formas de onda) y B (máscaras, chroma key, resto del catálogo de
+transiciones y sus categorías). Los modos de fusión pasan a la Fase 3 (ADR-0013).
+
 ## Fase 3 - Animación y acabado
 
 Keyframes con editor de curvas; catálogo de shaders con manifiestos; LUT .cube; velocidad
-variable y rampas; congelar y reversa; mezclador con EQ, compresor, limitador y ducking;
+variable y rampas; modos de fusión; congelar y reversa; mezclador con EQ, compresor, limitador y ducking;
 animaciones de texto; plantillas y guardar como plantilla; export 4K, HEVC y HDR según
 capacidades.
 
+Se entrega en bloques: A (velocidad constante, rampas, congelar y reversa), B (keyframes con
+editor de curvas), C (catálogo de efectos con manifiestos, LUT .cube y modos de fusión), D
+(mezclador de audio con EQ, compresor, limitador y ducking), E (animaciones de texto y
+plantillas) y F (export 4K, HEVC y HDR según capacidades).
+
 ## Fase 4 - IA local
+
+Incluye las PoC 7 y 8 trasladadas desde la Fase 0 (whisper.cpp y segmentación), que
+requieren autorizar los modelos.
 
 Gestor de modelos (tamaño, versión, licencia, SHA-256, memoria, aceleración); whisper.cpp con
 SRT/VTT y karaoke; segmentación y fondo; detección facial y reencuadre; silencios, escenas, BPM

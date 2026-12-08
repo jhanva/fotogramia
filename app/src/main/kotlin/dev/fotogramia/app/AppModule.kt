@@ -1,0 +1,81 @@
+package dev.fotogramia.app
+
+import android.content.Context
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.components.ViewModelComponent
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.android.scopes.ViewModelScoped
+import dagger.hilt.components.SingletonComponent
+import dev.fotogramia.core.common.AppDispatchers
+import dev.fotogramia.core.common.IdGenerator
+import dev.fotogramia.core.common.UuidIdGenerator
+import dev.fotogramia.core.media.ContentMediaAccess
+import dev.fotogramia.core.media.ContentMediaProbe
+import dev.fotogramia.core.media.MediaAccess
+import dev.fotogramia.core.media.MediaDerivatives
+import dev.fotogramia.core.media.MediaProbe
+import dev.fotogramia.core.media.ThumbnailCache
+import dev.fotogramia.core.media.WaveformCache
+import dev.fotogramia.core.storage.ProjectStore
+import dev.fotogramia.core.storage.TemplateStore
+import dev.fotogramia.engine.export.ExportEngine
+import dev.fotogramia.engine.export.Media3ExportEngine
+import dev.fotogramia.engine.playback.CompositionPreviewEngine
+import dev.fotogramia.engine.playback.PreviewEngine
+import dev.fotogramia.feature.export.DeviceExportCapabilities
+import dev.fotogramia.feature.export.ExportCapabilities
+import java.io.File
+import javax.inject.Singleton
+
+/** Grafo de dependencias de la app (ADR-0011). Las implementaciones concretas solo se eligen aquí. */
+@Module
+@InstallIn(SingletonComponent::class)
+object AppModule {
+
+    @Provides @Singleton
+    fun projectStore(@ApplicationContext context: Context): ProjectStore = ProjectStore(File(context.filesDir, "projects"))
+
+    @Provides @Singleton
+    fun templateStore(@ApplicationContext context: Context): TemplateStore = TemplateStore(File(context.filesDir, "templates"))
+
+    @Provides @Singleton
+    fun dispatchers(): AppDispatchers = AppDispatchers()
+
+    @Provides @Singleton
+    fun ids(): IdGenerator = UuidIdGenerator
+
+    @Provides @Singleton
+    fun mediaProbe(@ApplicationContext context: Context): MediaProbe = ContentMediaProbe(context)
+
+    @Provides @Singleton
+    fun mediaAccess(@ApplicationContext context: Context): MediaAccess = ContentMediaAccess(context)
+
+    @Provides @Singleton
+    fun thumbnails(@ApplicationContext context: Context): ThumbnailCache = ThumbnailCache(context)
+
+    @Provides @Singleton
+    fun derivatives(@ApplicationContext context: Context): MediaDerivatives = DeviceMediaDerivatives(context)
+
+    @Provides @Singleton
+    fun waveforms(@ApplicationContext context: Context): WaveformCache = WaveformCache(context)
+
+    @OptIn(UnstableApi::class)
+    @Provides @Singleton
+    fun exportEngine(@ApplicationContext context: Context): ExportEngine = Media3ExportEngine(context)
+
+    @Provides @Singleton
+    fun exportCapabilities(@ApplicationContext context: Context): ExportCapabilities = DeviceExportCapabilities(context)
+}
+
+/** Un reproductor por editor abierto; el ViewModel lo libera en onCleared. */
+@Module
+@InstallIn(ViewModelComponent::class)
+object EditorModule {
+
+    @Provides @ViewModelScoped
+    fun previewEngine(@ApplicationContext context: Context): PreviewEngine = CompositionPreviewEngine(context)
+}

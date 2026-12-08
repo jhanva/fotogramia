@@ -2,6 +2,323 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-08 - Cierre de la Fase 3 y versión 0.3.0
+
+- Fase 3 completa (bloques A a F). Primera versión publicada en `main`: 0.3.0, con las notas en
+  [CHANGELOG.md](../CHANGELOG.md).
+- Revisión de conjunto en el S23 Ultra: suite instrumentada completa, `gradlew build` y
+  manifiesto de release sin permiso de red.
+- Pendiente antes de distribuir la app: elegir la licencia del repositorio.
+
+Siguiente paso: Fase 4 (IA local), que requiere autorizar cada modelo.
+
+## 2026-12-08 - Fase 3, bloque F: export 4K, HEVC y HDR
+
+Hecho y verificado en el S23 Ultra:
+- Pantalla de export con resolución (720p, 1080p, 1440p y 4K, solo las que admite el
+  codificador), códec, calidad Normal o Alta con tasa de bits explícita y, si el proyecto tiene
+  videos HDR, "Conservar HDR" (ADR-0020).
+- El export compila el proyecto con el lienzo al tamaño de salida: texto, desenfoque y máscaras
+  se dibujan a la resolución final.
+- HDR: sin marcar se convierte a SDR de forma explícita; marcado sale en HEVC de 10 bits con
+  `c2.qti.hevc.encoder.hdr` (comprobado en el teléfono: un export 4K de un clip HLG sintético
+  sale con BT.2020 y transferencia HLG). `HdrPolicy` explica por qué un montaje no puede
+  conservar HDR y el motor lo comprueba antes de empezar.
+- `ExportResolutionTest` (4K HEVC y 720p H.264 con capa, fondo y texto en su sitio) y
+  `HdrExportTest` (5 pruebas con un clip HLG de 10 bits generado en el dispositivo). En JVM,
+  `ExportFormatTest`, `HdrPolicyTest` y `ExportPlanningTest`. Suite instrumentada completa:
+  59 pruebas.
+
+Hallazgos:
+- Con varias secuencias, Media3 rellena los huecos con cuadros SDR que en modo HDR lanzan una
+  excepción en otro hilo y cierran el proceso; el texto y las imágenes SDR hacen fallar el
+  export HDR. De ahí las reglas de `HdrPolicy`.
+
+Limitaciones conocidas: conservar HDR solo sirve para montajes de un carril de videos HDR sin
+texto, capas, transiciones ni efectos de color; la vista previa sigue el comportamiento por
+defecto de Media3 con medios HDR; la frecuencia de salida es la del lienzo; faltan export solo
+audio y presets para redes.
+
+Siguiente paso: cierre de la Fase 3 (versión y revisión de conjunto) antes de la Fase 4.
+
+## 2026-12-08 - Fase 3, bloque E: animaciones de texto y plantillas
+
+Hecho y verificado en el S23 Ultra:
+- Animaciones de texto (ADR-0019): nueve de entrada y salida (fundido, subir, caer, deslizar,
+  zoom, rebote, máquina de escribir, palabra a palabra y barrido) con duración de 0,1 a 5 s, y
+  tres bucles (latido, flotar y parpadeo). Se componen sobre los keyframes de la transformación;
+  dividir un texto deja la entrada en la primera parte y la salida en la segunda.
+- Seis plantillas de estilo en el panel Texto (título, subtítulo, rótulo inferior, cita, neón y
+  palabra a palabra): cambian estilo, animaciones y posición y conservan el texto.
+- Plantillas de proyecto: "Guardar como plantilla" en el panel Lienzo guarda lienzo, fondo,
+  mezcla y textos sin medios (comprobado en el archivo guardado en el teléfono); la pantalla de
+  proyectos tiene una sección Plantillas para crear un proyecto desde una y borrarla.
+- `TextAnimationExportTest` (4 pruebas) mide en el export el fundido, el deslizamiento, el
+  barrido y que la máquina de escribir deja cada letra en su sitio. `TextMotionTest` (9),
+  `TemplateStoreTest` (2) y pruebas nuevas de los ViewModel en JVM. Suite instrumentada
+  completa: 52 pruebas.
+
+Corregido durante el bloque:
+- El texto semitransparente salía oscurecido: el shader de superposiciones de Media3 mezcla con
+  alfa sin premultiplicar y el bitmap de Android está premultiplicado, así que la opacidad se
+  aplicaba dos veces. `TextLayerOverlay` entrega ahora el cuadro sin premultiplicar. Afectaba
+  también a la opacidad, los bordes suavizados y la sombra del texto desde la Fase 2.
+- La máquina de escribir con texto centrado recentraba lo ya escrito: ahora se dibuja el texto
+  entero recortado hasta lo revelado.
+- Un proyecto con textos y sin video (recién creado desde una plantilla) mostraba un error de
+  vista previa: el reproductor lo trata como vacío, igual que el editor.
+
+Limitaciones conocidas: las plantillas de estilo integradas no se editan ni se amplían; palabra
+a palabra cuenta palabras separadas por espacios; la conversión a alfa sin premultiplicar copia
+el cuadro en cada cuadro con texto activo; un proyecto creado desde una plantilla no muestra sus
+textos en la timeline hasta añadir un video, y la lista de proyectos le da la duración de los
+textos; el aviso de "Plantilla guardada" aparece sobre el panel Lienzo.
+
+Siguiente paso: bloque F de la Fase 3 (export 4K, HEVC y HDR).
+
+## 2026-12-08 - Fase 3, bloque D: mezclador de audio
+
+Hecho y verificado en el S23 Ultra:
+- Mezclador por pista (ADR-0018): ganancia en dB, balance, ecualizador de tres bandas con
+  valores predefinidos, compresor (Voz, Suave, Fuerte o a medida) y atenuación automática
+  mientras suena otra pista, con cantidad, ataque y liberación.
+- Bus maestro con ganancia y limitador sin anticipación, activo por defecto a -1 dBFS.
+- Volumen del clip animable con keyframes en el panel Volumen; dividir, unir, recortar,
+  velocidad y congelar conservan la curva. Esquema 3 con migración desde el 2 (comprobada al
+  abrir en el teléfono un proyecto guardado con el esquema anterior).
+- Panel Mezclador en la barra general: un canal por pista con sonido y el maestro.
+- `MixerExportTest` (6 pruebas) mide en el export la ganancia y la atenuación con su rampa, el
+  ecualizador, el compresor, el balance de un mono, el limitador y el volumen con keyframes.
+  `MixerDspTest` (7) y `AudioMixTest` (6) en JVM. Suite instrumentada completa: 48 pruebas.
+
+Corregido durante el bloque:
+- El mezclador de Media3 recorta la suma en 16 bits antes del maestro: cada clip sale con 12 dB
+  de margen que el maestro devuelve antes del limitador. La cadena saca siempre estéreo para que
+  una primera entrada mono no reduzca a mono las demás.
+
+Limitaciones conocidas: la atenuación se decide por la presencia de clips de la pista que la
+dispara, no por su nivel, y la forma de onda de la timeline no la muestra; el estado del
+compresor se reinicia en cada clip; no hay medidores de nivel ni detección de BPM; el panel
+Mezclador es alto y reduce el visor; sigue el cuadro con tamaño anterior del visor en pausa al
+abrir o cerrar paneles.
+
+Siguiente paso: bloque E de la Fase 3 (animaciones de texto y plantillas).
+
+## 2026-12-08 - Fase 3, bloque C: catálogo de efectos, LUT .cube y modos de fusión
+
+Hecho y verificado en el S23 Ultra:
+- Catálogo de 16 efectos con manifiestos en `engine:model` y un shader por efecto en los assets
+  de `engine:rendering` (ADR-0017). Color: brillo, contraste, saturación, exposición,
+  temperatura, tinte, blanco y negro, sepia e invertir. Estilo: viñeta, pixelado, grano,
+  aberración cromática, nitidez, posterizar y desenfoque. Los parámetros en píxeles escalan con
+  la resolución.
+- Parámetros con keyframes en el cabezal, como Transformar. Dividir, recortar, cambiar la
+  velocidad y congelar conservan la animación con el mismo código que Transformar
+  (`EffectCatalogTest` cubre dividir y unir).
+- LUT `.cube`: se importa con el selector de documentos, se copia al proyecto y se valida con un
+  lector propio (tablas 3D de 2 a 65 puntos); intensidad animable.
+- Modos de fusión en imágenes de una pista de capas: Multiplicar, Trama, Superponer, Luz suave,
+  Oscurecer, Aclarar, Sumar y Diferencia. La imagen fusionada se dibuja encima de todas las capas
+  de video y no admite efectos, máscara ni clave.
+- Panel Efectos con pestañas Color, Estilo, LUT y Fusión, lista ordenada de efectos aplicados y
+  editor de parámetros.
+- `EffectCatalogExportTest` (5 pruebas) exporta cada efecto y lo compara con su fórmula en
+  Kotlin; `EffectCatalogTest` (7 pruebas JVM). Suite instrumentada completa: 42 pruebas.
+
+Corregido durante el bloque:
+- El grano con `mediump` y un hash con `sin()` daba ruido casi constante en la GPU del S23 y
+  desplazaba la media 63 niveles. Ahora usa `highp` y un hash aritmético.
+
+Limitaciones conocidas: los modos de fusión no se aplican a capas de video (Media3 1.11.1 no
+permite cambiar el programa del compositor, ver RESEARCH); con la reproducción en pausa, al abrir
+o cerrar un panel el visor puede mostrar el último cuadro con el tamaño anterior hasta que se
+reproduce o se mueve el cabezal.
+
+Siguiente paso: bloque D de la Fase 3 (mezclador de audio).
+
+## 2026-12-08 - Fase 3, bloque B: keyframes con editor de curvas
+
+Hecho y verificado en el S23 Ultra:
+- Keyframes de posición, escala, rotación y opacidad en clips de video, imagen y texto
+  (ADR-0016). En el panel Transformar: anterior, poner o quitar y siguiente; los deslizadores y
+  los gestos del visor editan el keyframe del cabezal cuando la propiedad está animada.
+- Curva por tramo: Lineal, Entrada, Salida, Suave, Mantener, Resorte, Rebote y una Bézier propia
+  con dos tiradores que admite pasarse del valor.
+- Rombos de los keyframes sobre el clip seleccionado en la timeline.
+- Dividir, unir, recortar el inicio, cambiar la velocidad y congelar conservan la animación
+  respecto del contenido (`KeyframeCommandsTest`, 9 pruebas).
+- `KeyframeExportTest` (4 pruebas) comprueba el brillo de cada cuadro contra el modelo, con curva
+  de entrada, velocidad 2x, división y reversa.
+
+Corregido durante el bloque:
+- Con el fondo negro por defecto no se añadía el relleno de fondo y el codificador descartaba el
+  alfa: la opacidad parcial de la pista principal no se veía. Ahora el fondo sólido se rellena
+  siempre.
+
+Limitaciones conocidas: tocar un rombo de la timeline no salta a él (se usan los botones de
+anterior y siguiente); el volumen y los parámetros de máscara, clave y efectos aún no se animan.
+
+Siguiente paso: bloque C de la Fase 3 (catálogo de efectos con manifiestos, LUT .cube y modos de
+fusión).
+
+## 2026-12-08 - Fase 3, bloque A: velocidad, rampas, congelar y reversa
+
+Hecho y verificado en el S23 Ultra:
+- Velocidad constante de 0,1x a 10x y curvas de velocidad (`SpeedRamp`) con cinco presets
+  (Montaje, Héroe, Bala, Acelerar, Frenar) y opción de mantener el tono. `SpeedMap` traduce
+  tiempos en escalones de un cuadro; dividir, recortar y unir conservan la curva (ADR-0015).
+- El compilador pasa la velocidad a Media3 con un `SpeedProvider` escalonado, igual en el visor
+  y en el export (`SpeedExportTest`).
+- Congelar: extrae el cuadro del cabezal a `frames/` y pone un clip de imagen de 3 s entre las
+  dos partes del clip.
+- Reversa: se prepara un proxy invertido en `proxies/` (recodificado todo intra, remux en orden
+  inverso y audio invertido) con progreso en el visor; deshacer quita la reversa.
+- Panel Velocidad con deslizador logarítmico, editor de curva táctil y etiqueta de velocidad en
+  el clip. El visor se recupera solo una vez si el reproductor falla.
+
+Limitaciones conocidas: el proxy invertido recodifica el video completo aunque se use un
+tramo; la miniatura del clip invertido no siempre muestra su primer cuadro. Se observó una vez
+`Source not found` en `DefaultAudioMixer` tras llegar al final y desplazar; no se reprodujo.
+
+Siguiente paso: bloque B de la Fase 3 (keyframes en la UI con editor de curvas).
+
+## 2026-12-08 - Fase 2, bloque B: transiciones, máscaras y claves
+
+Hecho y verificado en el S23 Ultra:
+- Catálogo de 21 transiciones en cuatro categorías (básicas, cortinillas, movimiento, efectos)
+  con un shader por tipo y referencia en Kotlin (`TransitionMath`). `TransitionCatalogExportTest`
+  exporta los 21 tipos y compara los cuadros con la referencia.
+- Carriles rediseñados: cuerpo de cada clip arriba y colas abajo, y solo el entrante decide qué
+  se ve (ADR-0014). Nueva regla: las transiciones de entrada y salida de un clip no pueden sumar
+  más que su duración.
+- Máscaras geométricas (rectángulo, elipse, lineal, con giro, suavizado e inversión) y claves de
+  croma y luma por clip, aplicadas antes del ajuste al lienzo (`MatteExportTest`).
+- Panel de transiciones con pestañas por categoría y miniaturas animadas calculadas con la
+  referencia; paneles Máscara y Croma en la barra del clip. Revisados en el teléfono con el
+  proyecto sintético, incluida la reproducción de una transición en el visor.
+
+Corregido durante la revisión:
+- El compositor de Media3 desfasa unos dos cuadros las entradas secundarias; el diseño con
+  regiones disjuntas en ambos carriles dejaba franjas vacías y se sustituyó.
+- "Acercar" en progreso 0 mostraba el píxel central; con escala nula ya no cubre nada.
+- Los zooms pasan a la categoría Efectos para equilibrar las pestañas.
+
+Limitaciones conocidas: faltan el cuentagotas para la clave y la edición de la máscara con
+gestos; los parámetros de máscara y clave no se animan hasta la Fase 3.
+
+Siguiente paso: cerrar la Fase 2 y preparar la Fase 3 (velocidad, keyframes en la UI, efectos,
+modos de fusión).
+
+## 2026-12-07 - Fase 2, bloque A: multipista, capas, texto y audio
+
+Hecho y verificado en el S23 Ultra:
+- Modelo en esquema 2 con migración desde el 1: pistas de video, audio y texto; la primera de
+  video es la principal (magnética, única con transiciones) y las demás son libres. Comandos
+  nuevos con pruebas JVM (`LayerCommandsTest`). Decisiones en ADR-0013.
+- Compositor de Media3 con varias secuencias: superposición e imagen en imagen, pantalla
+  dividida, transformaciones (posición, escala, rotación, opacidad, recorte, volteo), formatos
+  9:16, 16:9, 1:1, 4:5, 3:4 y 21:9 con fondo de color, degradado o desenfoque.
+- Texto dibujado en el export y en la vista previa con fuentes del sistema: fuente, negrita,
+  cursiva, tamaño, alineación, color, contorno, caja y sombra.
+- Audio multipista con volumen hasta 200 % y fundidos de entrada y salida.
+- Timeline con pistas libres, miniaturas, forma de onda escalada por el volumen y rampas de
+  fundido; recortar, mover en el tiempo y entre pistas; ocultar o silenciar cada pista.
+- Paneles Transformar (con gestos de arrastre, pellizco y giro en el visor), Texto, Audio del
+  clip y Lienzo. Revisados en el teléfono con un proyecto sintético.
+- Pruebas instrumentadas: `LayerExportTest` (8), `TextFontTest` (4), `ExportPocTest` y las de
+  reproducción.
+
+Corregido durante la revisión:
+- `CompositionPlayer` exige `EditedMediaItem.setDurationUs` con varias secuencias; sin ello el
+  proyecto no abría.
+- El fundido de audio llegaba tarde por contar desde el inicio de la fuente y no del clip.
+- Con varias secuencias el visor no se redibujaba tras editar: se recrea el reproductor, como
+  en los saltos (PoC 1).
+- En el S23 las familias genéricas (`Typeface.SERIF`, `MONOSPACE`) y `create(SANS_SERIF, BOLD)`
+  devuelven la fuente del sistema sin cambios. Las fuentes serif, mono y estrecha se cargan
+  desde `/system/fonts` y la sans se pide por nombre (`SystemTypefaces`).
+
+Limitaciones conocidas: los modos de fusión pasan a la Fase 3; falta tamaño de lienzo libre en
+la UI; la velocidad distinta de 1 sigue sin soportarse en el compilador.
+
+Siguiente paso: Fase 2, bloque B (máscaras geométricas, chroma key, resto del catálogo de
+transiciones y sus categorías).
+
+## 2026-12-07 - Fase 1: editor mínimo real
+
+Hecho y verificado en el S23 Ultra:
+- Proyectos: crear con formato, renombrar, duplicar, borrar. Importación desde el selector de
+  fotos con lectura de metadatos y huella de archivo; relocalización de medios faltantes.
+- Editor: preview con `CompositionPlayer`, timeline táctil propia (zoom, arrastre, recorte por
+  asas, mover, dividir, duplicar, unir, borrar, fundido), silenciar pista, deshacer y rehacer,
+  autoguardado.
+- Export desde la app con servicio en primer plano, progreso, cancelación y guardado en
+  `Movies/fotogramia`. Probado: exportar, cancelar sin dejar archivo parcial, resultado de
+  12,5 s en H.264 sin audio. Compartir no se probó en el teléfono para no mostrar contactos.
+- Interfaz según `docs/DESIGN.md`: tarjetas de formato para empezar, miniatura real de cada
+  proyecto, botón ancho "Nuevo proyecto", píldora de tiempo sobre el cabezal, asas con flechas y
+  botón "+" al final de la pista.
+- Editor según `docs/DESIGN.md`: cabecera con resolución y fps, transporte con el tiempo al centro
+  y deshacer/rehacer, controles flotantes (silencio, pantalla completa), cabecera de pista, barra
+  contextual y panel de transiciones con vista previa animada, duración y "Aplicar a todos" (un
+  solo paso de deshacer). El visor se redibuja al cambiar de tamaño en pausa.
+- PoC 1, 3 y 9 superadas (ver `docs/RESEARCH.md` y `docs/PERFORMANCE.md`).
+- Corregido: servicio de export rechazado en Android 17 por el tipo "none" (máscara de
+  `ServiceCompat`); el texto de la pantalla de export dice "sin audio" cuando no lo hay.
+
+Limitaciones conocidas: con dos carriles el visor solo se actualiza al soltar el arrastre;
+historial de deshacer en memoria (ADR-0004).
+
+## 2026-12-07 - Fase 0 cerrada
+
+- Pruebas instrumentadas ejecutadas en el S23 Ultra: 7 de 7 superadas (fundido, cortinilla,
+  keyframes con base de tiempos, cancelación, duración, códecs y export 4K60 HEVC). Resultados en
+  `docs/RESEARCH.md` y `docs/PERFORMANCE.md`.
+- Media3 queda confirmado como motor base (ADR-0002): no hace falta el plan B.
+- La app se instaló y abrió en el S23; la captura mostró texto ilegible sobre fondo oscuro y se
+  corrigió envolviendo la pantalla en un `Surface` del tema.
+- PoC 1, 3 y 9 pasan a la Fase 1; PoC 7 y 8 a la Fase 4 (ver `docs/ROADMAP.md`).
+
+Siguiente paso: Fase 1 (importación, reproducción, timeline inicial, edición básica,
+persistencia y export desde la app).
+
+## 2026-12-07 - Fase 0 en curso: esqueleto y motor base
+
+Hecho y verificado con `.\gradlew.bat build` (compila, lint sin errores, 26 pruebas unitarias):
+- Proyecto Gradle 9.6.0 con AGP 9.5.3, Kotlin integrado, convention plugins en `build-logic/` y
+  catálogo `gradle/libs.versions.toml` con versiones resueltas en Maven.
+- Módulos `app`, `core:designsystem`, `engine:model`, `engine:rendering`, `engine:timeline`,
+  `engine:export`.
+- `engine:model`: documento de proyecto versionado, tiempos en microsegundos, mapeo de tiempo de
+  proyecto, clip y fuente, keyframes con interpolaciones lineal, hold, Bézier, ease, spring y
+  bounce, validación y serialización con control de esquema.
+- `engine:timeline`: compilador del documento a `Composition` de Media3. Las transiciones con
+  solapamiento real se resuelven repartiendo los clips en dos carriles y variando la opacidad
+  del carril superior (fundido) o aplicándole una máscara (cortinilla).
+- `engine:rendering`: shaders propios con base común (`TimedShaderProgram`), brillo animable por
+  keyframes y máscara de cortinilla.
+- `engine:export`: motor de export con progreso y cancelación, y detección de códecs.
+- `app`: pantalla de capacidades del dispositivo (códecs, 1080p60, 4K30, 4K60, HDR).
+- Verificación de permisos prohibidos en el manifiesto fusionado en cada build; se elimina
+  `ACCESS_NETWORK_STATE`, que declaraba media3-common. APK alineado a 16 KB (`zipalign -P 16`).
+- Se instaló además la plataforma android-37.1: Compose 1.13.1 exige compilar contra ella.
+
+Pendiente para cerrar la Fase 0:
+- Ejecutar las pruebas instrumentadas (`ExportPocTest`: fundido, cortinilla, keyframes con
+  base de tiempos, cancelación, códecs). Están escritas y compilan, pero **no se han ejecutado**:
+  no hay dispositivo conectado y el emulador no arranca porque la virtualización está
+  desactivada en el firmware del PC (`VirtualizationFirmwareEnabled = False`).
+- PoC 1, 3, 5, 6 y 9 requieren el dispositivo físico para medir.
+- PoC 7 (whisper.cpp) y 8 (segmentación) requieren autorización para agregar modelos de IA.
+
+## 2026-12-07 - Entorno instalado
+
+- Instalados con permiso del autor: plataformas android-36 y android-37.0, build-tools 36.0.0,
+  NDK 30.0.16248370, CMake 4.1.2 y Android Studio Rabbit 2 (2026.2.2 Patch 3).
+- Integridad verificada: hash del instalador y firmas de Google LLC (ver `docs/RESEARCH.md`).
+
+Siguiente paso: crear el esqueleto Gradle y empezar las PoC 1 a 3.
+
 ## 2026-12-07 - Inicio del repositorio
 
 - Plan por fases aprobado (ver `docs/ROADMAP.md`) e investigación inicial en

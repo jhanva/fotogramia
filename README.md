@@ -4,8 +4,9 @@ Editor de video profesional para Android que funciona 100 % sin conexión: sin s
 cuentas, sin publicidad, sin marcas de agua y sin telemetría. Todo el procesamiento, incluida la
 IA, ocurre en el dispositivo y nunca se modifican los archivos originales.
 
-Estado: **Fase 0** (investigación, entorno y pruebas de concepto). Todavía no hay código
-compilable. Ver [docs/ROADMAP.md](docs/ROADMAP.md) y [docs/PROGRESS.md](docs/PROGRESS.md).
+Estado: **versión 0.3.0, Fase 3 cerrada** (animación y acabado); la siguiente es la Fase 4 (IA
+local). Cambios por versión en [CHANGELOG.md](CHANGELOG.md); ver también
+[docs/ROADMAP.md](docs/ROADMAP.md) y [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Objetivo
 
@@ -27,12 +28,32 @@ LiteRT para IA local. Detalle y versiones verificadas en [docs/RESEARCH.md](docs
 - [docs/RESEARCH.md](docs/RESEARCH.md): entorno, versiones, alcance de Media3 y viabilidad.
 - [docs/ROADMAP.md](docs/ROADMAP.md): fases y pruebas de concepto.
 - [docs/adr/](docs/adr/): decisiones de arquitectura.
+- [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md): estado de cada requisito.
+- [docs/PERFORMANCE.md](docs/PERFORMANCE.md): mediciones en dispositivo.
+- [docs/LICENSES.md](docs/LICENSES.md): inventario de licencias.
 - [docs/PROGRESS.md](docs/PROGRESS.md): registro de progreso entre sesiones.
 
 ## Compilación
 
-Se documentará al crear el proyecto Gradle en la Fase 0. Requisitos previstos: JDK 17,
-Android SDK con plataformas 36 y 37, build-tools 36, NDK r30 LTS y CMake.
+Requisitos: JDK 17 y Android SDK con la plataforma 37.1 (Compose 1.13 la exige) y build-tools
+36. El NDK r30 LTS y CMake se usarán desde la Fase 4. Gradle se descarga con el wrapper.
+
+1. Crear `local.properties` con la ruta del SDK, por ejemplo
+   `sdk.dir=C\:\\Users\\<usuario>\\AppData\\Local\\Android\\Sdk`.
+2. Compilar, pasar lint y pruebas unitarias:
+
+   ```powershell
+   .\gradlew.bat build
+   ```
+
+3. Pruebas instrumentadas (exportan videos sintéticos y verifican sus cuadros) con un
+   dispositivo conectado:
+
+   ```powershell
+   .\gradlew.bat :engine:export:connectedDebugAndroidTest
+   ```
+
+4. Instalar la app de depuración: `.\gradlew.bat :app:installDebug`.
 
 ## Licencia
 

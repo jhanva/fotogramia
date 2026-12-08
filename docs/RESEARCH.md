@@ -9,18 +9,22 @@ se marca como pendiente; no se completa de memoria.
 |---|---|---|
 | JDK | OpenJDK 17.0.18 (Microsoft), `JAVA_HOME` definido | Suficiente: AGP 9.5 exige JDK 17 |
 | Android SDK | `%LOCALAPPDATA%\Android\Sdk`, sin `ANDROID_HOME` | Usar `local.properties` |
-| Plataformas | android-34, android-35 | Faltan android-36 (target obligatorio) y android-37 |
-| Build-tools | 34.0.0, 35.0.0, 37.0.0 | Falta 36.0.0 (por defecto en AGP 9.5) |
+| Plataformas | android-34, 35, 36 y 37.0 | Instaladas 36 y 37.0 el 2026-12-07 |
+| Build-tools | 34.0.0, 35.0.0, 36.0.0, 37.0.0 | Instalada 36.0.0 el 2026-12-07 |
 | cmdline-tools | 12.0 | Suficiente |
 | platform-tools | adb 37.0.0 | Suficiente |
 | Emulador | 36.4.10, AVD Pixel 6 con imagen android-37 de 16 KB (x86_64) | Útil para 16 KB; no sirve para medir codecs |
-| NDK | No instalado | Instalar r30 LTS `30.0.16248370` |
-| CMake | No instalado | Instalar desde el SDK |
+| NDK | r30 LTS `30.0.16248370` | Instalado el 2026-12-07 |
+| CMake | 4.1.2 (del SDK) | Instalado el 2026-12-07 |
 | Gradle | Sin instalación global | Wrapper con Gradle 9.6.0 |
-| Android Studio | No instalado (configuración residual) | Recomendado: Rabbit 2 (2026.2.2 Patch 3) |
+| Android Studio | Rabbit 2, 2026.2.2 Patch 3 (build 262.10968.63.2622.17032966) | Instalado con winget el 2026-12-07 |
 | Dispositivo físico | Ninguno conectado | Galaxy S23 Ultra necesario para medir |
 
-Las instalaciones requieren permiso explícito del autor (ver `AGENTS.md`).
+Las instalaciones requieren permiso explícito del autor (ver `AGENTS.md`). Verificación de
+integridad de lo instalado el 2026-12-07: el instalador de Android Studio coincide con el SHA-256
+del manifiesto de winget (`0e790c95...29134c7fd`) y `studio64.exe`, `cmake.exe` y `clang.exe`
+del NDK tienen firma Authenticode válida de Google LLC. Los paquetes del SDK se descargaron con
+`sdkmanager` desde el repositorio oficial de Google.
 
 ## 2. Versiones verificadas
 
@@ -163,4 +167,148 @@ alcance): superresolución de video completo, interpolación de cuadros e inpain
 
 ## 10. Resultados de pruebas de concepto
 
-Se completará con cada PoC de la Fase 0 (ver `docs/ROADMAP.md`).
+Ejecutadas el 2026-12-07 en Galaxy S23 Ultra (SM-S918B, Snapdragon 8 Gen 2, Android 17, API 37)
+con `.\gradlew.bat :engine:export:connectedDebugAndroidTest`: 7 pruebas, 0 fallos. Los colores
+se leen del archivo exportado con `MediaMetadataRetriever`.
+
+| PoC | Estado | Evidencia |
+|---|---|---|
+| 1. Multipista en preview | **Superada con limitación** | Fase 1: con un carril y con dos (fundidos) el visor coincide con el clip bajo el cabezal tras salto, arrastre y reproducción. Con dos carriles el visor se actualiza al soltar el arrastre (ver hallazgos de la Fase 1) |
+| 2. Transición con solapamiento real | **Superada** | Fundido rojo a azul: rgb(255,1,0) a 1,0 s, rgb(129,1,128) a 2,5 s, rgb(1,0,255) a 4,0 s. Cortinilla a 2,5 s: izquierda rgb(1,0,255), derecha rgb(255,1,0) |
+| 3. Coherencia preview/export | **Superada** | `PreviewCoherenceTest` (2 de 2): píxel central del preview frente al export, tolerancia 16 por canal. Un carril a 3 s: rgb(40,200,60) frente a rgb(39,200,61). Fundido a 1,75 s: rgb(135,120,50) frente a rgb(129,124,50) |
+| 4. Keyframes en shader propio | **Superada** | Gris 40 con brillo de 0 a 0,5 en 2 s, clip que empieza en 1 s: 44 a 1,05 s, 104 a 2,0 s, 166 a 3,5 s (esperado 41, 104, 168). Confirma que la base de tiempos de los efectos es el inicio del clip en la timeline |
+| 5. Export 4K60 HEVC | **Superada** | 5 s de 3840x2160 a 60 fps con efecto animado en 2388 ms con `c2.qti.hevc.encoder`. Fuente sintética fija: no incluye decodificación de video real |
+| 6. Formatos de entrada | Detección superada | Decodificadores por hardware para H.264, HEVC, VP9 y AV1, todos hasta 4K60. Prueba con archivos reales en Fase 1 (importación) |
+| 7. whisper.cpp | Pasa a Fase 4 | Requiere autorización para agregar el modelo |
+| 8. Segmentación | Pasa a Fase 4 | Requiere autorización para agregar el modelo |
+| 9. Timeline con 200 clips | **Superada** | Build release, desplazamiento continuo a 120 Hz: 3,7 % de cuadros lentos, p50 5 ms, p90 9 ms, p99 12 ms (`dumpsys gfxinfo`). En debug sale 28 %: medir siempre en release |
+
+Hallazgos de las pruebas:
+- El brillo aditivo da 40 + 0,25 x 255 = 104 exacto: en SDR los shaders propios reciben el
+  color con la codificación de pantalla (no lineal), al contrario de lo que sugiere la
+  documentación de los shaders internos de Media3. Los efectos de color se diseñarán con esa
+  convención y una prueba golden por efecto.
+- Codificadores por hardware del S23 Ultra: `c2.qti.avc.encoder` y `c2.qti.hevc.encoder` hasta
+  4K60; `c2.qti.hevc.encoder.hdr` es el único con `FEATURE_HdrEditing`. AV1 y VP9 solo por
+  software.
+- HDR con Media3 1.11.1 en el S23 (bloque F, ADR-0020): conservar HLG funciona con un solo carril
+  de video HDR, también con escala, máscara y efectos propios. Con varias secuencias, los cuadros
+  SDR de relleno de los huecos lanzan `IllegalArgumentException` ("SDR to HDR tonemapping is not
+  supported") en otro hilo y cierran el proceso; el texto (`CanvasOverlay`) y las imágenes SDR
+  hacen fallar el export.
+- El shader de superposiciones de Media3 mezcla con alfa sin premultiplicar, pero los bitmaps de
+  Android están premultiplicados (bloque E, ADR-0019).
+- El emparejamiento por depuración inalámbrica crea dos transportes adb para el mismo teléfono;
+  Gradle falla con dos. Se deja uno solo con `adb disconnect <ip:puerto>`.
+
+Hallazgos verificados en el código fuente de Media3 1.11.1:
+- `DefaultVideoCompositor` dibuja la primera secuencia encima, con mezcla alfa, y la usa como
+  primaria para los tiempos y el tamaño de salida. Por eso ambos carriles cubren toda la
+  duración con huecos (`EditedMediaItemSequence.Builder.addGap`).
+- `VideoCompositorSettings.getOverlaySettings(inputId, presentationTimeUs)` permite variar la
+  opacidad por cuadro (`StaticOverlaySettings.setAlphaScale`), suficiente para fundidos.
+- `ExportResult.durationMs` está obsoleto; se usa `approximateDurationMs`.
+- Compose 1.13.1 exige `compileSdk` 37 con revisión menor 1 (`compileSdkMinor = 1`).
+
+Hallazgos de la Fase 1 (Media3 1.11.1, S23 Ultra, Android 17):
+- `CompositionPlayer` usa por defecto `SingleInputVideoGraph`, que rechaza
+  `VideoCompositorSettings`. Una composición de dos secuencias necesita
+  `CompositionPlayer.Builder.setVideoGraphFactory(MultipleInputVideoGraph.Factory())`.
+- Con `MultipleInputVideoGraph`, después de un salto el reproductor informa READY pero deja de
+  entregar cuadros. Volver a cargar la composición en el mismo reproductor no lo resuelve; crear
+  un reproductor nuevo en la posición pedida sí (20 a 27 ms). Por eso el compilador solo abre un
+  segundo carril cuando hay transiciones, el proyecto sin transiciones usa el grafo de una
+  entrada, y con dos carriles cada salto recrea el reproductor. Limitación: con dos carriles el
+  visor no sigue el dedo durante el arrastre, solo al soltar.
+- `ServiceCompat.startForeground` de androidx.core 1.19.1 enmascara el tipo con `0x40000FFF`
+  (tipos de API 34) y borra `mediaProcessing` (`0x2000`); Android rechaza entonces el servicio
+  con tipo "none" (`InvalidForegroundServiceTypeException`). Se llama a
+  `Service.startForeground(id, notificación, tipo)` directamente. En API 34 se usa `dataSync`,
+  porque `mediaProcessing` existe desde API 35.
+- Hilt 2.61 trae kotlin-metadata-jvm 2.3, que no lee metadatos de Kotlin 2.5: se fija
+  kotlin-metadata-jvm 2.5.0 en `ksp` y `annotationProcessor`.
+- KSP 2.3.15 falla de forma intermitente con compilación incremental ("Number of loaded files in
+  snapshots differs"): `ksp.incremental=false`.
+
+Hallazgos de la Fase 2 (Media3 1.11.1, comprobados con `javap` sobre los artefactos):
+- `CompositionPlayerInternal.setCompositionInternal` pasa `Composition.effects` al grafo de
+  preview (`setCompositionEffects` para video y `setAudioProcessors` para audio), así que los
+  efectos de composición (fondo y texto) se ven igual en preview y export.
+- `GainProcessor` con un `GainProvider` propio aplica volumen y fundidos por clip. El contador de
+  muestras arranca en `StreamMetadata.positionOffsetUs` en cada vaciado; si
+  `isUnityUntil(0)` devuelve `C.TIME_END_OF_SOURCE` el procesador queda inactivo.
+- `GaussianBlur(sigma)` y `Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP` bastan para el fondo
+  desenfocado compilando la pista principal dos veces. `GaussianBlurWithFrameOverlaid` no sirve
+  sin perder resolución, porque superpone el cuadro nítido escalado desde la entrada ya recortada.
+- `CanvasOverlay(useInputFrameSize = true)` dibuja con `android.graphics` sobre un mapa de bits
+  del tamaño del cuadro, base del texto (`TextLayerOverlay`).
+- `CompositionPlayer` calcula la duración de cada secuencia con
+  `EditedMediaItem.getPresentationDurationUs`, que exige `setDurationUs` con la duración completa
+  del medio; sin ella falla con `IllegalStateException` al cargar la composición. Transformer no
+  la necesita, por eso las pruebas de export pasaban. El compilador la fija en videos y audios.
+- Con varias secuencias, volver a cargar la composición en el mismo `CompositionPlayer` no
+  redibuja el visor (el mismo síntoma que los saltos en la PoC 1); se recrea el reproductor.
+- Fuentes en el Galaxy S23 Ultra (medido con `TextFontTest`): `Typeface.SERIF`, `MONOSPACE`,
+  `create("serif")` y `sans-serif-condensed` miden igual que la sans del sistema, y
+  `create(SANS_SERIF, BOLD)` o `create(DEFAULT, 400, true)` no cambian el dibujo. Funcionan
+  `Typeface.createFromFile` sobre `/system/fonts` (Noto Serif, Droid Sans Mono, Roboto variable
+  con `wdth` 75) y `create("sans-serif", estilo)`. `SystemTypefaces` usa esas vías.
+- `DefaultVideoCompositor` elige el cuadro de cada entrada secundaria por la marca de tiempo más
+  cercana a la de la principal, y `getOverlaySettings(inputId, pts)` recibe la marca del cuadro de
+  esa entrada, no la de salida. Medido en el S23 con imágenes y con video: las entradas
+  secundarias van unos dos cuadros desfasadas (0,11 de progreso en una transición de 0,6 s). Los
+  huecos de una secuencia son cuadros vacíos a 30 fps (`GapSignalingAssetLoader`). Por eso solo
+  el carril superior decide la visibilidad en las transiciones (ADR-0014).
+
+Hallazgos de la Fase 3, bloque A (Media3 1.11.1, leídos en las fuentes y medidos en el S23):
+- `EditedMediaItem.Builder.setSpeed(SpeedProvider)` aplica la velocidad en `CompositionPlayer`
+  (`SpeedChangingMediaSource`) y en Transformer (`SpeedChangingAudioProcessor` y el ajuste de
+  marcas de video). El proveedor recibe el tiempo desde el inicio del tramo recortado.
+  `SpeedParameters(provider, shouldMaintainPitch)` es experimental y decide el tono del audio.
+- La duración resultante la calcula `SpeedProviderUtil.getDurationAfterSpeedProviderApplied`:
+  suma cada tramo dividido por su velocidad en `float` y redondea hacia abajo. `SpeedMap` usa la
+  misma fórmula para que la timeline y el archivo coincidan.
+- Reversa: no hay inversión en Media3. Se recodifica con todos los cuadros clave
+  (`VideoEncoderSettings.setiFrameIntervalSeconds(0f)`, que además fuerza la transcodificación)
+  y se remuxan las muestras en orden inverso con `MediaExtractor` y `MediaMuxer`; el audio se
+  decodifica a PCM, se lee al revés y se codifica a AAC.
+- Una vez, tras reinstalar con una sesión abierta, el visor falló con
+  `IllegalStateException: Source not found` en `DefaultAudioMixer.getSourceById` al llegar al
+  final y desplazar. No se reprodujo en tres intentos; el visor recrea el reproductor una vez.
+
+Hallazgos de la Fase 3, bloque B (medidos en el S23 con `KeyframeExportTest`):
+- El codificador de Transformer descarta el canal alfa de la salida del compositor sin mezclarlo
+  con negro: un cuadro blanco con alfa 0,3 sale blanco. Por eso el fondo sólido se rellena siempre
+  con `BackgroundFillEffect`, también el negro por defecto.
+- Con `setSpeed`, los efectos de video reciben marcas de tiempo ya cambiadas de velocidad (tiempo
+  de proyecto): la base `timelineStartUs` del clip sirve para evaluar los keyframes también a 2x y
+  en un clip invertido.
+
+Hallazgos de la Fase 3, bloque C (Media3 1.11.1, leídos con `javap` y medidos en el S23):
+- Los modos de fusión no se pueden aplicar a capas de video: `DefaultCompositorGlProgram` es
+  interno y fija la mezcla alfa normal, `Transformer.Builder` no expone una fábrica de grafo de
+  video y solo `CompositionPlayer.Builder.setVideoGraphFactory` existe. Por eso la fusión se
+  limita a imágenes, dibujadas como efecto de composición sobre la salida del compositor
+  (ADR-0017).
+- Con `precision mediump float`, un hash de ruido basado en `sin()` de coordenadas de píxel
+  queda casi constante en la GPU del S23 y desplazó la media del grano 63 niveles. Los shaders
+  con ruido usan `highp` y un hash aritmético sin `sin()`.
+- Las LUT se suben como un atlas 2D RGBA8 de cortes azules con `GL_LINEAR`; la interpolación
+  entre cortes se hace en el shader. Con una tabla de gamma de 9 puntos el export queda dentro
+  de la tolerancia de 12 niveles de la prueba respecto de la interpolación trilineal en Kotlin.
+
+Hallazgos de la Fase 3, bloque D (Media3 1.11.1, leídos con `javap` y medidos en el S23 con
+`MixerExportTest`):
+- Los procesadores de audio de `Composition.Builder.setEffects` se aplican sobre la mezcla en el
+  export (`AudioGraph`) y en la vista previa (`CompositionPlayerInternal` los pasa a
+  `PlaybackAudioGraphWrapper.setAudioProcessors`). No hay procesadores por secuencia.
+- `AudioGraph` configura el mezclador con el formato de salida de la primera entrada registrada
+  (PCM de 16 bits al decodificar) y `AudioGraphInput` adapta cada entrada a ese formato con un
+  `ChannelMixingAudioProcessor`. La suma se recorta antes de los procesadores de la composición:
+  dos tonos de 0,8 en fase salieron con RMS 0,757, que es una onda recortada en 1 y luego bajada
+  al techo de -1 dBFS (0,85 por 0,891). Con 12 dB de margen por clip el limitador deja 0,63, lo
+  esperado. Si la primera entrada fuera mono, las demás se reducirían a mono: por eso la cadena
+  de cada clip sale siempre en estéreo.
+- `GainProcessor` y los procesadores propios cuentan las muestras desde el `positionOffsetUs` del
+  vaciado; la base de tiempos de clip de la Fase 2 sigue valiendo para la atenuación y los
+  keyframes de volumen.

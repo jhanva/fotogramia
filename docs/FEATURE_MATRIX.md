@@ -1,0 +1,41 @@
+# Matriz de funciones
+
+Estado de cada requisito de la especificación. Una función está **Hecha** solo si sale en el
+export y tiene prueba automatizada. Ningún requisito se elimina: lo no viable se marca así con
+su experimento.
+
+Estados: Hecha, Parcial (motor sin UI o UI sin todas las opciones), Pendiente, No viable
+(con evidencia).
+
+| Área | Requisito | Estado | Fase | Evidencia o nota |
+|---|---|---|---|---|
+| Motor | Documento de proyecto versionado con tiempos en µs | Hecha | 0-1 | `engine:model`, comandos de edición y guardado atómico con pruebas JVM |
+| Motor | Mismo modelo para preview y export | Hecha | 0-1 | `CompositionCompiler` en ambos; `PreviewCoherenceTest` en S23 |
+| Motor | Undo/redo y recuperación | Parcial | 1 | Historial por instantáneas en memoria (ADR-0012); respaldo del guardado |
+| Timeline | Timeline táctil propia | Parcial | 1-2 | Pista principal y pistas libres de capas, texto y audio con miniaturas y forma de onda; recorte, mover en el tiempo y entre pistas, ocultar y silenciar; 200 clips medidos (PoC 9) |
+| Video | Recortar, dividir, unir | Hecha | 1 | Comandos con pruebas JVM; UI en el editor |
+| Video | Velocidad, rampas, congelar, reversa | Hecha | 3 | `SpeedExportTest` (2x, 0,5x con audio, rampa contra el modelo, reversa con proxy y audio invertido) y `SpeedCommandsTest`; panel Velocidad con curva editable y presets, botones Congelar y Reversa (ADR-0015) |
+| Video | Rotar, voltear, encuadre, escala, posición, opacidad | Hecha | 2 | `LayerExportTest` (superposición, opacidad, recorte y volteo); panel Transformar y gestos en el visor |
+| Video | PiP, pantalla dividida | Hecha | 2 | `LayerExportTest.superposicionReducidaDejaVerLaPrincipal`; pantalla dividida desde Transformar |
+| Video | Modos de fusión | Parcial | 3 | Ocho modos además de Normal en imágenes de una pista de capas, dibujadas encima de todas las capas de video (`EffectCatalogExportTest`, ADR-0017); en video no es viable con Media3 1.11.1: el programa del compositor es interno y Transformer no admite otro grafo de video |
+| Video | Aspectos 9:16, 16:9, 1:1, 4:5, 3:4, 21:9 y libres | Parcial | 2 | Los seis formatos en el panel Lienzo, con fondo de color, degradado o desenfoque (`LayerExportTest`); falta tamaño libre en la UI |
+| Keyframes | Interpolaciones lineal, hold, Bézier, ease, spring, bounce | Hecha | 0-3 | Keyframes de posición, escala, rotación y opacidad con editor de curvas y Bézier propia (ADR-0016); `KeyframeExportTest` (curva, velocidad, división y reversa) y `KeyframeCommandsTest`; parámetros de efectos animables desde el bloque C y volumen del clip desde el bloque D (`MixerExportTest.volumenConKeyframesSigueLaCurva`) |
+| Efectos | Shaders propios con parámetros animables | Hecha | 0-3 | Catálogo de 16 efectos de color y estilo con manifiestos y shaders en assets, parámetros con keyframes (ADR-0017); `EffectCatalogExportTest` compara cada efecto con su fórmula y `EffectCatalogTest` |
+| Efectos | LUT .cube | Hecha | 3 | Lector propio de tablas 3D de 2 a 65 puntos, atlas 2D con interpolación trilineal e intensidad animable; `lutCubeSigueLaTabla` con una tabla de gamma de 9 puntos |
+| Transiciones | Fundido con solapamiento real | Hecha | 0-1 | `ExportPocTest.crossfadeSaleEnElExport`; botón en el editor |
+| Transiciones | Catálogo de 21 tipos en cuatro categorías | Hecha | 2 | `TransitionCatalogExportTest` compara cada tipo con `TransitionMath`; `ExportPocTest.cortinillaSaleEnElExport`; panel con pestañas y vistas previas animadas (ADR-0014) |
+| Texto | Texto, estilos, animaciones | Hecha | 2-3 | Texto con fuente, negrita, cursiva, tamaño, alineación, color, contorno, caja y sombra (`LayerExportTest.textoApareceSoloEnSuIntervalo`, `TextFontTest`); nueve animaciones de entrada y salida, tres bucles y seis plantillas de estilo (ADR-0019); `TextAnimationExportTest` mide fundido, deslizamiento, barrido y máquina de escribir en el export y `TextMotionTest` en JVM |
+| Subtítulos | Whisper local, SRT y VTT | Pendiente | 4 | Requiere autorizar modelo |
+| IA | Segmentación, caras, reencuadre, silencios, BPM | Pendiente | 4 | |
+| IA | Superresolución, interpolación, inpainting | Pendiente | 4 | Solo con benchmark favorable |
+| Máscaras | Geométricas, chroma y luma key | Hecha | 2 | `MatteExportTest` (elipse, rectángulo invertido con lineal, croma, luma); paneles Máscara y Croma; falta cuentagotas y edición con gestos |
+| Audio | Multipista con volumen y fundidos | Hecha | 2-3 | `LayerExportTest.pistaDeAudioConVolumenYFundido` (nivel medido en el export); panel Audio del clip con volumen animable |
+| Audio | EQ, compresor, ducking, BPM | Parcial | 3 | Mezclador por pista con ganancia, balance, EQ de tres bandas, compresor y atenuación automática, y maestro con limitador (ADR-0018); `MixerExportTest` mide cada uno en el export y `MixerDspTest` y `AudioMixTest` en JVM; falta la detección de BPM |
+| Plantillas | Plantillas locales | Hecha | 3 | Guardar el proyecto como plantilla (lienzo, fondo, mezcla y textos, sin medios) y crear proyectos desde ella en la pantalla de proyectos (ADR-0019); `TemplateStoreTest`, `ProjectsViewModelTest` y `EditorViewModelTest` |
+| Export | H.264 y HEVC por hardware | Hecha | 0-3 | Resoluciones de 720p a 4K según el codificador, calidad Normal o Alta con tasa de bits explícita (ADR-0020); `ExportResolutionTest` exporta 4K HEVC y 720p H.264 y comprueba la composición, `ExportFormatTest` y `ExportPlanningTest` en JVM |
+| Export | Progreso y cancelación | Hecha | 0-1 | `ExportPocTest` y flujo en la app con servicio en primer plano |
+| Export | HDR, solo audio, presets sociales, segundo plano | Parcial | 1-3 | Segundo plano (servicio `mediaProcessing`); HDR: conservar en HEVC de 10 bits o convertir a SDR, con `HdrPolicy` para los montajes compatibles (`HdrExportTest` con un clip HLG sintético, `HdrPolicyTest`); faltan solo audio y presets sociales |
+| Persistencia | Autoguardado atómico, migraciones, relocalización | Hecha | 1-2 | Autoguardado atómico, relocalización y migración del esquema 1 al 2 con pruebas JVM |
+| Seguridad | Sin permisos de red | Hecha | 0 | `verify*ManifestPermissions` en cada build |
+| Seguridad | Bibliotecas nativas a 16 KB | Parcial | 0-5 | APK verificado; auditoría por biblioteca en Fase 5 |
+| Rendimiento | Mediciones en dispositivo | Parcial | 0-5 | `docs/PERFORMANCE.md` |

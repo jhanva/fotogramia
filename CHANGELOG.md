@@ -1,0 +1,51 @@
+# Cambios
+
+## 0.3.0 - 2026-12-08
+
+Primera versión publicada en `main`. Reúne las fases 0 a 3: el motor y las pruebas de concepto,
+el editor mínimo, la composición multipista y la animación y el acabado. Todo funciona sin
+conexión y sin permiso de red. Verificado en un Galaxy S23 Ultra con medios sintéticos: 59
+pruebas instrumentadas que exportan video y comprueban sus cuadros y su audio.
+
+### Fase 0: motor base
+
+- Modelo de proyecto propio, comandos reversibles y compilador a una `Composition` de Media3
+  (ADR-0001 a ADR-0003).
+- Pruebas de concepto en el dispositivo: transición con solapamiento real, keyframes en un efecto
+  propio, export 4K60 HEVC por hardware y detección de códecs.
+
+### Fase 1: editor mínimo
+
+- Proyectos con guardado atómico y respaldo, importación con el selector de fotos, timeline de
+  una pista con recortar, dividir, unir, borrar y duplicar, deshacer y rehacer.
+- Export 1080p a la galería con progreso, cancelación, servicio en primer plano, control de
+  espacio y compartir.
+
+### Fase 2: multipista y composición
+
+- Capas de video e imagen, texto con estilos y pistas de audio; transformaciones, pantalla
+  dividida, seis formatos de lienzo y fondos de color, degradado o desenfocado.
+- Catálogo de 21 transiciones, máscaras geométricas y claves de croma y luma.
+
+### Fase 3: animación y acabado
+
+- Velocidad constante y con rampas, congelar cuadro y reversa (ADR-0015).
+- Keyframes con editor de curvas para la transformación, los efectos y el volumen (ADR-0016).
+- Catálogo de 16 efectos con manifiestos, LUT .cube y modos de fusión en imágenes (ADR-0017).
+- Mezclador por pista con ecualizador, compresor, balance y atenuación automática, y maestro con
+  limitador (ADR-0018).
+- Animaciones de texto de entrada, salida y bucle, plantillas de estilo y plantillas de proyecto
+  sin medios (ADR-0019).
+- Export de 720p a 4K según el codificador, calidad Normal o Alta, y HDR conservado en HEVC de
+  10 bits o convertido a SDR (ADR-0020).
+
+### Limitaciones conocidas
+
+- Los modos de fusión solo se aplican a imágenes; en capas de video Media3 1.11.1 no lo permite.
+- Conservar HDR solo sirve para montajes de un carril de videos HDR sin texto, capas,
+  transiciones ni efectos de color.
+- Los parámetros de máscara y clave no se animan; no hay medidores de nivel ni detección de BPM.
+- Con la reproducción en pausa, al abrir o cerrar un panel el visor puede mostrar un cuadro con
+  el tamaño anterior hasta mover el cabezal.
+
+Modelos y bibliotecas nativas: ninguno.

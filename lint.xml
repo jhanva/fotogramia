@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- local.properties es propio de cada máquina y no se versiona; lint lo marca aunque esté
+         escrito en el formato que genera Android Studio. -->
+    <issue id="PropertyEscape">
+        <ignore path="local.properties" />
+    </issue>
+</lint>
