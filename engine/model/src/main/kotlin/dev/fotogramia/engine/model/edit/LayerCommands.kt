@@ -1,5 +1,6 @@
 package dev.fotogramia.engine.model.edit
 
+import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.BlendMode
 import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.Canvas
@@ -111,11 +112,11 @@ data class SetTransforms(val transforms: Map<String, ClipTransform>, override va
 }
 
 /** Volumen y fundidos de audio de un clip. Los fundidos no pueden sumar más que el clip. */
-data class SetClipAudio(val clipId: String, val volume: Float, val fadeInUs: Long, val fadeOutUs: Long) : EditCommand {
+data class SetClipAudio(val clipId: String, val volume: AnimatedValue, val fadeInUs: Long, val fadeOutUs: Long) : EditCommand {
     override val label = "Audio del clip"
 
     override fun apply(project: Project): Project = project.updateClip(clipId) { clip ->
-        if (volume !in 0f..Clip.MAX_VOLUME) throw EditException("Volumen fuera de rango")
+        if (!volume.inRange(0f, Clip.MAX_VOLUME)) throw EditException("Volumen fuera de rango")
         if (fadeInUs < 0 || fadeOutUs < 0 || fadeInUs + fadeOutUs > clip.timelineDurationUs) {
             throw EditException("Los fundidos no caben en el clip")
         }

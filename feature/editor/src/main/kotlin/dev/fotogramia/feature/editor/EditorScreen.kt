@@ -69,7 +69,10 @@ import dev.fotogramia.core.designsystem.FotogramiaSpacing
 import dev.fotogramia.core.designsystem.TimeFormat
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.media.WaveformCache
+import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Background
+import dev.fotogramia.engine.model.MasterBus
+import dev.fotogramia.engine.model.TrackMixer
 import dev.fotogramia.engine.model.BlendMode
 import dev.fotogramia.engine.model.EffectInstance
 import dev.fotogramia.engine.model.Clip
@@ -177,6 +180,8 @@ fun EditorRoute(
             toggleReverse = viewModel::toggleReverse,
             splitScreen = viewModel::applySplitScreen,
             clipAudio = viewModel::setClipAudio,
+            setTrackMixer = viewModel::setTrackMixer,
+            setMaster = viewModel::setMaster,
             setBackground = viewModel::setBackground,
             setCanvas = viewModel::setCanvas,
             toggleTrackMuted = viewModel::toggleTrackMuted,
@@ -217,7 +222,9 @@ class EditorActions(
     val freeze: () -> Unit,
     val toggleReverse: () -> Unit,
     val splitScreen: () -> Unit,
-    val clipAudio: (Float, Long, Long) -> Unit,
+    val clipAudio: (AnimatedValue, Long, Long) -> Unit,
+    val setTrackMixer: (String, TrackMixer) -> Unit,
+    val setMaster: (MasterBus) -> Unit,
     val setBackground: (Background) -> Unit,
     val setCanvas: (CanvasPreset) -> Unit,
     val toggleTrackMuted: (String) -> Unit,
@@ -254,7 +261,7 @@ fun EditorScreen(
     var panel by rememberSaveable { mutableStateOf(EditorPanel.NONE) }
     val selectedId = state.selectedClipId
     // Los paneles de clip se cierran al quitar o cambiar la selección; el de lienzo no depende de ella.
-    LaunchedEffect(selectedId) { if (panel != EditorPanel.CANVAS) panel = EditorPanel.NONE }
+    LaunchedEffect(selectedId) { if (panel != EditorPanel.CANVAS && panel != EditorPanel.MIXER) panel = EditorPanel.NONE }
     BackHandler(enabled = fullscreen) { fullscreen = false }
     BackHandler(enabled = panel != EditorPanel.NONE && !fullscreen) { panel = EditorPanel.NONE }
 
@@ -553,7 +560,7 @@ private fun Transport(state: EditorUiState, playbackState: State<PlaybackState>,
 }
 
 /** Panel inferior abierto; reemplaza a la barra de herramientas mientras se edita. */
-enum class EditorPanel { NONE, TRANSITION, TRANSFORM, AUDIO, TEXT, CANVAS, MASK, KEY, SPEED, EFFECTS }
+enum class EditorPanel { NONE, TRANSITION, TRANSFORM, AUDIO, TEXT, CANVAS, MASK, KEY, SPEED, EFFECTS, MIXER }
 
 /** Barra contextual o el panel abierto. */
 @Composable
@@ -603,7 +610,14 @@ private fun EditorBottom(
             onSplitScreen = actions.splitScreen,
             onClose = close,
         )
-        panel == EditorPanel.AUDIO && selected != null -> ClipAudioPanel(selected, actions.clipAudio, close)
+        panel == EditorPanel.AUDIO && selected != null -> ClipAudioPanel(
+            clip = selected,
+            clipTimeUs = clipTimeOf(selected, playback.value.positionUs),
+            onCommit = actions.clipAudio,
+            onSeekClip = { actions.seek(selected.timelineStartUs + it, false) },
+            onClose = close,
+        )
+        panel == EditorPanel.MIXER -> MixerPanel(project, actions.setTrackMixer, actions.setMaster, close)
         panel == EditorPanel.MASK && selected != null -> MaskPanel(selected, actions.setMatte, close)
         panel == EditorPanel.KEY && selected != null -> KeyPanel(selected, actions.setMatte, close)
         panel == EditorPanel.SPEED && selected != null -> SpeedPanel(selected, actions.setSpeed, close)
@@ -650,6 +664,7 @@ private fun Toolbar(
             ToolButton(FotogramiaIcons.Layers, "Capa", enabled = state.hasClips && !state.importing, onClick = onAddOverlay)
             ToolButton(FotogramiaIcons.Text, "Texto", enabled = state.hasClips) { if (actions.addText()) onPanel(EditorPanel.TEXT) }
             ToolButton(FotogramiaIcons.Music, "Audio", enabled = state.hasClips && !state.importing, onClick = onAddAudio)
+            ToolButton(FotogramiaIcons.Mixer, "Mezclador", enabled = project.soundTracks.isNotEmpty()) { onPanel(EditorPanel.MIXER) }
             ToolButton(FotogramiaIcons.AspectRatio, "Lienzo", enabled = true) { onPanel(EditorPanel.CANVAS) }
             ToolButton(FotogramiaIcons.Split, "Dividir", enabled = state.hasClips, onClick = actions.split)
             val muted = state.mainTrack?.muted == true

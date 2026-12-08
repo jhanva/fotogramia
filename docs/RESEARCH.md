@@ -289,3 +289,19 @@ Hallazgos de la Fase 3, bloque C (Media3 1.11.1, leídos con `javap` y medidos e
 - Las LUT se suben como un atlas 2D RGBA8 de cortes azules con `GL_LINEAR`; la interpolación
   entre cortes se hace en el shader. Con una tabla de gamma de 9 puntos el export queda dentro
   de la tolerancia de 12 niveles de la prueba respecto de la interpolación trilineal en Kotlin.
+
+Hallazgos de la Fase 3, bloque D (Media3 1.11.1, leídos con `javap` y medidos en el S23 con
+`MixerExportTest`):
+- Los procesadores de audio de `Composition.Builder.setEffects` se aplican sobre la mezcla en el
+  export (`AudioGraph`) y en la vista previa (`CompositionPlayerInternal` los pasa a
+  `PlaybackAudioGraphWrapper.setAudioProcessors`). No hay procesadores por secuencia.
+- `AudioGraph` configura el mezclador con el formato de salida de la primera entrada registrada
+  (PCM de 16 bits al decodificar) y `AudioGraphInput` adapta cada entrada a ese formato con un
+  `ChannelMixingAudioProcessor`. La suma se recorta antes de los procesadores de la composición:
+  dos tonos de 0,8 en fase salieron con RMS 0,757, que es una onda recortada en 1 y luego bajada
+  al techo de -1 dBFS (0,85 por 0,891). Con 12 dB de margen por clip el limitador deja 0,63, lo
+  esperado. Si la primera entrada fuera mono, las demás se reducirían a mono: por eso la cadena
+  de cada clip sale siempre en estéreo.
+- `GainProcessor` y los procesadores propios cuentan las muestras desde el `positionOffsetUs` del
+  vaciado; la base de tiempos de clip de la Fase 2 sigue valiendo para la atenuación y los
+  keyframes de volumen.

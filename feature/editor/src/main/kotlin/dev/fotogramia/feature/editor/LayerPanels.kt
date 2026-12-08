@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import dev.fotogramia.core.designsystem.FotogramiaColors
 import dev.fotogramia.core.designsystem.FotogramiaIcons
 import dev.fotogramia.core.designsystem.FotogramiaSpacing
+import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.Canvas
 import dev.fotogramia.engine.model.CanvasPreset
@@ -277,21 +278,46 @@ fun TransformPanel(
 
 // --- Audio del clip ---
 
-/** Volumen (hasta 200 %) y fundidos de entrada y salida del clip seleccionado. */
+/**
+ * Volumen (hasta 200 %, animable con keyframes en el cabezal como Transformar, ADR-0018) y fundidos
+ * de entrada y salida del clip seleccionado.
+ */
 @Composable
-fun ClipAudioPanel(clip: Clip, onCommit: (volume: Float, fadeInUs: Long, fadeOutUs: Long) -> Unit, onClose: () -> Unit) {
+fun ClipAudioPanel(
+    clip: Clip,
+    clipTimeUs: Long,
+    onCommit: (volume: AnimatedValue, fadeInUs: Long, fadeOutUs: Long) -> Unit,
+    onSeekClip: (Long) -> Unit,
+    onClose: () -> Unit,
+) {
     val maxFade = minOf(clip.timelineDurationUs / 2, 10_000_000L).toFloat().coerceAtLeast(1f)
+    val volume = clip.volume
+    val t = clipTimeUs
     Panel("Audio del clip", onClose) {
-        ValueSlider("Volumen", clip.volume, 0f..Clip.MAX_VOLUME, ::percent) { onCommit(it, clip.fadeInUs, clip.fadeOutUs) }
+        KeyframeBar(
+            allTimes = volume.keyframes.map { it.timeUs },
+            onKey = volume.keyframeAt(t) != null,
+            clipTimeUs = t,
+            clipDurationUs = clip.timelineDurationUs,
+            onToggle = {
+                val next = if (volume.keyframeAt(t) != null) volume.withoutKeyframeAt(t) else volume.withKeyframeAt(t)
+                onCommit(next, clip.fadeInUs, clip.fadeOutUs)
+            },
+            onSeek = onSeekClip,
+        )
+        ValueSlider("Volumen", volume.valueAt(t), 0f..Clip.MAX_VOLUME, ::percent) {
+            onCommit(volume.withValueAt(t, it), clip.fadeInUs, clip.fadeOutUs)
+        }
         ValueSlider("Entrada", clip.fadeInUs.toFloat(), 0f..maxFade, ::seconds) {
-            onCommit(clip.volume, (it / 100_000f).roundToLong() * 100_000, clip.fadeOutUs)
+            onCommit(volume, (it / 100_000f).roundToLong() * 100_000, clip.fadeOutUs)
         }
         ValueSlider("Salida", clip.fadeOutUs.toFloat(), 0f..maxFade, ::seconds) {
-            onCommit(clip.volume, clip.fadeInUs, (it / 100_000f).roundToLong() * 100_000)
+            onCommit(volume, clip.fadeInUs, (it / 100_000f).roundToLong() * 100_000)
         }
         ChipRow {
-            Chip("Silenciar", clip.volume == 0f) { onCommit(if (clip.volume == 0f) 1f else 0f, clip.fadeInUs, clip.fadeOutUs) }
-            Chip("Sin fundidos", clip.fadeInUs == 0L && clip.fadeOutUs == 0L) { onCommit(clip.volume, 0, 0) }
+            val silent = volume.isZero
+            Chip("Silenciar", silent) { onCommit(AnimatedValue.of(if (silent) 1f else 0f), clip.fadeInUs, clip.fadeOutUs) }
+            Chip("Sin fundidos", clip.fadeInUs == 0L && clip.fadeOutUs == 0L) { onCommit(volume, 0, 0) }
         }
     }
 }

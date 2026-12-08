@@ -19,7 +19,7 @@ Estados: Hecha, Parcial (motor sin UI o UI sin todas las opciones), Pendiente, N
 | Video | PiP, pantalla dividida | Hecha | 2 | `LayerExportTest.superposicionReducidaDejaVerLaPrincipal`; pantalla dividida desde Transformar |
 | Video | Modos de fusión | Parcial | 3 | Ocho modos además de Normal en imágenes de una pista de capas, dibujadas encima de todas las capas de video (`EffectCatalogExportTest`, ADR-0017); en video no es viable con Media3 1.11.1: el programa del compositor es interno y Transformer no admite otro grafo de video |
 | Video | Aspectos 9:16, 16:9, 1:1, 4:5, 3:4, 21:9 y libres | Parcial | 2 | Los seis formatos en el panel Lienzo, con fondo de color, degradado o desenfoque (`LayerExportTest`); falta tamaño libre en la UI |
-| Keyframes | Interpolaciones lineal, hold, Bézier, ease, spring, bounce | Hecha | 0-3 | Keyframes de posición, escala, rotación y opacidad con editor de curvas y Bézier propia (ADR-0016); `KeyframeExportTest` (curva, velocidad, división y reversa) y `KeyframeCommandsTest`; parámetros de efectos animables desde el bloque C; volumen en el bloque D |
+| Keyframes | Interpolaciones lineal, hold, Bézier, ease, spring, bounce | Hecha | 0-3 | Keyframes de posición, escala, rotación y opacidad con editor de curvas y Bézier propia (ADR-0016); `KeyframeExportTest` (curva, velocidad, división y reversa) y `KeyframeCommandsTest`; parámetros de efectos animables desde el bloque C y volumen del clip desde el bloque D (`MixerExportTest.volumenConKeyframesSigueLaCurva`) |
 | Efectos | Shaders propios con parámetros animables | Hecha | 0-3 | Catálogo de 16 efectos de color y estilo con manifiestos y shaders en assets, parámetros con keyframes (ADR-0017); `EffectCatalogExportTest` compara cada efecto con su fórmula y `EffectCatalogTest` |
 | Efectos | LUT .cube | Hecha | 3 | Lector propio de tablas 3D de 2 a 65 puntos, atlas 2D con interpolación trilineal e intensidad animable; `lutCubeSigueLaTabla` con una tabla de gamma de 9 puntos |
 | Transiciones | Fundido con solapamiento real | Hecha | 0-1 | `ExportPocTest.crossfadeSaleEnElExport`; botón en el editor |
@@ -29,8 +29,8 @@ Estados: Hecha, Parcial (motor sin UI o UI sin todas las opciones), Pendiente, N
 | IA | Segmentación, caras, reencuadre, silencios, BPM | Pendiente | 4 | |
 | IA | Superresolución, interpolación, inpainting | Pendiente | 4 | Solo con benchmark favorable |
 | Máscaras | Geométricas, chroma y luma key | Hecha | 2 | `MatteExportTest` (elipse, rectángulo invertido con lineal, croma, luma); paneles Máscara y Croma; falta cuentagotas y edición con gestos |
-| Audio | Multipista con volumen y fundidos | Hecha | 2 | `LayerExportTest.pistaDeAudioConVolumenYFundido` (nivel medido en el export); panel Audio del clip |
-| Audio | EQ, compresor, ducking, BPM | Pendiente | 3 | |
+| Audio | Multipista con volumen y fundidos | Hecha | 2-3 | `LayerExportTest.pistaDeAudioConVolumenYFundido` (nivel medido en el export); panel Audio del clip con volumen animable |
+| Audio | EQ, compresor, ducking, BPM | Parcial | 3 | Mezclador por pista con ganancia, balance, EQ de tres bandas, compresor y atenuación automática, y maestro con limitador (ADR-0018); `MixerExportTest` mide cada uno en el export y `MixerDspTest` y `AudioMixTest` en JVM; falta la detección de BPM |
 | Plantillas | Plantillas locales | Pendiente | 3 | |
 | Export | H.264 y HEVC por hardware | Parcial | 0-1 | Elección de códec en la app; faltan presets |
 | Export | Progreso y cancelación | Hecha | 0-1 | `ExportPocTest` y flujo en la app con servicio en primer plano |

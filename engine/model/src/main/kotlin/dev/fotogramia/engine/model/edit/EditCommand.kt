@@ -196,8 +196,9 @@ sealed interface EditCommand {
                     first.speed == second.speed && (first.speedRamp == null) == (second.speedRamp == null) &&
                     first.keepPitch == second.keepPitch && second.transitionIn == null &&
                     // Tras dividir, la segunda parte tiene la animación corrida (ADR-0016).
-                    second.animationShifted(first.timelineDurationUs).let { it.transform == first.transform && it.effects == first.effects } &&
-                    first.volume == second.volume &&
+                    second.animationShifted(first.timelineDurationUs).let {
+                        it.transform == first.transform && it.effects == first.effects && it.volume == first.volume
+                    } &&
                     first.mask == second.mask && first.key == second.key
                 if (!joinable) throw EditException("Solo se unen partes continuas del mismo medio")
                 val total = first.sourceDurationUs + second.sourceDurationUs

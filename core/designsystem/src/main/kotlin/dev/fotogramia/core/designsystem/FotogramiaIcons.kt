@@ -173,6 +173,16 @@ object FotogramiaIcons {
         moveTo(15f, 18f); lineTo(21f, 18f)
     }
 
+    /** Tres faders verticales con sus mandos: mezclador. */
+    val Mixer = stroked("mixer") {
+        moveTo(6f, 4f); lineTo(6f, 20f)
+        moveTo(12f, 4f); lineTo(12f, 20f)
+        moveTo(18f, 4f); lineTo(18f, 20f)
+        moveTo(4f, 14f); lineTo(8f, 14f)
+        moveTo(10f, 8f); lineTo(14f, 8f)
+        moveTo(16f, 16f); lineTo(20f, 16f)
+    }
+
     /** Rombo con un más: añadir keyframe. */
     val KeyframeAdd = stroked("keyframe_add") {
         moveTo(12f, 3f); lineTo(21f, 12f); lineTo(12f, 21f); lineTo(3f, 12f); close()
