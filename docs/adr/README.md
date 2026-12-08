@@ -20,3 +20,4 @@ sustituya; no se reescribe.
 | [0013](0013-composicion-multipista.md) | Composición multipista | Aceptada |
 | [0014](0014-transiciones-mascaras-y-claves.md) | Catálogo de transiciones, máscaras y claves de color | Aceptada |
 | [0015](0015-velocidad-rampas-congelar-reversa.md) | Velocidad, rampas, congelar y reversa | Aceptada |
+| [0016](0016-keyframes-y-editor-de-curvas.md) | Keyframes y editor de curvas | Aceptada |

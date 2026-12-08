@@ -166,6 +166,31 @@ object FotogramiaIcons {
         moveTo(16f, 16f); lineTo(16f, 20f)
     }
 
+    /** Rombo con un más: añadir keyframe. */
+    val KeyframeAdd = stroked("keyframe_add") {
+        moveTo(12f, 3f); lineTo(21f, 12f); lineTo(12f, 21f); lineTo(3f, 12f); close()
+        moveTo(12f, 8.5f); lineTo(12f, 15.5f)
+        moveTo(8.5f, 12f); lineTo(15.5f, 12f)
+    }
+
+    /** Rombo con un menos: quitar keyframe. */
+    val KeyframeRemove = stroked("keyframe_remove") {
+        moveTo(12f, 3f); lineTo(21f, 12f); lineTo(12f, 21f); lineTo(3f, 12f); close()
+        moveTo(8.5f, 12f); lineTo(15.5f, 12f)
+    }
+
+    /** Barra y flecha a la izquierda: keyframe anterior. */
+    val KeyframePrevious = stroked("keyframe_previous") {
+        moveTo(14f, 6f); lineTo(8f, 12f); lineTo(14f, 18f)
+        moveTo(18f, 6f); lineTo(18f, 18f)
+    }
+
+    /** Flecha a la derecha y barra: keyframe siguiente. */
+    val KeyframeNext = stroked("keyframe_next") {
+        moveTo(10f, 6f); lineTo(16f, 12f); lineTo(10f, 18f)
+        moveTo(6f, 6f); lineTo(6f, 18f)
+    }
+
     private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
         moveTo(cx - r, cy)
         arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = cx + r, y1 = cy)

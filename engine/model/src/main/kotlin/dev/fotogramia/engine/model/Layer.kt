@@ -8,8 +8,8 @@ import kotlinx.serialization.Serializable
  * en este orden: recorte de la fuente, volteos, escala, rotación y desplazamiento.
  *
  * [offsetX] y [offsetY] van en fracciones del lienzo desde el centro: 0.5 lleva el centro del
- * clip al borde derecho (o superior). Los valores animables son constantes en la Fase 2; la
- * Fase 3 añade keyframes sin cambiar el esquema.
+ * clip al borde derecho (o superior). Los valores animables admiten
+ * keyframes en tiempo relativo del clip (ADR-0016).
  */
 @Serializable
 data class ClipTransform(
@@ -25,6 +25,44 @@ data class ClipTransform(
     /** `true` si no mueve, escala, rota, voltea, recorta ni cambia la opacidad. */
     val isIdentity: Boolean
         get() = this == IDENTITY
+
+    /** `true` si alguna propiedad tiene keyframes. */
+    val isAnimated: Boolean
+        get() = animated.any { it.isAnimated }
+
+    /** Tiempos de clip con keyframe en alguna propiedad, ordenados y sin repetir (ADR-0016). */
+    val keyframeTimes: List<Long>
+        get() = animated.flatMap { value -> value.keyframes.map { it.timeUs } }.distinct().sorted()
+
+    /** Aplica [transform] a las cinco propiedades animables. */
+    fun mapAnimated(transform: (AnimatedValue) -> AnimatedValue): ClipTransform = copy(
+        offsetX = transform(offsetX),
+        offsetY = transform(offsetY),
+        scale = transform(scale),
+        rotationDegrees = transform(rotationDegrees),
+        opacity = transform(opacity),
+    )
+
+    fun shifted(deltaUs: Long): ClipTransform = mapAnimated { it.shifted(deltaUs) }
+
+    fun scaledTime(factor: Double): ClipTransform = mapAnimated { it.scaledTime(factor) }
+
+    /** La transformación que se ve en [timeUs], sin animación (para congelar un cuadro). */
+    fun frozenAt(timeUs: Long): ClipTransform = mapAnimated { it.frozenAt(timeUs) }
+
+    /** Keyframe en [timeUs] en todas las propiedades, con el valor actual de cada una. */
+    fun withKeyframeAt(timeUs: Long): ClipTransform = mapAnimated { it.withKeyframeAt(timeUs) }
+
+    fun withoutKeyframeAt(timeUs: Long): ClipTransform = mapAnimated { it.withoutKeyframeAt(timeUs) }
+
+    fun withInterpolationAt(timeUs: Long, interpolation: Interpolation): ClipTransform =
+        mapAnimated { it.withInterpolationAt(timeUs, interpolation) }
+
+    /** `true` si hay un keyframe en [timeUs] en alguna propiedad. */
+    fun hasKeyframeAt(timeUs: Long): Boolean = animated.any { it.keyframeAt(timeUs) != null }
+
+    private val animated: List<AnimatedValue>
+        get() = listOf(offsetX, offsetY, scale, rotationDegrees, opacity)
 
     companion object {
         val IDENTITY = ClipTransform()

@@ -1,6 +1,7 @@
 package dev.fotogramia.engine.model
 
 import kotlinx.serialization.Serializable
+import kotlin.math.abs
 
 /**
  * Keyframe de una propiedad escalar. [timeUs] es tiempo relativo del clip. La
@@ -44,7 +45,63 @@ data class AnimatedValue(
         return a.value + (b.value - a.value) * eased
     }
 
+    /** Keyframe a menos de [toleranceUs] de [timeUs], o `null`. */
+    fun keyframeAt(timeUs: Long, toleranceUs: Long = KEYFRAME_TOLERANCE_US): Keyframe? =
+        keyframes.firstOrNull { abs(it.timeUs - timeUs) <= toleranceUs }
+
+    /**
+     * Fija el valor en [timeUs] (ADR-0016): sin keyframes cambia la constante; con keyframes crea
+     * o actualiza el de ese instante, así editar un valor animado no borra la animación.
+     */
+    fun withValueAt(timeUs: Long, value: Float): AnimatedValue =
+        if (keyframes.isEmpty()) copy(constant = value) else upsert(timeUs, value)
+
+    /** Añade un keyframe en [timeUs] con el valor que la curva ya tiene ahí. */
+    fun withKeyframeAt(timeUs: Long): AnimatedValue = upsert(timeUs, valueAt(timeUs))
+
+    /** Quita el keyframe de [timeUs]; si era el último, el valor queda constante. */
+    fun withoutKeyframeAt(timeUs: Long): AnimatedValue {
+        val target = keyframeAt(timeUs) ?: return this
+        val rest = keyframes - target
+        return if (rest.isEmpty()) AnimatedValue(constant = target.value) else copy(keyframes = rest)
+    }
+
+    /** Cambia la curva del tramo que empieza en el keyframe de [timeUs]. */
+    fun withInterpolationAt(timeUs: Long, interpolation: Interpolation): AnimatedValue {
+        val target = keyframeAt(timeUs) ?: return this
+        return copy(keyframes = keyframes.map { if (it === target) it.copy(interpolation = interpolation) else it })
+    }
+
+    /** Corre todos los keyframes [deltaUs]; los que quedan fuera del clip siguen dando forma a la curva. */
+    fun shifted(deltaUs: Long): AnimatedValue =
+        if (deltaUs == 0L || keyframes.isEmpty()) this else copy(keyframes = keyframes.map { it.copy(timeUs = it.timeUs + deltaUs) })
+
+    /** Multiplica los tiempos por [factor], para que la animación siga al contenido al cambiar la velocidad. */
+    fun scaledTime(factor: Double): AnimatedValue {
+        if (factor == 1.0 || keyframes.isEmpty()) return this
+        val scaled = keyframes.map { it.copy(timeUs = Math.round(it.timeUs * factor)) }
+        // El redondeo puede juntar dos keyframes muy próximos; se queda el primero.
+        return copy(keyframes = scaled.distinctBy { it.timeUs })
+    }
+
+    /** Valor constante igual al de [timeUs]. */
+    fun frozenAt(timeUs: Long): AnimatedValue = AnimatedValue(constant = valueAt(timeUs))
+
+    private fun upsert(timeUs: Long, value: Float): AnimatedValue {
+        val existing = keyframeAt(timeUs)
+        if (existing != null) {
+            return copy(keyframes = keyframes.map { if (it === existing) it.copy(value = value) else it })
+        }
+        // El tramo nuevo hereda la curva del tramo que se parte.
+        val previous = keyframes.lastOrNull { it.timeUs < timeUs }
+        val inserted = Keyframe(timeUs, value, previous?.interpolation ?: Interpolation.Linear)
+        return copy(keyframes = (keyframes + inserted).sortedBy { it.timeUs })
+    }
+
     companion object {
+        /** Medio cuadro a 30 fps: dos keyframes más cercanos se tratan como el mismo. */
+        const val KEYFRAME_TOLERANCE_US = 16_666L
+
         fun of(value: Float) = AnimatedValue(constant = value)
     }
 }

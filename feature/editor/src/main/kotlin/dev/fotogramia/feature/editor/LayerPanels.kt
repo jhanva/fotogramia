@@ -57,7 +57,6 @@ import androidx.compose.ui.unit.sp
 import dev.fotogramia.core.designsystem.FotogramiaColors
 import dev.fotogramia.core.designsystem.FotogramiaIcons
 import dev.fotogramia.core.designsystem.FotogramiaSpacing
-import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.Canvas
 import dev.fotogramia.engine.model.CanvasPreset
@@ -221,6 +220,9 @@ private fun percent(value: Float) = "${(value * 100).roundToInt()} %"
 /**
  * Posición, escala, rotación, opacidad, volteos y recorte del clip seleccionado. También ofrece
  * pantalla dividida con el clip de otra pista de video bajo el cabezal.
+ *
+ * Los deslizadores muestran el valor en el cabezal ([clipTimeUs], tiempo de clip). Si la
+ * propiedad está animada, cambiarlo crea o actualiza el keyframe del cabezal (ADR-0016).
  */
 @Composable
 fun TransformPanel(
@@ -228,18 +230,32 @@ fun TransformPanel(
     media: MediaRef?,
     canvas: Canvas,
     canSplitScreen: Boolean,
+    clipTimeUs: Long,
+    clipDurationUs: Long,
     onCommit: (ClipTransform) -> Unit,
+    onSeekClip: (Long) -> Unit,
     onSplitScreen: () -> Unit,
     onClose: () -> Unit,
 ) {
-    Panel("Transformar", onClose) {
-        ValueSlider("Escala", transform.scale.constant, 0.1f..3f, ::percent) { onCommit(transform.copy(scale = AnimatedValue.of(it))) }
-        ValueSlider("Posición X", transform.offsetX.constant, -0.75f..0.75f, ::percent) { onCommit(transform.copy(offsetX = AnimatedValue.of(it))) }
-        ValueSlider("Posición Y", transform.offsetY.constant, -0.75f..0.75f, ::percent) { onCommit(transform.copy(offsetY = AnimatedValue.of(it))) }
-        ValueSlider("Rotación", transform.rotationDegrees.constant, -180f..180f, { "${it.roundToInt()}°" }) {
-            onCommit(transform.copy(rotationDegrees = AnimatedValue.of(it)))
+    val t = clipTimeUs
+    Panel("Transformar", onClose, maxHeight = 260.dp) {
+        KeyframeBar(transform, t, clipDurationUs, onCommit, onSeekClip)
+        ValueSlider("Escala", transform.scale.valueAt(t), 0.1f..3f, ::percent) { onCommit(transform.copy(scale = transform.scale.withValueAt(t, it))) }
+        ValueSlider("Posición X", transform.offsetX.valueAt(t), -0.75f..0.75f, ::percent) {
+            onCommit(transform.copy(offsetX = transform.offsetX.withValueAt(t, it)))
         }
-        ValueSlider("Opacidad", transform.opacity.constant, 0f..1f, ::percent) { onCommit(transform.copy(opacity = AnimatedValue.of(it))) }
+        ValueSlider("Posición Y", transform.offsetY.valueAt(t), -0.75f..0.75f, ::percent) {
+            onCommit(transform.copy(offsetY = transform.offsetY.withValueAt(t, it)))
+        }
+        ValueSlider("Rotación", transform.rotationDegrees.valueAt(t), -180f..180f, { "${it.roundToInt()}°" }) {
+            onCommit(transform.copy(rotationDegrees = transform.rotationDegrees.withValueAt(t, it)))
+        }
+        ValueSlider("Opacidad", transform.opacity.valueAt(t), 0f..1f, ::percent) {
+            onCommit(transform.copy(opacity = transform.opacity.withValueAt(t, it)))
+        }
+        // La curva se elige en el keyframe del cabezal si hay otro después.
+        val segmentCurve = curveAt(transform, t)
+        if (segmentCurve != null) CurvePicker(segmentCurve) { onCommit(transform.withInterpolationAt(t, it)) }
         ChipRow {
             IconChip(FotogramiaIcons.Transform, "Voltear H", transform.flipHorizontal) { onCommit(transform.copy(flipHorizontal = !transform.flipHorizontal)) }
             IconChip(FotogramiaIcons.Transform, "Voltear V", transform.flipVertical) { onCommit(transform.copy(flipVertical = !transform.flipVertical)) }

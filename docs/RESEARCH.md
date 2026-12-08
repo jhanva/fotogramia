@@ -268,3 +268,11 @@ Hallazgos de la Fase 3, bloque A (Media3 1.11.1, leídos en las fuentes y medido
 - Una vez, tras reinstalar con una sesión abierta, el visor falló con
   `IllegalStateException: Source not found` en `DefaultAudioMixer.getSourceById` al llegar al
   final y desplazar. No se reprodujo en tres intentos; el visor recrea el reproductor una vez.
+
+Hallazgos de la Fase 3, bloque B (medidos en el S23 con `KeyframeExportTest`):
+- El codificador de Transformer descarta el canal alfa de la salida del compositor sin mezclarlo
+  con negro: un cuadro blanco con alfa 0,3 sale blanco. Por eso el fondo sólido se rellena siempre
+  con `BackgroundFillEffect`, también el negro por defecto.
+- Con `setSpeed`, los efectos de video reciben marcas de tiempo ya cambiadas de velocidad (tiempo
+  de proyecto): la base `timelineStartUs` del clip sirve para evaluar los keyframes también a 2x y
+  en un clip invertido.

@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.fotogramia.core.designsystem.FotogramiaColors
-import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Canvas as ProjectCanvas
 import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.ClipTransform
@@ -40,11 +39,13 @@ fun ViewerTransformOverlay(
     canvas: ProjectCanvas,
     clip: Clip,
     media: MediaRef?,
+    clipTimeUs: Long,
     onCommit: (ClipTransform) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var draft by remember(clip.id, clip.transform) { mutableStateOf(clip.transform) }
     val latest by rememberUpdatedState(clip.transform)
+    val time by rememberUpdatedState(clipTimeUs)
     Canvas(
         modifier
             .semantics { contentDescription = "Arrastra para mover, pellizca para escalar y gira con dos dedos" }
@@ -52,17 +53,18 @@ fun ViewerTransformOverlay(
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     var current = latest
+                    val at = time
                     do {
                         val event = awaitPointerEvent()
                         val pan = event.calculatePan()
                         val zoom = event.calculateZoom()
                         val rotation = event.calculateRotation()
                         current = current.copy(
-                            offsetX = AnimatedValue.of((current.offsetX.constant + pan.x / size.width).coerceIn(-1f, 1f)),
-                            offsetY = AnimatedValue.of((current.offsetY.constant - pan.y / size.height).coerceIn(-1f, 1f)),
-                            scale = AnimatedValue.of((current.scale.constant * zoom).coerceIn(0.1f, 3f)),
+                            offsetX = current.offsetX.withValueAt(at, (current.offsetX.valueAt(at) + pan.x / size.width).coerceIn(-1f, 1f)),
+                            offsetY = current.offsetY.withValueAt(at, (current.offsetY.valueAt(at) - pan.y / size.height).coerceIn(-1f, 1f)),
+                            scale = current.scale.withValueAt(at, (current.scale.valueAt(at) * zoom).coerceIn(0.1f, 3f)),
                             // La rotación de la pantalla es horaria; la del modelo, antihoraria.
-                            rotationDegrees = AnimatedValue.of(current.rotationDegrees.constant - rotation),
+                            rotationDegrees = current.rotationDegrees.withValueAt(at, current.rotationDegrees.valueAt(at) - rotation),
                         )
                         draft = current
                         event.changes.forEach { if (it.position != it.previousPosition) it.consume() }
@@ -73,11 +75,11 @@ fun ViewerTransformOverlay(
     ) {
         val box = contentSize(canvas, clip, media, size)
         val t = draft
-        val scale = t.scale.constant
+        val scale = t.scale.valueAt(clipTimeUs)
         val w = box.width * scale
         val h = box.height * scale
-        translate(size.width / 2 + t.offsetX.constant * size.width, size.height / 2 - t.offsetY.constant * size.height) {
-            rotate(-t.rotationDegrees.constant, pivot = Offset.Zero) {
+        translate(size.width / 2 + t.offsetX.valueAt(clipTimeUs) * size.width, size.height / 2 - t.offsetY.valueAt(clipTimeUs) * size.height) {
+            rotate(-t.rotationDegrees.valueAt(clipTimeUs), pivot = Offset.Zero) {
                 drawRect(
                     FotogramiaColors.Accent,
                     topLeft = Offset(-w / 2, -h / 2),
