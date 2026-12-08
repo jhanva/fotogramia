@@ -21,3 +21,4 @@ sustituya; no se reescribe.
 | [0014](0014-transiciones-mascaras-y-claves.md) | Catálogo de transiciones, máscaras y claves de color | Aceptada |
 | [0015](0015-velocidad-rampas-congelar-reversa.md) | Velocidad, rampas, congelar y reversa | Aceptada |
 | [0016](0016-keyframes-y-editor-de-curvas.md) | Keyframes y editor de curvas | Aceptada |
+| [0017](0017-catalogo-de-efectos-lut-y-fusion.md) | Catálogo de efectos, LUT .cube y modos de fusión | Aceptada |

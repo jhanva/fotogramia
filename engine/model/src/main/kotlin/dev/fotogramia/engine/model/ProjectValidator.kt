@@ -21,6 +21,15 @@ sealed interface ValidationError {
 
     /** Velocidad o reversa en un clip que no las admite: imagen, texto, o reversa sin video (ADR-0015). */
     data class SpeedNotAllowed(val clipId: String) : ValidationError
+
+    /**
+     * Efecto desconocido, en un clip que no lo admite (texto o audio), LUT sin tabla o parámetro no
+     * animable con keyframes (ADR-0017).
+     */
+    data class InvalidEffect(val clipId: String, val effectId: String) : ValidationError
+
+    /** Modo de fusión fuera de una imagen de pista libre, o junto a efectos, máscara o clave (ADR-0017). */
+    data class BlendNotAllowed(val clipId: String) : ValidationError
 }
 
 object ProjectValidator {
@@ -36,6 +45,8 @@ object ProjectValidator {
             val sorted = track.clips.sortedBy { it.timelineStartUs }
             for (clip in sorted) {
                 errors += contentErrors(project, track, clip)
+                errors += effectErrors(track, clip)
+                if (clip.blendMode != BlendMode.NORMAL && !blendable(project, track, clip, mainId)) errors += ValidationError.BlendNotAllowed(clip.id)
                 if (clip.fadeInUs + clip.fadeOutUs > clip.timelineDurationUs) errors += ValidationError.FadesTooLong(clip.id)
                 if (track.id != mainId && clip.transitionIn != null) errors += ValidationError.TransitionOutsideMainTrack(clip.id)
             }
@@ -86,4 +97,17 @@ object ProjectValidator {
             }
         }
     }
+
+    private fun effectErrors(track: Track, clip: Clip): List<ValidationError> = clip.effects.mapNotNull { effect ->
+        val manifest = EffectCatalog.manifest(effect.effectId)
+        val valid = manifest != null && track.kind == TrackKind.VIDEO && clip.text == null &&
+            (effect.effectId != EffectCatalog.LUT || effect.resource.isNotEmpty()) &&
+            effect.params.all { (id, value) -> manifest.param(id)?.let { it.animatable || !value.isAnimated } == true }
+        ValidationError.InvalidEffect(clip.id, effect.effectId).takeUnless { valid }
+    }
+
+    /** La fusión se dibuja aparte sobre el resultado: solo imágenes de pistas libres, sin efectos ni recortes de color. */
+    private fun blendable(project: Project, track: Track, clip: Clip, mainId: String?): Boolean =
+        track.kind == TrackKind.VIDEO && track.id != mainId && project.mediaById(clip.mediaId)?.kind == MediaKind.IMAGE &&
+            clip.effects.isEmpty() && clip.mask == null && clip.key == null
 }

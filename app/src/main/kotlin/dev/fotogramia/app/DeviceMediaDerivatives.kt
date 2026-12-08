@@ -39,4 +39,28 @@ class DeviceMediaDerivatives(private val context: Context) : MediaDerivatives {
     override suspend fun buildReversed(media: MediaRef, output: File, onProgress: (Int) -> Unit) {
         ReverseProxyBuilder(context).build(Uri.parse(media.uri), output, onProgress)
     }
+
+    override suspend fun copyText(uri: String, output: File): String = withContext(Dispatchers.IO) {
+        // Las LUT son texto pequeño; más de 8 MB no es una tabla razonable.
+        val bytes = context.contentResolver.openInputStream(Uri.parse(uri))?.use { input ->
+            val buffer = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(chunk)
+                if (read < 0) break
+                buffer.write(chunk, 0, read)
+                if (buffer.size() > MAX_TEXT_BYTES) throw MediaProbeException("El archivo es demasiado grande")
+            }
+            buffer.toByteArray()
+        } ?: throw MediaProbeException("No se pudo abrir el archivo")
+        output.parentFile?.mkdirs()
+        val partial = File(output.parentFile, output.name + ".partial")
+        partial.writeBytes(bytes)
+        check(partial.renameTo(output)) { "No se pudo guardar el archivo" }
+        bytes.toString(Charsets.UTF_8)
+    }
+
+    private companion object {
+        const val MAX_TEXT_BYTES = 8 * 1024 * 1024
+    }
 }

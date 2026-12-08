@@ -12,6 +12,13 @@ import dev.fotogramia.core.media.MediaProbe
 import dev.fotogramia.core.media.MediaProbeException
 import dev.fotogramia.core.storage.ProjectStore
 import dev.fotogramia.core.media.MediaDerivatives
+import dev.fotogramia.engine.model.BlendMode
+import dev.fotogramia.engine.model.CubeLut
+import dev.fotogramia.engine.model.CubeLutException
+import dev.fotogramia.engine.model.EffectCatalog
+import dev.fotogramia.engine.model.EffectInstance
+import dev.fotogramia.engine.model.edit.SetBlendMode
+import dev.fotogramia.engine.model.edit.SetEffects
 import dev.fotogramia.engine.model.SpeedRamp
 import dev.fotogramia.engine.model.edit.FreezeFrame
 import dev.fotogramia.engine.model.edit.SetReversed
@@ -374,6 +381,48 @@ class EditorViewModel @Inject constructor(
         }
     }
 
+
+    // --- Efectos (ADR-0017) ---
+
+    /** Sustituye los efectos del clip seleccionado, en orden de aplicación. */
+    fun setEffects(effects: List<EffectInstance>) {
+        val clip = _state.value.selectedClip ?: return
+        if (effects != clip.effects) execute(SetEffects(clip.id, effects))
+    }
+
+    /** Modo de fusión de la imagen seleccionada. */
+    fun setBlendMode(mode: BlendMode) {
+        val clip = _state.value.selectedClip ?: return
+        if (mode != clip.blendMode) execute(SetBlendMode(clip.id, mode))
+    }
+
+    /**
+     * Copia una tabla `.cube` al proyecto y la aplica al clip seleccionado, sustituyendo la LUT que
+     * tuviera. Una tabla inválida se descarta con un mensaje.
+     */
+    fun importLut(uri: Uri) {
+        val clip = _state.value.selectedClip ?: return
+        if (_state.value.busy != null) return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = BusyTask("Importando LUT")) }
+            val file = File(withContext(dispatchers.io) { store.assetDir(projectId, LUTS_DIR) }, "${ids.next()}.cube")
+            try {
+                val text = derivatives.copyText(uri.toString(), file)
+                withContext(dispatchers.io) { CubeLut.parse(text) }
+                val lut = EffectCatalog.manifest(EffectCatalog.LUT)!!.instance(Uri.fromFile(file).toString())
+                setEffects(clip.effects.filterNot { it.effectId == EffectCatalog.LUT } + lut)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                withContext(dispatchers.io) { file.delete() }
+                val reason = (e as? CubeLutException)?.message ?: "no se pudo leer"
+                _state.update { it.copy(message = "La LUT no es válida: $reason") }
+            } finally {
+                _state.update { it.copy(busy = null) }
+            }
+        }
+    }
+
     fun setTransform(transform: ClipTransform) {
         val clip = _state.value.selectedClip ?: return
         if (transform != clip.transform) execute(SetTransforms(mapOf(clip.id to transform)))
@@ -615,5 +664,6 @@ class EditorViewModel @Inject constructor(
         const val OVERLAY_SCALE = 0.5f
         const val FRAMES_DIR = "frames"
         const val PROXIES_DIR = "proxies"
+        const val LUTS_DIR = "luts"
     }
 }

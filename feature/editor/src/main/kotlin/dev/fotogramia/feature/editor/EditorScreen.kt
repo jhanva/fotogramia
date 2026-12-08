@@ -70,6 +70,8 @@ import dev.fotogramia.core.designsystem.TimeFormat
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.media.WaveformCache
 import dev.fotogramia.engine.model.Background
+import dev.fotogramia.engine.model.BlendMode
+import dev.fotogramia.engine.model.EffectInstance
 import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.CanvasPreset
 import dev.fotogramia.engine.model.ClipKey
@@ -104,6 +106,10 @@ fun EditorRoute(
     }
     val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         viewModel.addAudio(uris)
+    }
+    // Los .cube no tienen tipo MIME estándar: se aceptan todos y se valida al leer.
+    val pickLut = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.importLut(uri)
     }
     var relinkTarget by remember { mutableStateOf<String?>(null) }
     val pickReplacement = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -164,6 +170,9 @@ fun EditorRoute(
             setTransform = viewModel::setTransform,
             setMatte = viewModel::setMatte,
             setSpeed = viewModel::setSpeed,
+            setEffects = viewModel::setEffects,
+            setBlendMode = viewModel::setBlendMode,
+            importLut = { pickLut.launch(arrayOf("*/*")) },
             freeze = viewModel::freezeAtPlayhead,
             toggleReverse = viewModel::toggleReverse,
             splitScreen = viewModel::applySplitScreen,
@@ -202,6 +211,9 @@ class EditorActions(
     val setTransform: (ClipTransform) -> Unit,
     val setMatte: (ClipMask?, ClipKey?) -> Unit,
     val setSpeed: (Double, SpeedRamp?, Boolean) -> Unit,
+    val setEffects: (List<EffectInstance>) -> Unit,
+    val setBlendMode: (BlendMode) -> Unit,
+    val importLut: () -> Unit,
     val freeze: () -> Unit,
     val toggleReverse: () -> Unit,
     val splitScreen: () -> Unit,
@@ -541,7 +553,7 @@ private fun Transport(state: EditorUiState, playbackState: State<PlaybackState>,
 }
 
 /** Panel inferior abierto; reemplaza a la barra de herramientas mientras se edita. */
-enum class EditorPanel { NONE, TRANSITION, TRANSFORM, AUDIO, TEXT, CANVAS, MASK, KEY, SPEED }
+enum class EditorPanel { NONE, TRANSITION, TRANSFORM, AUDIO, TEXT, CANVAS, MASK, KEY, SPEED, EFFECTS }
 
 /** Barra contextual o el panel abierto. */
 @Composable
@@ -595,6 +607,17 @@ private fun EditorBottom(
         panel == EditorPanel.MASK && selected != null -> MaskPanel(selected, actions.setMatte, close)
         panel == EditorPanel.KEY && selected != null -> KeyPanel(selected, actions.setMatte, close)
         panel == EditorPanel.SPEED && selected != null -> SpeedPanel(selected, actions.setSpeed, close)
+        panel == EditorPanel.EFFECTS && selected != null -> EffectsPanel(
+            clip = selected,
+            blendable = state.selectedTrack?.let { it.kind == TrackKind.VIDEO && it.id != project.mainTrack?.id } == true &&
+                project.mediaById(selected.mediaId)?.kind == MediaKind.IMAGE,
+            clipTimeUs = clipTimeOf(selected, playback.value.positionUs),
+            onEffects = actions.setEffects,
+            onBlend = actions.setBlendMode,
+            onImportLut = actions.importLut,
+            onSeekClip = { actions.seek(selected.timelineStartUs + it, false) },
+            onClose = close,
+        )
         panel == EditorPanel.TEXT && selected?.text != null -> TextPanel(selected.text!!, actions.setText, close)
         else -> Toolbar(state, onPanel, onAddMedia, onAddOverlay, onAddAudio, actions)
     }
@@ -640,6 +663,8 @@ private fun Toolbar(
             if (selected.text != null) ToolButton(FotogramiaIcons.Text, "Editar", enabled = true) { onPanel(EditorPanel.TEXT) }
             if (track.kind != TrackKind.AUDIO) ToolButton(FotogramiaIcons.Transform, "Transformar", enabled = true) { onPanel(EditorPanel.TRANSFORM) }
             if (track.kind == TrackKind.VIDEO) {
+                val styled = selected.effects.isNotEmpty() || selected.blendMode != BlendMode.NORMAL
+                if (selected.text == null) ToolButton(FotogramiaIcons.Effects, "Efectos", enabled = true, highlighted = styled) { onPanel(EditorPanel.EFFECTS) }
                 ToolButton(FotogramiaIcons.Mask, "Máscara", enabled = true, highlighted = selected.mask != null) { onPanel(EditorPanel.MASK) }
                 ToolButton(FotogramiaIcons.Chroma, "Croma", enabled = true, highlighted = selected.key != null) { onPanel(EditorPanel.KEY) }
             }

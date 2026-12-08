@@ -166,6 +166,13 @@ object FotogramiaIcons {
         moveTo(16f, 16f); lineTo(16f, 20f)
     }
 
+    /** Destello de cuatro puntas con otro pequeño: efectos. */
+    val Effects = stroked("effects") {
+        moveTo(10f, 4f); quadTo(11f, 10f, 17f, 11f); quadTo(11f, 12f, 10f, 18f); quadTo(9f, 12f, 3f, 11f); quadTo(9f, 10f, 10f, 4f); close()
+        moveTo(18f, 15f); lineTo(18f, 21f)
+        moveTo(15f, 18f); lineTo(21f, 18f)
+    }
+
     /** Rombo con un más: añadir keyframe. */
     val KeyframeAdd = stroked("keyframe_add") {
         moveTo(12f, 3f); lineTo(21f, 12f); lineTo(12f, 21f); lineTo(3f, 12f); close()

@@ -34,6 +34,8 @@ data class Clip(
     val speedRamp: SpeedRamp? = null,
     /** Conservar el tono del audio al cambiar la velocidad. */
     val keepPitch: Boolean = true,
+    /** Fusión con lo de debajo; solo imágenes en pistas libres (ADR-0017). */
+    val blendMode: BlendMode = BlendMode.NORMAL,
     /** Reproducir el tramo al revés, desde un proxy invertido del medio. */
     val reversed: Boolean = false,
 ) {
@@ -76,6 +78,18 @@ data class Clip(
 
     /** Tiempo de fuente del medio para un desplazamiento en orden de reproducción. */
     fun sourceAtOffset(offsetUs: Long): Long = if (reversed) sourceEndUs - offsetUs else sourceStartUs + offsetUs
+
+    /** Aplica [transform] a toda la animación del clip: transformación y parámetros de efectos (ADR-0017). */
+    fun mapAnimation(transform: (AnimatedValue) -> AnimatedValue): Clip =
+        copy(transform = this.transform.mapAnimated(transform), effects = effects.map { it.mapAnimated(transform) })
+
+    /** Corre toda la animación [deltaUs] en tiempo de clip. */
+    fun animationShifted(deltaUs: Long): Clip = if (deltaUs == 0L) this else mapAnimation { it.shifted(deltaUs) }
+
+    /** Tiempos de clip con keyframe en la transformación o en algún efecto, ordenados. */
+    val keyframeTimes: List<Long>
+        get() = (transform.keyframeTimes + effects.flatMap { e -> e.params.values.flatMap { v -> v.keyframes.map { it.timeUs } } })
+            .distinct().sorted()
 
     companion object {
         /** Volumen máximo: el doble del original (+6 dB). */
@@ -132,9 +146,16 @@ data class Transition(
     }
 }
 
-/** Efecto aplicado a un clip. Los parámetros pueden animarse con keyframes. */
+/**
+ * Efecto aplicado a un clip (ADR-0017). Los parámetros pueden animarse con keyframes en tiempo de
+ * clip. [resource] es la URI del archivo que usa el efecto (la tabla de una LUT); vacío si no usa.
+ */
 @Serializable
 data class EffectInstance(
     val effectId: String,
     val params: Map<String, AnimatedValue> = emptyMap(),
-)
+    val resource: String = "",
+) {
+    fun mapAnimated(transform: (AnimatedValue) -> AnimatedValue): EffectInstance =
+        copy(params = params.mapValues { (_, value) -> transform(value) })
+}

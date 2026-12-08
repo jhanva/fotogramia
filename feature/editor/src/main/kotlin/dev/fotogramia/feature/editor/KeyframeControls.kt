@@ -52,8 +52,8 @@ internal val CURVE_PRESETS: List<Pair<String, Interpolation>> = listOf(
 )
 
 /**
- * Barra de keyframes del clip: ir al anterior, poner o quitar el del cabezal, ir al siguiente.
- * [clipTimeUs] es el cabezal en tiempo de clip; [onSeek] recibe tiempo de clip.
+ * Barra de keyframes de la transformación: ir al anterior, poner o quitar el del cabezal en las
+ * cinco propiedades, ir al siguiente. [clipTimeUs] es el cabezal en tiempo de clip.
  */
 @Composable
 internal fun KeyframeBar(
@@ -63,8 +63,31 @@ internal fun KeyframeBar(
     onCommit: (ClipTransform) -> Unit,
     onSeek: (Long) -> Unit,
 ) {
-    val times = transform.keyframeTimes.filter { it in 0..clipDurationUs }
     val onKey = transform.hasKeyframeAt(clipTimeUs)
+    KeyframeBar(
+        allTimes = transform.keyframeTimes,
+        onKey = onKey,
+        clipTimeUs = clipTimeUs,
+        clipDurationUs = clipDurationUs,
+        onToggle = { onCommit(if (onKey) transform.withoutKeyframeAt(clipTimeUs) else transform.withKeyframeAt(clipTimeUs)) },
+        onSeek = onSeek,
+    )
+}
+
+/**
+ * Barra de keyframes genérica (ADR-0016): [allTimes] son los keyframes de lo que se edita en
+ * tiempo de clip, [onKey] si hay uno en el cabezal y [onToggle] lo pone o lo quita.
+ */
+@Composable
+internal fun KeyframeBar(
+    allTimes: List<Long>,
+    onKey: Boolean,
+    clipTimeUs: Long,
+    clipDurationUs: Long,
+    onToggle: () -> Unit,
+    onSeek: (Long) -> Unit,
+) {
+    val times = allTimes.filter { it in 0..clipDurationUs }
     val previous = times.lastOrNull { it < clipTimeUs - TOLERANCE_US }
     val next = times.firstOrNull { it > clipTimeUs + TOLERANCE_US }
     Row(
@@ -75,9 +98,7 @@ internal fun KeyframeBar(
         IconButton(onClick = { previous?.let(onSeek) }, enabled = previous != null) {
             Icon(FotogramiaIcons.KeyframePrevious, contentDescription = "Keyframe anterior")
         }
-        IconButton(
-            onClick = { onCommit(if (onKey) transform.withoutKeyframeAt(clipTimeUs) else transform.withKeyframeAt(clipTimeUs)) },
-        ) {
+        IconButton(onClick = onToggle) {
             Icon(
                 if (onKey) FotogramiaIcons.KeyframeRemove else FotogramiaIcons.KeyframeAdd,
                 contentDescription = if (onKey) "Quitar keyframe" else "Añadir keyframe",
