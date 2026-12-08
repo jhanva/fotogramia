@@ -2,6 +2,41 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-08 - Fase 3, bloque E: animaciones de texto y plantillas
+
+Hecho y verificado en el S23 Ultra:
+- Animaciones de texto (ADR-0019): nueve de entrada y salida (fundido, subir, caer, deslizar,
+  zoom, rebote, máquina de escribir, palabra a palabra y barrido) con duración de 0,1 a 5 s, y
+  tres bucles (latido, flotar y parpadeo). Se componen sobre los keyframes de la transformación;
+  dividir un texto deja la entrada en la primera parte y la salida en la segunda.
+- Seis plantillas de estilo en el panel Texto (título, subtítulo, rótulo inferior, cita, neón y
+  palabra a palabra): cambian estilo, animaciones y posición y conservan el texto.
+- Plantillas de proyecto: "Guardar como plantilla" en el panel Lienzo guarda lienzo, fondo,
+  mezcla y textos sin medios (comprobado en el archivo guardado en el teléfono); la pantalla de
+  proyectos tiene una sección Plantillas para crear un proyecto desde una y borrarla.
+- `TextAnimationExportTest` (4 pruebas) mide en el export el fundido, el deslizamiento, el
+  barrido y que la máquina de escribir deja cada letra en su sitio. `TextMotionTest` (9),
+  `TemplateStoreTest` (2) y pruebas nuevas de los ViewModel en JVM. Suite instrumentada
+  completa: 52 pruebas.
+
+Corregido durante el bloque:
+- El texto semitransparente salía oscurecido: el shader de superposiciones de Media3 mezcla con
+  alfa sin premultiplicar y el bitmap de Android está premultiplicado, así que la opacidad se
+  aplicaba dos veces. `TextLayerOverlay` entrega ahora el cuadro sin premultiplicar. Afectaba
+  también a la opacidad, los bordes suavizados y la sombra del texto desde la Fase 2.
+- La máquina de escribir con texto centrado recentraba lo ya escrito: ahora se dibuja el texto
+  entero recortado hasta lo revelado.
+- Un proyecto con textos y sin video (recién creado desde una plantilla) mostraba un error de
+  vista previa: el reproductor lo trata como vacío, igual que el editor.
+
+Limitaciones conocidas: las plantillas de estilo integradas no se editan ni se amplían; palabra
+a palabra cuenta palabras separadas por espacios; la conversión a alfa sin premultiplicar copia
+el cuadro en cada cuadro con texto activo; un proyecto creado desde una plantilla no muestra sus
+textos en la timeline hasta añadir un video, y la lista de proyectos le da la duración de los
+textos; el aviso de "Plantilla guardada" aparece sobre el panel Lienzo.
+
+Siguiente paso: bloque F de la Fase 3 (export 4K, HEVC y HDR).
+
 ## 2026-12-08 - Fase 3, bloque D: mezclador de audio
 
 Hecho y verificado en el S23 Ultra:

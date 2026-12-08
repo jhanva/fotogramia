@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -65,6 +67,7 @@ import dev.fotogramia.core.designsystem.FotogramiaSpacing
 import dev.fotogramia.core.designsystem.TimeFormat
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.storage.ProjectSummary
+import dev.fotogramia.core.storage.TemplateSummary
 import dev.fotogramia.engine.model.CanvasPreset
 import dev.fotogramia.engine.model.Cover
 import java.util.Locale
@@ -99,6 +102,8 @@ fun ProjectsRoute(
         onRename = viewModel::rename,
         onDuplicate = viewModel::duplicate,
         onDelete = viewModel::delete,
+        onUseTemplate = viewModel::createFromTemplate,
+        onDeleteTemplate = viewModel::deleteTemplate,
         onMessageShown = viewModel::consumeMessage,
     )
 }
@@ -114,11 +119,14 @@ fun ProjectsScreen(
     onRename: (String, String) -> Unit,
     onDuplicate: (String) -> Unit,
     onDelete: (String) -> Unit,
+    onUseTemplate: (String) -> Unit,
+    onDeleteTemplate: (String) -> Unit,
     onMessageShown: () -> Unit,
 ) {
     var creating by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<ProjectSummary?>(null) }
     var deleting by remember { mutableStateOf<ProjectSummary?>(null) }
+    var deletingTemplate by remember { mutableStateOf<TemplateSummary?>(null) }
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(state.message) {
@@ -162,6 +170,11 @@ fun ProjectsScreen(
             ) {
                 item(key = "inicio") {
                     StartSection(onPick = { preset -> onCreate(state.suggestedName, preset) })
+                }
+                if (state.templates.isNotEmpty()) {
+                    item(key = "plantillas") {
+                        TemplateSection(state.templates, onUse = onUseTemplate, onDelete = { deletingTemplate = it })
+                    }
                 }
                 if (state.projects.isEmpty()) {
                     item(key = "vacio") { EmptyState() }
@@ -221,6 +234,52 @@ fun ProjectsScreen(
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancelar") } },
         )
+    }
+    deletingTemplate?.let { template ->
+        AlertDialog(
+            onDismissRequest = { deletingTemplate = null },
+            title = { Text("Eliminar plantilla") },
+            text = { Text("Se eliminará la plantilla \"${template.name}\". Los proyectos creados con ella no cambian.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    deletingTemplate = null
+                    onDeleteTemplate(template.id)
+                }) { Text("Eliminar", color = FotogramiaColors.Negative) }
+            },
+            dismissButton = { TextButton(onClick = { deletingTemplate = null }) { Text("Cancelar") } },
+        )
+    }
+}
+
+/** Plantillas guardadas (ADR-0019): tocar una crea un proyecto nuevo con su estructura y lo abre. */
+@Composable
+private fun TemplateSection(templates: List<TemplateSummary>, onUse: (String) -> Unit, onDelete: (TemplateSummary) -> Unit) {
+    Column(Modifier.padding(top = FotogramiaSpacing.md), verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
+        Text("Plantillas", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
+            templates.forEach { template ->
+                Row(
+                    Modifier
+                        .background(FotogramiaColors.Surface, RoundedCornerShape(FotogramiaShapes.cornerMedium))
+                        .clickable { onUse(template.id) }
+                        .padding(start = FotogramiaSpacing.md, top = FotogramiaSpacing.xs, bottom = FotogramiaSpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column {
+                        Text(template.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val texts = if (template.textClipCount == 1) "1 texto" else "${template.textClipCount} textos"
+                        Text(
+                            "${template.canvasWidth}×${template.canvasHeight} · $texts",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = FotogramiaColors.TextSecondary,
+                        )
+                    }
+                    IconButton(onClick = { onDelete(template) }) {
+                        Icon(FotogramiaIcons.Delete, contentDescription = "Eliminar plantilla ${template.name}", tint = FotogramiaColors.TextSecondary)
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -68,12 +68,15 @@ sealed interface EditCommand {
                     sourceDurationUs = sourceOffset,
                     speedRamp = clip.speedRamp?.slice(0f, fraction),
                     fadeOutUs = 0,
+                    // Como los fundidos: la entrada del texto queda en la primera parte y la salida en la segunda.
+                    text = clip.text?.copy(animationOut = null),
                 )
                 // Los keyframes son tiempo de clip: la segunda parte los ve corridos (ADR-0016).
                 val second = clip.copy(
                     id = newClipId,
                     timelineStartUs = clip.timelineStartUs + first.timelineDurationUs,
                     fadeInUs = 0,
+                    text = clip.text?.copy(animationIn = null),
                     sourceStartUs = if (clip.reversed) clip.sourceStartUs else clip.sourceStartUs + sourceOffset,
                     sourceDurationUs = rest,
                     speedRamp = clip.speedRamp?.slice(fraction, 1f),

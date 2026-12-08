@@ -12,6 +12,7 @@ import dev.fotogramia.engine.model.MediaKind
 import dev.fotogramia.engine.model.MediaRef
 import dev.fotogramia.engine.model.Project
 import dev.fotogramia.engine.model.TextSpec
+import dev.fotogramia.engine.model.TextTemplate
 import dev.fotogramia.engine.model.Track
 import dev.fotogramia.engine.model.TrackKind
 import dev.fotogramia.engine.model.edit.MainTrack.MIN_CLIP_DURATION_US
@@ -146,6 +147,19 @@ data class SetText(val clipId: String, val spec: TextSpec) : EditCommand {
     override fun apply(project: Project): Project = project.updateClip(clipId) { clip ->
         if (clip.text == null) throw EditException("El clip no es de texto")
         clip.copy(text = spec)
+    }
+}
+
+/**
+ * Aplica una plantilla de estilo (ADR-0019): estilo, animaciones y posición; conserva el texto y
+ * el resto de la transformación.
+ */
+data class ApplyTextTemplate(val clipId: String, val template: TextTemplate) : EditCommand {
+    override val label = "Plantilla de texto"
+
+    override fun apply(project: Project): Project = project.updateClip(clipId) { clip ->
+        val text = clip.text ?: throw EditException("El clip no es de texto")
+        clip.copy(text = template.applyTo(text.content), transform = template.place(clip.transform))
     }
 }
 
