@@ -5,7 +5,7 @@ import java.io.File
 
 /**
  * Archivos derivados de un medio que el editor guarda dentro del proyecto (ADR-0015): cuadros
- * congelados y proxies invertidos. Nunca modifica el medio original.
+ * congelados, proxies invertidos y copias de recursos como las LUT. Nunca modifica el original.
  */
 interface MediaDerivatives {
     /** Guarda en [output] (PNG) el cuadro de [media] en [sourceUs]; devuelve ancho y alto. */
@@ -13,4 +13,7 @@ interface MediaDerivatives {
 
     /** Genera en [output] el proxy invertido de [media] completo; [onProgress] recibe de 0 a 100. */
     suspend fun buildReversed(media: MediaRef, output: File, onProgress: (Int) -> Unit)
+
+    /** Copia en [output] el archivo de [uri] (por ejemplo, una LUT importada) y devuelve su texto. */
+    suspend fun copyText(uri: String, output: File): String
 }

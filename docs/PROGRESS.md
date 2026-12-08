@@ -2,6 +2,38 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-08 - Fase 3, bloque C: catálogo de efectos, LUT .cube y modos de fusión
+
+Hecho y verificado en el S23 Ultra:
+- Catálogo de 16 efectos con manifiestos en `engine:model` y un shader por efecto en los assets
+  de `engine:rendering` (ADR-0017). Color: brillo, contraste, saturación, exposición,
+  temperatura, tinte, blanco y negro, sepia e invertir. Estilo: viñeta, pixelado, grano,
+  aberración cromática, nitidez, posterizar y desenfoque. Los parámetros en píxeles escalan con
+  la resolución.
+- Parámetros con keyframes en el cabezal, como Transformar. Dividir, recortar, cambiar la
+  velocidad y congelar conservan la animación con el mismo código que Transformar
+  (`EffectCatalogTest` cubre dividir y unir).
+- LUT `.cube`: se importa con el selector de documentos, se copia al proyecto y se valida con un
+  lector propio (tablas 3D de 2 a 65 puntos); intensidad animable.
+- Modos de fusión en imágenes de una pista de capas: Multiplicar, Trama, Superponer, Luz suave,
+  Oscurecer, Aclarar, Sumar y Diferencia. La imagen fusionada se dibuja encima de todas las capas
+  de video y no admite efectos, máscara ni clave.
+- Panel Efectos con pestañas Color, Estilo, LUT y Fusión, lista ordenada de efectos aplicados y
+  editor de parámetros.
+- `EffectCatalogExportTest` (5 pruebas) exporta cada efecto y lo compara con su fórmula en
+  Kotlin; `EffectCatalogTest` (7 pruebas JVM). Suite instrumentada completa: 42 pruebas.
+
+Corregido durante el bloque:
+- El grano con `mediump` y un hash con `sin()` daba ruido casi constante en la GPU del S23 y
+  desplazaba la media 63 niveles. Ahora usa `highp` y un hash aritmético.
+
+Limitaciones conocidas: los modos de fusión no se aplican a capas de video (Media3 1.11.1 no
+permite cambiar el programa del compositor, ver RESEARCH); con la reproducción en pausa, al abrir
+o cerrar un panel el visor puede mostrar el último cuadro con el tamaño anterior hasta que se
+reproduce o se mueve el cabezal.
+
+Siguiente paso: bloque D de la Fase 3 (mezclador de audio).
+
 ## 2026-12-08 - Fase 3, bloque B: keyframes con editor de curvas
 
 Hecho y verificado en el S23 Ultra:

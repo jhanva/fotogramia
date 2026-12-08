@@ -276,3 +276,16 @@ Hallazgos de la Fase 3, bloque B (medidos en el S23 con `KeyframeExportTest`):
 - Con `setSpeed`, los efectos de video reciben marcas de tiempo ya cambiadas de velocidad (tiempo
   de proyecto): la base `timelineStartUs` del clip sirve para evaluar los keyframes también a 2x y
   en un clip invertido.
+
+Hallazgos de la Fase 3, bloque C (Media3 1.11.1, leídos con `javap` y medidos en el S23):
+- Los modos de fusión no se pueden aplicar a capas de video: `DefaultCompositorGlProgram` es
+  interno y fija la mezcla alfa normal, `Transformer.Builder` no expone una fábrica de grafo de
+  video y solo `CompositionPlayer.Builder.setVideoGraphFactory` existe. Por eso la fusión se
+  limita a imágenes, dibujadas como efecto de composición sobre la salida del compositor
+  (ADR-0017).
+- Con `precision mediump float`, un hash de ruido basado en `sin()` de coordenadas de píxel
+  queda casi constante en la GPU del S23 y desplazó la media del grano 63 niveles. Los shaders
+  con ruido usan `highp` y un hash aritmético sin `sin()`.
+- Las LUT se suben como un atlas 2D RGBA8 de cortes azules con `GL_LINEAR`; la interpolación
+  entre cortes se hace en el shader. Con una tabla de gamma de 9 puntos el export queda dentro
+  de la tolerancia de 12 niveles de la prueba respecto de la interpolación trilineal en Kotlin.

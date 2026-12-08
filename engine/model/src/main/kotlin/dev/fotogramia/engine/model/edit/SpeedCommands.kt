@@ -31,7 +31,8 @@ data class SetSpeed(
         return project.updateClip(clipId) {
             val resized = it.copy(speed = speed, speedRamp = ramp, keepPitch = keepPitch)
             // La animación se estira con el contenido (ADR-0016).
-            val retimed = resized.copy(transform = it.transform.scaledTime(resized.timelineDurationUs.toDouble() / it.timelineDurationUs))
+            val factor = resized.timelineDurationUs.toDouble() / it.timelineDurationUs
+            val retimed = resized.mapAnimation { value -> value.scaledTime(factor) }
             if (retimed.timelineDurationUs < MIN_CLIP_DURATION_US) throw EditException("El clip quedaría demasiado corto")
             retimed.copy(
                 fadeInUs = minOf(it.fadeInUs, retimed.timelineDurationUs / 2),
@@ -98,7 +99,7 @@ data class FreezeFrame(
                 sourceStartUs = 0,
                 sourceDurationUs = durationUs,
                 transform = clip.transform.frozenAt(offset),
-                effects = clip.effects,
+                effects = clip.effects.map { e -> e.mapAnimated { it.frozenAt(offset) } },
                 mask = clip.mask,
                 key = clip.key,
             )

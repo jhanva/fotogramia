@@ -17,7 +17,10 @@ import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
+import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Background
+import dev.fotogramia.engine.model.BlendMode
+import dev.fotogramia.engine.model.EffectCatalog
 import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.GainEnvelope
 import dev.fotogramia.engine.model.MediaKind
@@ -28,7 +31,9 @@ import dev.fotogramia.engine.model.Track
 import dev.fotogramia.engine.model.TrackKind
 import dev.fotogramia.engine.model.TransitionType
 import dev.fotogramia.engine.rendering.BackgroundFillEffect
-import dev.fotogramia.engine.rendering.KeyframedBrightnessEffect
+import dev.fotogramia.engine.rendering.BlendedImageEffect
+import dev.fotogramia.engine.rendering.CatalogEffect
+import dev.fotogramia.engine.rendering.LutEffect
 import dev.fotogramia.engine.rendering.LayerTransformation
 import dev.fotogramia.engine.rendering.MatteEffect
 import dev.fotogramia.engine.rendering.OpacityEffect
@@ -62,8 +67,8 @@ class CompiledComposition(
 @UnstableApi
 object CompositionCompiler {
 
-    const val EFFECT_BRIGHTNESS = "brightness"
-    const val PARAM_AMOUNT = "amount"
+    const val EFFECT_BRIGHTNESS = EffectCatalog.BRIGHTNESS
+    const val PARAM_AMOUNT = EffectCatalog.AMOUNT
 
     /** Desenfoque de referencia para un lienzo de 1080 de lado corto; se escala con la resolución. */
     private const val BLUR_REFERENCE_SIDE = 1080f
@@ -75,7 +80,11 @@ object CompositionCompiler {
             throw CompilationException("Falta el proxy invertido del clip ${it.id}")
         }
         val total = project.durationUs
-        val videoTracks = project.tracks.filter { it.kind == TrackKind.VIDEO && !it.hidden && it.clips.isNotEmpty() }
+        // Las imágenes con fusión no entran en el compositor: se dibujan sobre su salida (ADR-0017).
+        val videoTracks = project.tracks
+            .filter { it.kind == TrackKind.VIDEO && !it.hidden }
+            .map { track -> track.copy(clips = track.clips.filter { it.blendMode == BlendMode.NORMAL }) }
+            .filter { it.clips.isNotEmpty() }
         if (videoTracks.isEmpty()) throw CompilationException("No hay clips de video visibles")
         val main = project.mainTrack?.takeIf { it in videoTracks }
 
@@ -217,7 +226,7 @@ object CompositionCompiler {
     private fun foregroundEffects(project: Project, part: LaneSegment.Part, layout: LaneLayout): List<Effect> = buildList {
         val clip = part.clip
         val base = effectPtsBase(clip)
-        addAll(colorEffects(clip))
+        addAll(colorEffects(project, clip))
         addAll(sourceGeometry(clip))
         if (clip.mask != null || clip.key != null) add(MatteEffect(clip.mask, clip.key))
         add(Presentation.createForWidthAndHeight(project.canvas.width, project.canvas.height, Presentation.LAYOUT_SCALE_TO_FIT))
@@ -231,7 +240,7 @@ object CompositionCompiler {
     /** Fondo desenfocado: el mismo clip ampliado hasta cubrir el lienzo, sin transformación. */
     private fun backdropEffects(project: Project, part: LaneSegment.Part, layout: LaneLayout, sigma: Float): List<Effect> = buildList {
         val clip = part.clip
-        addAll(colorEffects(clip))
+        addAll(colorEffects(project, clip))
         addAll(sourceGeometry(clip))
         add(Presentation.createForWidthAndHeight(project.canvas.width, project.canvas.height, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP))
         val side = minOf(project.canvas.width, project.canvas.height)
@@ -254,14 +263,27 @@ object CompositionCompiler {
         }
     }
 
-    private fun colorEffects(clip: Clip): List<Effect> = clip.effects.map { instance ->
-        when (instance.effectId) {
-            EFFECT_BRIGHTNESS -> KeyframedBrightnessEffect(
-                amount = instance.params[PARAM_AMOUNT]
-                    ?: throw CompilationException("El brillo necesita el parámetro $PARAM_AMOUNT"),
-                clipPtsStartUs = effectPtsBase(clip),
+    /**
+     * Efectos del catálogo en el orden del clip (ADR-0017), en coordenadas del medio. El radio del
+     * desenfoque se escala como el de los demás parámetros en píxeles: referidos a 1080 de lado corto.
+     */
+    private fun colorEffects(project: Project, clip: Clip): List<Effect> = clip.effects.map { instance ->
+        val manifest = EffectCatalog.manifest(instance.effectId)
+            ?: throw CompilationException("Efecto desconocido: ${instance.effectId}")
+        val base = effectPtsBase(clip)
+        when (manifest.id) {
+            EffectCatalog.LUT -> LutEffect(
+                instance.resource,
+                instance.params[EffectCatalog.INTENSITY] ?: AnimatedValue.of(1f),
+                base,
             )
-            else -> throw CompilationException("Efecto desconocido: ${instance.effectId}")
+            EffectCatalog.BLUR -> {
+                val sigma = instance.params["sigma"]?.constant ?: manifest.param("sigma")!!.default
+                val media = project.mediaById(clip.mediaId)
+                val side = media?.let { minOf(it.width, it.height) }?.takeIf { it > 0 } ?: BLUR_REFERENCE_SIDE.toInt()
+                GaussianBlur(sigma * side / BLUR_REFERENCE_SIDE)
+            }
+            else -> CatalogEffect(manifest, instance.params, base)
         }
     }
 
@@ -317,7 +339,7 @@ object CompositionCompiler {
         return builder.build()
     }
 
-    /** Fondo (debajo de todo) y texto (encima de todo), aplicados a la salida del compositor. */
+    /** Fondo (debajo de todo), imágenes con fusión y texto (encima de todo), sobre la salida del compositor. */
     private fun compositionEffects(project: Project): List<Effect> = buildList {
         when (val background = project.background) {
             // Siempre se rellena: el codificador descarta el alfa sin mezclarlo, y un clip con
@@ -326,6 +348,14 @@ object CompositionCompiler {
             is Background.Gradient -> add(BackgroundFillEffect(background.startColor, background.endColor, background.angleDegrees))
             is Background.Blur -> Unit
         }
+        // Imágenes con fusión, de la pista inferior a la superior, encima de todo el video.
+        project.tracks
+            .filter { it.kind == TrackKind.VIDEO && !it.hidden }
+            .flatMap { track -> track.clips.filter { it.blendMode != BlendMode.NORMAL } }
+            .forEach { clip ->
+                val media = project.mediaById(clip.mediaId) ?: throw CompilationException("Medio faltante: ${clip.mediaId}")
+                add(BlendedImageEffect(media.uri, clip.blendMode, clip.transform, clip.timelineStartUs, clip.timelineEndUs))
+            }
         val texts = project.tracks
             .filter { it.kind == TrackKind.TEXT && !it.hidden }
             .flatMap { track -> track.clips }

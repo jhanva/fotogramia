@@ -69,6 +69,7 @@ sealed interface EditCommand {
                     speedRamp = clip.speedRamp?.slice(0f, fraction),
                     fadeOutUs = 0,
                 )
+                // Los keyframes son tiempo de clip: la segunda parte los ve corridos (ADR-0016).
                 val second = clip.copy(
                     id = newClipId,
                     timelineStartUs = clip.timelineStartUs + first.timelineDurationUs,
@@ -77,9 +78,7 @@ sealed interface EditCommand {
                     sourceDurationUs = rest,
                     speedRamp = clip.speedRamp?.slice(fraction, 1f),
                     transitionIn = null,
-                    // Los keyframes son tiempo de clip: la segunda parte los ve corridos (ADR-0016).
-                    transform = clip.transform.shifted(-first.timelineDurationUs),
-                )
+                ).animationShifted(-first.timelineDurationUs)
                 clips.take(index) + first + second + clips.drop(index + 1)
             }
         }
@@ -127,8 +126,7 @@ sealed interface EditCommand {
                     timelineStartUs = start,
                     sourceStartUs = sourceStartUs,
                     sourceDurationUs = sourceDurationUs,
-                    transform = it.transform.shifted(keyShift),
-                )
+                ).animationShifted(keyShift)
                 trimmed.copy(fadeInUs = minOf(it.fadeInUs, trimmed.timelineDurationUs / 2), fadeOutUs = minOf(it.fadeOutUs, trimmed.timelineDurationUs / 2))
             }
         }
@@ -196,9 +194,10 @@ sealed interface EditCommand {
                 val continuous = if (first.reversed) second.sourceEndUs == first.sourceStartUs else first.sourceEndUs == second.sourceStartUs
                 val joinable = first.mediaId == second.mediaId && continuous && first.reversed == second.reversed &&
                     first.speed == second.speed && (first.speedRamp == null) == (second.speedRamp == null) &&
-                    first.keepPitch == second.keepPitch && second.transitionIn == null && second.effects == first.effects &&
+                    first.keepPitch == second.keepPitch && second.transitionIn == null &&
                     // Tras dividir, la segunda parte tiene la animación corrida (ADR-0016).
-                    first.transform == second.transform.shifted(first.timelineDurationUs) && first.volume == second.volume &&
+                    second.animationShifted(first.timelineDurationUs).let { it.transform == first.transform && it.effects == first.effects } &&
+                    first.volume == second.volume &&
                     first.mask == second.mask && first.key == second.key
                 if (!joinable) throw EditException("Solo se unen partes continuas del mismo medio")
                 val total = first.sourceDurationUs + second.sourceDurationUs

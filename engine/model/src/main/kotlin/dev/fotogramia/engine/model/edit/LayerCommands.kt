@@ -1,5 +1,6 @@
 package dev.fotogramia.engine.model.edit
 
+import dev.fotogramia.engine.model.BlendMode
 import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.Canvas
 import dev.fotogramia.engine.model.Clip
@@ -129,6 +130,10 @@ data class SetMatte(val clipId: String, val mask: ClipMask?, val key: ClipKey?) 
     override fun apply(project: Project): Project {
         val track = project.trackOf(clipId)
         if (track.kind != TrackKind.VIDEO) throw EditException("Solo los clips de video admiten máscara")
+        if (mask != null || key != null) {
+            val clip = track.clips.first { it.id == clipId }
+            if (clip.blendMode != BlendMode.NORMAL) throw EditException("Una imagen con fusión no admite máscara ni clave")
+        }
         return project.updateClip(clipId) { it.copy(mask = mask, key = key) }
     }
 }

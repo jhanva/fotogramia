@@ -679,10 +679,10 @@ internal fun clipLabel(clip: Clip): String {
     return parts.joinToString(" · ")
 }
 
-/** Rombos de los keyframes del clip seleccionado, en el borde superior (ADR-0016). */
+/** Rombos de los keyframes del clip seleccionado (transformación y efectos), en el borde superior. */
 private fun DrawScope.drawClipKeyframes(g: TimelineGeometry, clip: Clip, top: Float) {
     val y = top + 8.dp.toPx()
-    for (time in clip.transform.keyframeTimes) {
+    for (time in clip.keyframeTimes) {
         if (time !in 0..clip.timelineDurationUs) continue
         drawKeyframeDiamond(Offset(g.xOf(clip.timelineStartUs + time), y), 5.dp.toPx(), FotogramiaColors.Accent, Color.Black)
     }

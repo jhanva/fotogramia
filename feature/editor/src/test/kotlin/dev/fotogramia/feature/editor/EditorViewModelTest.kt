@@ -278,4 +278,6 @@ private class UnusedDerivatives : dev.fotogramia.core.media.MediaDerivatives {
 
     override suspend fun buildReversed(media: dev.fotogramia.engine.model.MediaRef, output: java.io.File, onProgress: (Int) -> Unit) =
         error("No se usa en estas pruebas")
+
+    override suspend fun copyText(uri: String, output: java.io.File): String = error("No se usa en estas pruebas")
 }
