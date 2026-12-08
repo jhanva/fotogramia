@@ -24,3 +24,4 @@ sustituya; no se reescribe.
 | [0017](0017-catalogo-de-efectos-lut-y-fusion.md) | Catálogo de efectos, LUT .cube y modos de fusión | Aceptada |
 | [0018](0018-mezclador-de-audio.md) | Mezclador de audio | Aceptada |
 | [0019](0019-animaciones-de-texto-y-plantillas.md) | Animaciones de texto y plantillas | Aceptada |
+| [0020](0020-export-4k-hevc-y-hdr.md) | Export 4K, HEVC y HDR | Aceptada |

@@ -50,6 +50,22 @@ object DeviceCodecs {
         return DeviceCodecReport(encoders, decoders)
     }
 
+    /**
+     * Algún codificador de [mimeType] admite [width] x [height] a [frameRate] (en cualquier
+     * orientación); con [hdr], solo los que tienen `FEATURE_HdrEditing` (ADR-0020).
+     */
+    fun canEncode(mimeType: String, width: Int, height: Int, frameRate: Double, hdr: Boolean = false): Boolean =
+        MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+            if (!info.isEncoder || info.supportedTypes.none { it.equals(mimeType, ignoreCase = true) }) return@any false
+            val capabilities = info.getCapabilitiesForType(mimeType)
+            if (hdr && !hdrEditing(capabilities)) return@any false
+            val video = capabilities.videoCapabilities ?: return@any false
+            video.areSizeAndRateSupported(width, height, frameRate) || video.areSizeAndRateSupported(height, width, frameRate)
+        }
+
+    private fun hdrEditing(capabilities: MediaCodecInfo.CodecCapabilities): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && capabilities.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_HdrEditing)
+
     private fun describe(info: MediaCodecInfo, mime: String): VideoCodecSupport {
         val capabilities = info.getCapabilitiesForType(mime)
         val video = capabilities.videoCapabilities
@@ -58,8 +74,7 @@ object DeviceCodecs {
                 video.areSizeAndRateSupported(width, height, fps) ||
                     video.areSizeAndRateSupported(height, width, fps)
                 )
-        val hdrEditing = info.isEncoder && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            capabilities.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_HdrEditing)
+        val hdrEditing = info.isEncoder && hdrEditing(capabilities)
         return VideoCodecSupport(
             mimeType = mime,
             codecName = info.name,

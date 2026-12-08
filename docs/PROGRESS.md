@@ -2,6 +2,35 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-08 - Fase 3, bloque F: export 4K, HEVC y HDR
+
+Hecho y verificado en el S23 Ultra:
+- Pantalla de export con resolución (720p, 1080p, 1440p y 4K, solo las que admite el
+  codificador), códec, calidad Normal o Alta con tasa de bits explícita y, si el proyecto tiene
+  videos HDR, "Conservar HDR" (ADR-0020).
+- El export compila el proyecto con el lienzo al tamaño de salida: texto, desenfoque y máscaras
+  se dibujan a la resolución final.
+- HDR: sin marcar se convierte a SDR de forma explícita; marcado sale en HEVC de 10 bits con
+  `c2.qti.hevc.encoder.hdr` (comprobado en el teléfono: un export 4K de un clip HLG sintético
+  sale con BT.2020 y transferencia HLG). `HdrPolicy` explica por qué un montaje no puede
+  conservar HDR y el motor lo comprueba antes de empezar.
+- `ExportResolutionTest` (4K HEVC y 720p H.264 con capa, fondo y texto en su sitio) y
+  `HdrExportTest` (5 pruebas con un clip HLG de 10 bits generado en el dispositivo). En JVM,
+  `ExportFormatTest`, `HdrPolicyTest` y `ExportPlanningTest`. Suite instrumentada completa:
+  59 pruebas.
+
+Hallazgos:
+- Con varias secuencias, Media3 rellena los huecos con cuadros SDR que en modo HDR lanzan una
+  excepción en otro hilo y cierran el proceso; el texto y las imágenes SDR hacen fallar el
+  export HDR. De ahí las reglas de `HdrPolicy`.
+
+Limitaciones conocidas: conservar HDR solo sirve para montajes de un carril de videos HDR sin
+texto, capas, transiciones ni efectos de color; la vista previa sigue el comportamiento por
+defecto de Media3 con medios HDR; la frecuencia de salida es la del lienzo; faltan export solo
+audio y presets para redes.
+
+Siguiente paso: cierre de la Fase 3 (versión y revisión de conjunto) antes de la Fase 4.
+
 ## 2026-12-08 - Fase 3, bloque E: animaciones de texto y plantillas
 
 Hecho y verificado en el S23 Ultra:

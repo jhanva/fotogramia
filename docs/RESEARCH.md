@@ -191,6 +191,13 @@ Hallazgos de las pruebas:
 - Codificadores por hardware del S23 Ultra: `c2.qti.avc.encoder` y `c2.qti.hevc.encoder` hasta
   4K60; `c2.qti.hevc.encoder.hdr` es el único con `FEATURE_HdrEditing`. AV1 y VP9 solo por
   software.
+- HDR con Media3 1.11.1 en el S23 (bloque F, ADR-0020): conservar HLG funciona con un solo carril
+  de video HDR, también con escala, máscara y efectos propios. Con varias secuencias, los cuadros
+  SDR de relleno de los huecos lanzan `IllegalArgumentException` ("SDR to HDR tonemapping is not
+  supported") en otro hilo y cierran el proceso; el texto (`CanvasOverlay`) y las imágenes SDR
+  hacen fallar el export.
+- El shader de superposiciones de Media3 mezcla con alfa sin premultiplicar, pero los bitmaps de
+  Android están premultiplicados (bloque E, ADR-0019).
 - El emparejamiento por depuración inalámbrica crea dos transportes adb para el mismo teléfono;
   Gradle falla con dos. Se deja uno solo con `adb disconnect <ip:puerto>`.
 

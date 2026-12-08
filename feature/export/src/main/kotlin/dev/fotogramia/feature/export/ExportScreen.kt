@@ -8,6 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,6 +42,7 @@ import dev.fotogramia.core.designsystem.FotogramiaIcons
 import dev.fotogramia.core.designsystem.FotogramiaShapes
 import dev.fotogramia.core.designsystem.FotogramiaSpacing
 import dev.fotogramia.core.designsystem.TimeFormat
+import dev.fotogramia.engine.export.ExportQuality
 import dev.fotogramia.engine.export.VideoCodec
 import java.util.Locale
 
@@ -55,6 +58,9 @@ fun ExportRoute(onBack: () -> Unit, viewModel: ExportViewModel = hiltViewModel()
         otherExportRunning = viewModel.otherExportRunning,
         onBack = onBack,
         onSelectCodec = viewModel::selectCodec,
+        onSelectResolution = viewModel::selectResolution,
+        onSelectQuality = viewModel::selectQuality,
+        onKeepHdr = viewModel::setKeepHdr,
         onStart = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -91,6 +97,9 @@ fun ExportScreen(
     otherExportRunning: Boolean,
     onBack: () -> Unit,
     onSelectCodec: (VideoCodec) -> Unit,
+    onSelectResolution: (Int) -> Unit,
+    onSelectQuality: (ExportQuality) -> Unit,
+    onKeepHdr: (Boolean) -> Unit,
     onStart: () -> Unit,
     onCancel: () -> Unit,
     onShare: (ExportJobState.Succeeded) -> Unit,
@@ -115,27 +124,17 @@ fun ExportScreen(
                 verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.xs),
             ) {
                 Text(summary.name, style = MaterialTheme.typography.titleMedium)
+                val (outWidth, outHeight) = state.outputSize ?: (summary.width to summary.height)
                 Text(
-                    "${TimeFormat.duration(summary.durationUs)} · ${summary.width}×${summary.height} · ${String.format(Locale.ROOT, "%.0f", summary.frameRate)} fps",
+                    "${TimeFormat.duration(summary.durationUs)} · ${outWidth}×${outHeight} · ${String.format(Locale.ROOT, "%.0f", summary.frameRate)} fps${if (state.keepHdr) " · HDR" else ""}",
                     color = FotogramiaColors.TextSecondary,
                 )
-                Text("${if (summary.hasAudio) "MP4 con audio AAC" else "MP4 sin audio"} · tamaño estimado hasta ${ExportPlanning.formatBytes(summary.estimatedBytes)}", color = FotogramiaColors.TextSecondary)
+                Text("${if (summary.hasAudio) "MP4 con audio AAC" else "MP4 sin audio"} · tamaño estimado hasta ${ExportPlanning.formatBytes(state.estimatedBytes)}", color = FotogramiaColors.TextSecondary)
             }
 
             when (val job = state.job) {
                 ExportJobState.Idle -> {
-                    if (state.codecs.size > 1) {
-                        Text("Códec de video", style = MaterialTheme.typography.labelLarge)
-                        Row(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
-                            state.codecs.forEach { codec ->
-                                FilterChip(
-                                    selected = codec == state.codec,
-                                    onClick = { onSelectCodec(codec) },
-                                    label = { Text(if (codec == VideoCodec.H264) "H.264 (más compatible)" else "HEVC (más ligero)") },
-                                )
-                            }
-                        }
-                    }
+                    ExportOptions(state, onSelectCodec, onSelectResolution, onSelectQuality, onKeepHdr)
                     if (otherExportRunning) {
                         Text("Ya hay otra exportación en curso. Espera a que termine.", color = FotogramiaColors.TextSecondary)
                     }
@@ -181,6 +180,62 @@ fun ExportScreen(
                 }
             }
             Spacer(Modifier.height(FotogramiaSpacing.sm))
+        }
+    }
+}
+
+/** Resolución, códec, calidad y HDR (ADR-0020). Solo se ofrece lo que el dispositivo codifica. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExportOptions(
+    state: ExportUiState,
+    onSelectCodec: (VideoCodec) -> Unit,
+    onSelectResolution: (Int) -> Unit,
+    onSelectQuality: (ExportQuality) -> Unit,
+    onKeepHdr: (Boolean) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.xs)) {
+        if (state.resolutions.size > 1) {
+            Text("Resolución", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
+                state.resolutions.forEach { side ->
+                    FilterChip(selected = side == state.shortSide, onClick = { onSelectResolution(side) }, label = { Text(ExportPlanning.resolutionLabel(side)) })
+                }
+            }
+        }
+        if (state.codecs.size > 1) {
+            Text("Códec de video", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
+                state.codecs.forEach { codec ->
+                    FilterChip(
+                        selected = codec == state.codec,
+                        enabled = !state.keepHdr || codec == VideoCodec.HEVC,
+                        onClick = { onSelectCodec(codec) },
+                        label = { Text(if (codec == VideoCodec.H264) "H.264 (más compatible)" else "HEVC (más ligero)") },
+                    )
+                }
+            }
+        }
+        Text("Calidad", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
+            ExportQuality.entries.forEach { quality ->
+                FilterChip(selected = quality == state.quality, onClick = { onSelectQuality(quality) }, label = { Text(quality.label) })
+            }
+        }
+        state.hdr?.let { hdr ->
+            Text("HDR", style = MaterialTheme.typography.labelLarge)
+            FilterChip(
+                selected = state.keepHdr,
+                enabled = hdr.blocker == null,
+                onClick = { onKeepHdr(!state.keepHdr) },
+                label = { Text("Conservar HDR") },
+            )
+            Text(
+                hdr.blocker?.let { "$it: se exportará en SDR." }
+                    ?: if (state.keepHdr) "HEVC de 10 bits con el color HDR de los videos." else "Sin marcar, los videos HDR se convierten a SDR.",
+                style = MaterialTheme.typography.bodySmall,
+                color = FotogramiaColors.TextSecondary,
+            )
         }
     }
 }
