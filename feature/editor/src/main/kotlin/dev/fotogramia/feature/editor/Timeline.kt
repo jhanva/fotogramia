@@ -532,7 +532,7 @@ private fun DrawScope.drawClip(
             val tx = g.xOf(clip.timelineStartUs + transition.durationUs)
             drawRect(FotogramiaColors.Accent.copy(alpha = 0.35f), Offset(x0, top), Size(tx - x0, height))
         }
-        val label = if (missing) "Falta el medio" else durationLabel(clip.timelineDurationUs)
+        val label = if (missing) "Falta el medio" else clipLabel(clip)
         val layout = textMeasurer.measure(label, TextStyle(color = Color.White, fontSize = 10.sp))
         if (layout.size.width + 8.dp.toPx() < x1 - x0) {
             drawRect(Color.Black.copy(alpha = 0.55f), Offset(x0 + 4.dp.toPx(), top + height - layout.size.height - 6.dp.toPx()), Size(layout.size.width + 6.dp.toPx(), layout.size.height + 2.dp.toPx()))
@@ -628,7 +628,7 @@ private fun DrawScope.drawLaneClip(
             missing -> "Falta el medio"
             clip.text != null -> clip.text!!.content.lineSequence().firstOrNull().orEmpty()
             track.kind == TrackKind.AUDIO -> "Audio"
-            else -> durationLabel(clip.timelineDurationUs)
+            else -> clipLabel(clip)
         }
         val layout = textMeasurer.measure(label, TextStyle(color = Color.White, fontSize = 10.sp), maxLines = 1)
         if (peaks == null) drawText(layout, topLeft = Offset(labelX, top + (height - layout.size.height) / 2))
@@ -665,3 +665,14 @@ private fun DrawScope.drawAddButton(rect: Rect) {
 }
 
 private fun durationLabel(us: Long): String = String.format(Locale.ROOT, "%.1f s", us / 1_000_000.0)
+
+/** Duración del clip con su velocidad o curva y la reversa, si las tiene (ADR-0015). */
+internal fun clipLabel(clip: Clip): String {
+    val parts = mutableListOf(durationLabel(clip.timelineDurationUs))
+    when {
+        clip.speedRamp != null -> parts += "curva"
+        clip.speed != 1.0 -> parts += String.format(Locale.ROOT, "%.1fx", clip.speed)
+    }
+    if (clip.reversed) parts += "reversa"
+    return parts.joinToString(" · ")
+}

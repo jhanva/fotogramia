@@ -59,4 +59,26 @@ class TimelineGeometryTest {
         assertThat(dropIndex(clips, "c", 500_000)).isEqualTo(0)
         assertThat(dropIndex(clips, "a", 3_500_000)).isEqualTo(1)
     }
+
+    @Test
+    fun `con velocidad el recorte convierte el arrastre y las miniaturas siguen la fuente`() {
+        val fast = Clip("a", "v", timelineStartUs = 0, sourceStartUs = 0, sourceDurationUs = 8_000_000, speed = 2.0)
+        // Arrastrar 1 s de timeline recorta 2 s de fuente.
+        assertThat(trimmedRange(fast, video, TrimEdge.START, 1_000_000)).isEqualTo(2_000_000L to 6_000_000L)
+        assertThat(trimmedRange(fast, video, TrimEdge.END, -1_000_000)).isEqualTo(0L to 6_000_000L)
+        val tiles = geometry.tiles(fast, video, tileWidthPx = 100f, marginPx = 0f)
+        assertThat(tiles[1].sourceUs).isEqualTo(2_000_000)
+    }
+
+    @Test
+    fun `en reversa el borde izquierdo recorta el final de la fuente`() {
+        val reversed = Clip("a", "v", timelineStartUs = 0, sourceStartUs = 2_000_000, sourceDurationUs = 6_000_000, reversed = true)
+        assertThat(trimmedRange(reversed, video, TrimEdge.START, 1_000_000)).isEqualTo(2_000_000L to 5_000_000L)
+        assertThat(trimmedRange(reversed, video, TrimEdge.END, -1_000_000)).isEqualTo(3_000_000L to 5_000_000L)
+        // Alargar por la izquierda queda dentro del medio.
+        assertThat(trimmedRange(reversed, video, TrimEdge.START, -5_000_000)).isEqualTo(2_000_000L to 8_000_000L)
+        val tiles = geometry.tiles(reversed, video, tileWidthPx = 100f, marginPx = 0f)
+        assertThat(tiles[0].sourceUs).isEqualTo(8_000_000)
+        assertThat(tiles[1].sourceUs).isEqualTo(7_000_000)
+    }
 }

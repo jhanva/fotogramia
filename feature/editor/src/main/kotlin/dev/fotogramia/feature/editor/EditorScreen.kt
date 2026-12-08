@@ -74,6 +74,7 @@ import dev.fotogramia.engine.model.CanvasPreset
 import dev.fotogramia.engine.model.ClipKey
 import dev.fotogramia.engine.model.ClipMask
 import dev.fotogramia.engine.model.ClipTransform
+import dev.fotogramia.engine.model.SpeedRamp
 import dev.fotogramia.engine.model.TextSpec
 import dev.fotogramia.engine.model.Track
 import dev.fotogramia.engine.model.TrackKind
@@ -161,6 +162,9 @@ fun EditorRoute(
             setText = viewModel::setText,
             setTransform = viewModel::setTransform,
             setMatte = viewModel::setMatte,
+            setSpeed = viewModel::setSpeed,
+            freeze = viewModel::freezeAtPlayhead,
+            toggleReverse = viewModel::toggleReverse,
             splitScreen = viewModel::applySplitScreen,
             clipAudio = viewModel::setClipAudio,
             setBackground = viewModel::setBackground,
@@ -196,6 +200,9 @@ class EditorActions(
     val setText: (TextSpec) -> Unit,
     val setTransform: (ClipTransform) -> Unit,
     val setMatte: (ClipMask?, ClipKey?) -> Unit,
+    val setSpeed: (Double, SpeedRamp?, Boolean) -> Unit,
+    val freeze: () -> Unit,
+    val toggleReverse: () -> Unit,
     val splitScreen: () -> Unit,
     val clipAudio: (Float, Long, Long) -> Unit,
     val setBackground: (Background) -> Unit,
@@ -284,6 +291,7 @@ fun EditorScreen(
                         }
                         PreviewError(playback, Modifier.align(Alignment.TopCenter))
                         if (state.importing) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter), color = FotogramiaColors.Accent)
+                        state.busy?.let { BusyBanner(it, Modifier.align(Alignment.TopCenter)) }
                         if (state.hasClips) {
                             ViewerControls(
                                 muted = state.mainTrack?.muted == true,
@@ -530,7 +538,7 @@ private fun Transport(state: EditorUiState, playbackState: State<PlaybackState>,
 }
 
 /** Panel inferior abierto; reemplaza a la barra de herramientas mientras se edita. */
-enum class EditorPanel { NONE, TRANSITION, TRANSFORM, AUDIO, TEXT, CANVAS, MASK, KEY }
+enum class EditorPanel { NONE, TRANSITION, TRANSFORM, AUDIO, TEXT, CANVAS, MASK, KEY, SPEED }
 
 /** Barra contextual o el panel abierto. */
 @Composable
@@ -579,6 +587,7 @@ private fun EditorBottom(
         panel == EditorPanel.AUDIO && selected != null -> ClipAudioPanel(selected, actions.clipAudio, close)
         panel == EditorPanel.MASK && selected != null -> MaskPanel(selected, actions.setMatte, close)
         panel == EditorPanel.KEY && selected != null -> KeyPanel(selected, actions.setMatte, close)
+        panel == EditorPanel.SPEED && selected != null -> SpeedPanel(selected, actions.setSpeed, close)
         panel == EditorPanel.TEXT && selected?.text != null -> TextPanel(selected.text!!, actions.setText, close)
         else -> Toolbar(state, onPanel, onAddMedia, onAddOverlay, onAddAudio, actions)
     }
@@ -628,6 +637,14 @@ private fun Toolbar(
                 ToolButton(FotogramiaIcons.Chroma, "Croma", enabled = true, highlighted = selected.key != null) { onPanel(EditorPanel.KEY) }
             }
             if (hasSound) ToolButton(FotogramiaIcons.Volume, "Volumen", enabled = true) { onPanel(EditorPanel.AUDIO) }
+            val timed = media != null && media.kind != MediaKind.IMAGE && selected.text == null
+            if (timed) {
+                ToolButton(FotogramiaIcons.Speed, "Velocidad", enabled = true, highlighted = !selected.isNormalSpeed) { onPanel(EditorPanel.SPEED) }
+            }
+            if (media?.kind == MediaKind.VIDEO && track.kind == TrackKind.VIDEO) {
+                ToolButton(FotogramiaIcons.Freeze, "Congelar", enabled = state.busy == null, onClick = actions.freeze)
+                ToolButton(FotogramiaIcons.Reverse, "Reversa", enabled = state.busy == null, highlighted = selected.reversed, onClick = actions.toggleReverse)
+            }
             ToolButton(FotogramiaIcons.Split, "Dividir", enabled = true, onClick = actions.split)
             if (state.selectionIsMain) {
                 ToolButton(FotogramiaIcons.Transition, "Transición", enabled = true, highlighted = selected.transitionIn != null) { onPanel(EditorPanel.TRANSITION) }
@@ -656,5 +673,30 @@ private fun ToolButton(icon: ImageVector, label: String, enabled: Boolean, highl
     ) {
         Icon(icon, contentDescription = null, tint = color)
         Text(label, style = MaterialTheme.typography.labelSmall, color = color)
+    }
+}
+
+/** Aviso sobre el visor durante una tarea larga, con barra de progreso si se conoce. */
+@Composable
+private fun BusyBanner(task: BusyTask, modifier: Modifier) {
+    Column(
+        modifier
+            .padding(FotogramiaSpacing.sm)
+            .background(FotogramiaColors.Surface.copy(alpha = 0.92f), RoundedCornerShape(12.dp))
+            .padding(horizontal = FotogramiaSpacing.md, vertical = FotogramiaSpacing.sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val label = task.progress?.let { "${task.label} $it %" } ?: task.label
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        val progress = task.progress
+        if (progress != null) {
+            LinearProgressIndicator(
+                progress = { progress / 100f },
+                modifier = Modifier.padding(top = FotogramiaSpacing.xs).width(160.dp),
+                color = FotogramiaColors.Accent,
+            )
+        } else {
+            LinearProgressIndicator(Modifier.padding(top = FotogramiaSpacing.xs).width(160.dp), color = FotogramiaColors.Accent)
+        }
     }
 }

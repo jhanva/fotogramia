@@ -100,6 +100,8 @@ data class MediaRef(
     val height: Int = 0,
     val hasAudio: Boolean = false,
     val fingerprint: String = "",
+    /** Proxy invertido del medio completo para clips en reversa (ADR-0015); vacío si no existe. */
+    val reversedUri: String = "",
 )
 
 @Serializable

@@ -2,6 +2,27 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-08 - Fase 3, bloque A: velocidad, rampas, congelar y reversa
+
+Hecho y verificado en el S23 Ultra:
+- Velocidad constante de 0,1x a 10x y curvas de velocidad (`SpeedRamp`) con cinco presets
+  (Montaje, Héroe, Bala, Acelerar, Frenar) y opción de mantener el tono. `SpeedMap` traduce
+  tiempos en escalones de un cuadro; dividir, recortar y unir conservan la curva (ADR-0015).
+- El compilador pasa la velocidad a Media3 con un `SpeedProvider` escalonado, igual en el visor
+  y en el export (`SpeedExportTest`).
+- Congelar: extrae el cuadro del cabezal a `frames/` y pone un clip de imagen de 3 s entre las
+  dos partes del clip.
+- Reversa: se prepara un proxy invertido en `proxies/` (recodificado todo intra, remux en orden
+  inverso y audio invertido) con progreso en el visor; deshacer quita la reversa.
+- Panel Velocidad con deslizador logarítmico, editor de curva táctil y etiqueta de velocidad en
+  el clip. El visor se recupera solo una vez si el reproductor falla.
+
+Limitaciones conocidas: el proxy invertido recodifica el video completo aunque se use un
+tramo; la miniatura del clip invertido no siempre muestra su primer cuadro. Se observó una vez
+`Source not found` en `DefaultAudioMixer` tras llegar al final y desplazar; no se reprodujo.
+
+Siguiente paso: bloque B de la Fase 3 (keyframes en la UI con editor de curvas).
+
 ## 2026-12-08 - Fase 2, bloque B: transiciones, máscaras y claves
 
 Hecho y verificado en el S23 Ultra:

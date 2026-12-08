@@ -16,6 +16,7 @@ import dev.fotogramia.core.common.UuidIdGenerator
 import dev.fotogramia.core.media.ContentMediaAccess
 import dev.fotogramia.core.media.ContentMediaProbe
 import dev.fotogramia.core.media.MediaAccess
+import dev.fotogramia.core.media.MediaDerivatives
 import dev.fotogramia.core.media.MediaProbe
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.media.WaveformCache
@@ -49,6 +50,9 @@ object AppModule {
 
     @Provides @Singleton
     fun thumbnails(@ApplicationContext context: Context): ThumbnailCache = ThumbnailCache(context)
+
+    @Provides @Singleton
+    fun derivatives(@ApplicationContext context: Context): MediaDerivatives = DeviceMediaDerivatives(context)
 
     @Provides @Singleton
     fun waveforms(@ApplicationContext context: Context): WaveformCache = WaveformCache(context)

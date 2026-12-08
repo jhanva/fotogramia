@@ -58,6 +58,11 @@ variable y rampas; modos de fusión; congelar y reversa; mezclador con EQ, compr
 animaciones de texto; plantillas y guardar como plantilla; export 4K, HEVC y HDR según
 capacidades.
 
+Se entrega en bloques: A (velocidad constante, rampas, congelar y reversa), B (keyframes con
+editor de curvas), C (catálogo de efectos con manifiestos, LUT .cube y modos de fusión), D
+(mezclador de audio con EQ, compresor, limitador y ducking), E (animaciones de texto y
+plantillas) y F (export 4K, HEVC y HDR según capacidades).
+
 ## Fase 4 - IA local
 
 Incluye las PoC 7 y 8 trasladadas desde la Fase 0 (whisper.cpp y segmentación), que

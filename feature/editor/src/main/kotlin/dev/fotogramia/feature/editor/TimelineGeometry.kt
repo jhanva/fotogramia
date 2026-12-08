@@ -39,7 +39,7 @@ data class TimelineGeometry(
             val x = x0 + k * tileWidthPx
             if (x >= x1 || x >= widthPx + marginPx) break
             val sourceUs = if (media.kind == MediaKind.IMAGE) 0L
-            else clip.sourceStartUs + (durationOf(k * tileWidthPx) * clip.speed).roundToLong()
+            else clip.sourceAtOffset(clip.sourceOffsetAt(durationOf(k * tileWidthPx)))
             result += Tile(x, sourceUs.coerceAtMost(maxOf(0L, media.durationUs - 1)))
             k++
         }
@@ -59,23 +59,29 @@ enum class TrimEdge { START, END }
 /**
  * Nuevo rango de fuente al arrastrar un borde [deltaUs] en tiempo de timeline. Los videos quedan
  * dentro del medio; las imágenes se alargan libremente. Siempre se respeta la duración mínima.
+ * Con velocidad, el arrastre se convierte con la velocidad del borde; en un clip invertido el
+ * borde izquierdo (inicio de la reproducción) es el final del tramo de fuente (ADR-0015).
  */
 fun trimmedRange(clip: Clip, media: MediaRef, edge: TrimEdge, deltaUs: Long): Pair<Long, Long> {
-    val deltaSource = (deltaUs * clip.speed).roundToLong()
-    val min = (MainTrack.MIN_CLIP_DURATION_US * clip.speed).roundToLong()
+    val edgeSpeed = if (clip.isNormalSpeed) 1.0
+    else clip.speedMap.speedAtSource(if (edge == TrimEdge.START) 0L else clip.sourceDurationUs - 1).toDouble()
+    val deltaSource = (deltaUs * edgeSpeed).roundToLong()
+    val min = (MainTrack.MIN_CLIP_DURATION_US * edgeSpeed).roundToLong().coerceAtLeast(1)
     val isImage = media.kind == MediaKind.IMAGE
-    return when (edge) {
-        TrimEdge.START -> {
-            if (isImage) {
-                clip.sourceStartUs to (clip.sourceDurationUs - deltaSource).coerceAtLeast(min)
-            } else {
-                val newStart = (clip.sourceStartUs + deltaSource).coerceIn(0L, clip.sourceEndUs - min)
-                newStart to (clip.sourceEndUs - newStart)
-            }
+    val start = clip.sourceStartUs
+    val end = clip.sourceEndUs
+    val maxEnd = if (isImage) Long.MAX_VALUE else media.durationUs
+    return when {
+        edge == TrimEdge.START && isImage -> start to (clip.sourceDurationUs - deltaSource).coerceAtLeast(min)
+        edge == TrimEdge.START && !clip.reversed -> {
+            val newStart = (start + deltaSource).coerceIn(0L, end - min)
+            newStart to (end - newStart)
         }
-        TrimEdge.END -> {
-            val maxDuration = if (isImage) Long.MAX_VALUE else media.durationUs - clip.sourceStartUs
-            clip.sourceStartUs to (clip.sourceDurationUs + deltaSource).coerceIn(min, maxDuration)
+        edge == TrimEdge.START -> start to ((end - deltaSource).coerceIn(start + min, maxEnd) - start)
+        !clip.reversed -> start to (clip.sourceDurationUs + deltaSource).coerceIn(min, maxEnd - start)
+        else -> {
+            val newStart = (start - deltaSource).coerceIn(0L, end - min)
+            newStart to (end - newStart)
         }
     }
 }

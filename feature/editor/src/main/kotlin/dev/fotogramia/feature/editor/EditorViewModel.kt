@@ -11,6 +11,12 @@ import dev.fotogramia.core.media.MediaAccess
 import dev.fotogramia.core.media.MediaProbe
 import dev.fotogramia.core.media.MediaProbeException
 import dev.fotogramia.core.storage.ProjectStore
+import dev.fotogramia.core.media.MediaDerivatives
+import dev.fotogramia.engine.model.SpeedRamp
+import dev.fotogramia.engine.model.edit.FreezeFrame
+import dev.fotogramia.engine.model.edit.SetReversed
+import dev.fotogramia.engine.model.edit.SetSpeed
+import java.io.File
 import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.CanvasPreset
@@ -52,6 +58,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
+data class BusyTask(val label: String, val progress: Int? = null)
+
 data class EditorUiState(
     val project: Project? = null,
     val loadError: String? = null,
@@ -63,6 +71,8 @@ data class EditorUiState(
     val missingMediaIds: Set<String> = emptySet(),
     val importing: Boolean = false,
     val message: String? = null,
+    /** Tarea larga en curso (congelar, preparar reversa), con progreso de 0 a 100 si se conoce. */
+    val busy: BusyTask? = null,
 ) {
     val mainTrack: Track? get() = project?.mainTrack
     val selectedTrack: Track? get() = project?.tracks?.firstOrNull { track -> track.clips.any { it.id == selectedClipId } }
@@ -110,6 +120,7 @@ class EditorViewModel @Inject constructor(
     private val access: MediaAccess,
     private val preview: PreviewEngine,
     private val dispatchers: AppDispatchers,
+    private val derivatives: MediaDerivatives,
     private val ids: IdGenerator,
 ) : ViewModel() {
 
@@ -282,6 +293,85 @@ class EditorViewModel @Inject constructor(
     fun setMatte(mask: ClipMask?, key: ClipKey?) {
         val clip = _state.value.selectedClip ?: return
         if (mask != clip.mask || key != clip.key) execute(SetMatte(clip.id, mask, key))
+    }
+
+    // --- Tiempo (ADR-0015) ---
+
+    /** Velocidad constante, curva y tono del clip seleccionado. */
+    fun setSpeed(speed: Double, ramp: SpeedRamp?, keepPitch: Boolean) {
+        val clip = _state.value.selectedClip ?: return
+        if (speed != clip.speed || ramp != clip.speedRamp || keepPitch != clip.keepPitch) execute(SetSpeed(clip.id, speed, ramp, keepPitch))
+    }
+
+    /** Congela el cuadro bajo el cabezal del clip de video seleccionado o del principal. */
+    fun freezeAtPlayhead() {
+        val state = _state.value
+        val project = state.project ?: return
+        if (state.busy != null) return
+        val position = playback.value.positionUs
+        val target = state.selectedClip?.takeIf { it.timelineStartUs <= position && position <= it.timelineEndUs } ?: clipAt(position)
+        val media = target?.let { project.mediaById(it.mediaId) }
+        if (target == null || media?.kind != MediaKind.VIDEO) {
+            _state.update { it.copy(message = "Pon el cabezal sobre un video para congelar") }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(busy = BusyTask("Congelando cuadro")) }
+            try {
+                val frameId = ids.next()
+                val file = File(withContext(dispatchers.io) { store.assetDir(projectId, FRAMES_DIR) }, "$frameId.png")
+                val sourceUs = target.toSourceTime(position.coerceAtMost(target.timelineEndUs - 1))
+                val (width, height) = derivatives.extractFrame(media, sourceUs, file)
+                val frame = MediaRef(frameId, Uri.fromFile(file).toString(), MediaKind.IMAGE, 0, width, height)
+                val freezeId = ids.next()
+                if (execute(FreezeFrame(target.id, position, frame, freezeId, ids.next()))) select(freezeId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("FotogramiaEditor", "No se pudo congelar", e)
+                _state.update { it.copy(message = "No se pudo congelar el cuadro") }
+            } finally {
+                _state.update { it.copy(busy = null) }
+            }
+        }
+    }
+
+    /**
+     * Invierte o restaura el clip de video seleccionado. La primera vez genera el proxy invertido
+     * del medio (se reutiliza para todos sus clips) y muestra el progreso.
+     */
+    fun toggleReverse() {
+        val state = _state.value
+        val clip = state.selectedClip ?: return
+        val media = state.project?.mediaById(clip.mediaId) ?: return
+        if (state.busy != null) return
+        if (media.kind != MediaKind.VIDEO) {
+            _state.update { it.copy(message = "Solo los videos se invierten") }
+            return
+        }
+        if (clip.reversed) {
+            execute(SetReversed(clip.id, false))
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val file = File(withContext(dispatchers.io) { store.assetDir(projectId, PROXIES_DIR) }, "${media.id}-rev.mp4")
+                if (!file.exists()) {
+                    _state.update { it.copy(busy = BusyTask("Preparando reversa", 0)) }
+                    derivatives.buildReversed(media, file) { progress ->
+                        _state.update { it.copy(busy = it.busy?.copy(progress = progress)) }
+                    }
+                }
+                execute(SetReversed(clip.id, true, Uri.fromFile(file).toString()))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("FotogramiaEditor", "No se pudo invertir", e)
+                _state.update { it.copy(message = "No se pudo preparar la reversa") }
+            } finally {
+                _state.update { it.copy(busy = null) }
+            }
+        }
     }
 
     fun setTransform(transform: ClipTransform) {
@@ -523,5 +613,7 @@ class EditorViewModel @Inject constructor(
         const val DEFAULT_TRANSITION_US = 500_000L
         const val DEFAULT_TEXT_US = 3_000_000L
         const val OVERLAY_SCALE = 0.5f
+        const val FRAMES_DIR = "frames"
+        const val PROXIES_DIR = "proxies"
     }
 }

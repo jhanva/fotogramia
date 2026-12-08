@@ -3,7 +3,10 @@ package dev.fotogramia.engine.timeline
 import androidx.media3.common.C
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
+import androidx.media3.common.SpeedParameters
 import androidx.media3.common.audio.AudioProcessor
+import androidx.annotation.OptIn
+import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Crop
 import androidx.media3.effect.GaussianBlur
@@ -18,6 +21,7 @@ import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.GainEnvelope
 import dev.fotogramia.engine.model.MediaKind
+import dev.fotogramia.engine.model.MediaRef
 import dev.fotogramia.engine.model.Project
 import dev.fotogramia.engine.model.ProjectValidator
 import dev.fotogramia.engine.model.Track
@@ -67,8 +71,8 @@ object CompositionCompiler {
     fun compile(project: Project): CompiledComposition {
         val errors = ProjectValidator.validate(project)
         if (errors.isNotEmpty()) throw CompilationException("Proyecto inválido: $errors")
-        project.tracks.flatMap { it.clips }.firstOrNull { it.speed != 1.0 }?.let {
-            throw CompilationException("Velocidad distinta de 1 aún no soportada: ${it.id}")
+        project.tracks.flatMap { it.clips }.firstOrNull { it.reversed && project.mediaById(it.mediaId)?.reversedUri.isNullOrEmpty() }?.let {
+            throw CompilationException("Falta el proxy invertido del clip ${it.id}")
         }
         val total = project.durationUs
         val videoTracks = project.tracks.filter { it.kind == TrackKind.VIDEO && !it.hidden && it.clips.isNotEmpty() }
@@ -156,8 +160,7 @@ object CompositionCompiler {
         return when (media.kind) {
             MediaKind.VIDEO -> {
                 val keepAudio = audible && media.hasAudio && clip.volume > 0f
-                EditedMediaItem.Builder(clippedItem(media.uri, clip, part.offsetInClipUs, part.durationUs))
-                    .setDurationUs(media.durationUs)
+                timedItem(media, clip, part.offsetInClipUs, part.durationUs)
                     .setRemoveAudio(!keepAudio)
                     .setEffects(Effects(if (keepAudio) audioProcessors(clip, layout, part.offsetInClipUs) else emptyList(), effects))
                     .build()
@@ -182,16 +185,29 @@ object CompositionCompiler {
      * completa del medio en el `EditedMediaItem` (`setDurationUs`) para calcular la duración de
      * cada secuencia; el export no la pide (hallazgo en el S23, ver docs/RESEARCH.md).
      */
-    private fun clippedItem(uri: String, clip: Clip, offsetUs: Long = 0, durationUs: Long = clip.timelineDurationUs): MediaItem =
-        MediaItem.Builder()
+    @OptIn(ExperimentalApi::class)
+    private fun timedItem(media: MediaRef, clip: Clip, offsetUs: Long = 0, durationUs: Long = clip.timelineDurationUs): EditedMediaItem.Builder {
+        // Tramo de fuente en orden de reproducción que corresponde a la parte (ADR-0015).
+        val fromUs = clip.sourceOffsetAt(offsetUs)
+        val toUs = if (offsetUs + durationUs >= clip.timelineDurationUs) clip.sourceDurationUs else clip.sourceOffsetAt(offsetUs + durationUs)
+        // En reversa se lee el proxy invertido: el desplazamiento o del tramo [s, e] está en D - e + o.
+        val (uri, base) = if (clip.reversed) media.reversedUri to (media.durationUs - clip.sourceEndUs) else media.uri to clip.sourceStartUs
+        val item = MediaItem.Builder()
             .setUri(uri)
             .setClippingConfiguration(
                 MediaItem.ClippingConfiguration.Builder()
-                    .setStartPositionUs(clip.sourceStartUs + offsetUs)
-                    .setEndPositionUs(clip.sourceStartUs + offsetUs + durationUs)
+                    .setStartPositionUs(base + fromUs)
+                    .setEndPositionUs(base + toUs)
                     .build(),
             )
             .build()
+        val builder = EditedMediaItem.Builder(item).setDurationUs(media.durationUs)
+        if (!clip.isNormalSpeed) {
+            val provider = StepSpeedProvider(clip.speedMap.stepsBetween(fromUs, toUs).map { (start, end, speed) -> Triple(start - fromUs, end - fromUs, speed) })
+            builder.setSpeed(SpeedParameters(provider, clip.keepPitch))
+        }
+        return builder
+    }
 
     /**
      * Orden: color (brillo), recorte y volteo de la fuente, máscara y clave de color (en
@@ -289,8 +305,7 @@ object CompositionCompiler {
         for (clip in track.clips.sortedBy { it.timelineStartUs }) {
             if (clip.timelineStartUs > cursor) builder.addGap(clip.timelineStartUs - cursor)
             val media = project.mediaById(clip.mediaId) ?: throw CompilationException("Medio faltante: ${clip.mediaId}")
-            val item = EditedMediaItem.Builder(clippedItem(media.uri, clip))
-                .setDurationUs(media.durationUs)
+            val item = timedItem(media, clip)
                 .setRemoveVideo(true)
                 .setRemoveAudio(clip.volume == 0f)
                 .setEffects(Effects(audioProcessors(clip, layout = null), emptyList()))

@@ -153,7 +153,7 @@ data class SetLayerDuration(val clipId: String, val durationUs: Long) : EditComm
         val clip = track.clips.first { it.id == clipId }
         val stretchable = clip.text != null || project.mediaById(clip.mediaId)?.kind == MediaKind.IMAGE
         if (!stretchable) throw EditException("Solo el texto y las imágenes cambian de duración libremente")
-        return EditCommand.Trim(clipId, clip.sourceStartUs, (durationUs * clip.speed).toLong()).apply(project)
+        return EditCommand.Trim(clipId, clip.sourceStartUs, durationUs).apply(project)
     }
 }
 

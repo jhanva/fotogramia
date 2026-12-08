@@ -43,6 +43,7 @@ class CompositionPreviewEngine(private val context: Context) : PreviewEngine {
     private var multiSequence = false
     private var player: CompositionPlayer = createPlayer(multiSequence = false)
     private var composition: Composition? = null
+    private var lastRecoveryAt = 0L
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -57,6 +58,18 @@ class CompositionPreviewEngine(private val context: Context) : PreviewEngine {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            // Media3 1.11.1 falla a veces dentro de su mezclador de audio tras saltos con velocidad
+            // ("Source not found" en DefaultAudioMixer). Un reproductor nuevo en la misma posición
+            // lo resuelve; solo si vuelve a fallar enseguida se muestra el error.
+            val current = composition
+            val now = SystemClock.elapsedRealtime()
+            if (current != null && now - lastRecoveryAt > RECOVERY_WINDOW_MS) {
+                lastRecoveryAt = now
+                Log.w(TAG, "Fallo del reproductor; se recrea en la misma posición", error)
+                val positionUs = _state.value.positionUs
+                handler.post { recreateAt(current, positionUs) }
+                return
+            }
             _state.update { it.copy(error = error.errorCodeName, isPlaying = false) }
         }
     }
@@ -130,6 +143,18 @@ class CompositionPreviewEngine(private val context: Context) : PreviewEngine {
         _state.update { it.copy(durationUs = project.durationUs, positionUs = keepUs, error = null) }
     }
 
+    private fun recreateAt(current: Composition, positionUs: Long) {
+        if (current !== composition) return
+        replacePlayer(multiSequence)
+        try {
+            player.setComposition(current, positionUs.coerceIn(0, (_state.value.durationUs - 1).coerceAtLeast(0)) / 1000)
+            player.prepare()
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "El reproductor rechazó la composición al recuperarse", e)
+            _state.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
+        }
+    }
+
     override fun attach(surfaceView: SurfaceView) {
         attached = surfaceView
         player.setVideoSurfaceView(surfaceView)
@@ -181,6 +206,7 @@ class CompositionPreviewEngine(private val context: Context) : PreviewEngine {
 
     private companion object {
         const val POSITION_INTERVAL_MS = 33L
+        const val RECOVERY_WINDOW_MS = 2_000L
         const val TAG = "FotogramiaPreview"
     }
 }

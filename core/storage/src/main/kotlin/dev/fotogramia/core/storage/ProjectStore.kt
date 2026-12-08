@@ -36,6 +36,12 @@ class ProjectStore(private val root: File) {
         return File(root, id)
     }
 
+    /** Carpeta [name] dentro del proyecto para archivos derivados (cuadros, proxies); se crea si falta. */
+    fun assetDir(id: String, name: String): File {
+        require(ASSET_PATTERN.matches(name)) { "Carpeta inválida" }
+        return File(dir(id), name).apply { mkdirs() }
+    }
+
     private fun documentOf(id: String) = File(dir(id), DOCUMENT)
     private fun backupOf(id: String) = File(dir(id), BACKUP)
 
@@ -91,5 +97,6 @@ class ProjectStore(private val root: File) {
 
         /** Evita rutas con separadores o `..` (path traversal) en los identificadores. */
         val ID_PATTERN = Regex("^[A-Za-z0-9_-]{1,64}$")
+        private val ASSET_PATTERN = Regex("^[a-z]{1,16}$")
     }
 }

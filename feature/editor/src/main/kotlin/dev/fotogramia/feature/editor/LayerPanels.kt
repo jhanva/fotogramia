@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.fotogramia.core.designsystem.FotogramiaColors
@@ -93,14 +94,14 @@ private val GRADIENTS = listOf(
 
 /** Panel inferior con cabecera (cerrar a la izquierda, listo a la derecha) y contenido desplazable. */
 @Composable
-private fun Panel(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+internal fun Panel(title: String, onClose: () -> Unit, maxHeight: Dp = PANEL_MAX_HEIGHT, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().background(FotogramiaColors.Surface).padding(bottom = FotogramiaSpacing.sm)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = FotogramiaSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(FotogramiaIcons.Close, contentDescription = "Cerrar") }
             Text(title, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             IconButton(onClick = onClose) { Icon(FotogramiaIcons.Check, contentDescription = "Listo", tint = FotogramiaColors.Accent) }
         }
-        Column(Modifier.heightIn(max = PANEL_MAX_HEIGHT).verticalScroll(rememberScrollState())) { content() }
+        Column(Modifier.heightIn(max = maxHeight).verticalScroll(rememberScrollState())) { content() }
     }
 }
 
@@ -109,7 +110,7 @@ private fun Panel(title: String, onClose: () -> Unit, content: @Composable () ->
  * soltar ([onCommit]) para que cada arrastre sea un solo paso de deshacer.
  */
 @Composable
-private fun ValueSlider(
+internal fun ValueSlider(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
@@ -136,7 +137,7 @@ private fun ValueSlider(
 }
 
 @Composable
-private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     Text(
         label,
         style = MaterialTheme.typography.labelLarge,
@@ -151,7 +152,7 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ChipRow(content: @Composable () -> Unit) {
+internal fun ChipRow(content: @Composable () -> Unit) {
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = FotogramiaSpacing.lg, vertical = FotogramiaSpacing.xs),
         horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm),
@@ -160,7 +161,7 @@ private fun ChipRow(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+internal fun SectionLabel(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelMedium,
@@ -212,7 +213,7 @@ private fun Swatch(color: Int, selected: Boolean, onPick: (Int) -> Unit) {
     }
 }
 
-private fun seconds(us: Float) = String.format(Locale.ROOT, "%.1f s", us / 1_000_000f)
+internal fun seconds(us: Float) = String.format(Locale.ROOT, "%.1f s", us / 1_000_000f)
 private fun percent(value: Float) = "${(value * 100).roundToInt()} %"
 
 // --- Transformar ---

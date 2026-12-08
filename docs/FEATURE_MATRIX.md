@@ -14,7 +14,7 @@ Estados: Hecha, Parcial (motor sin UI o UI sin todas las opciones), Pendiente, N
 | Motor | Undo/redo y recuperación | Parcial | 1 | Historial por instantáneas en memoria (ADR-0012); respaldo del guardado |
 | Timeline | Timeline táctil propia | Parcial | 1-2 | Pista principal y pistas libres de capas, texto y audio con miniaturas y forma de onda; recorte, mover en el tiempo y entre pistas, ocultar y silenciar; 200 clips medidos (PoC 9) |
 | Video | Recortar, dividir, unir | Hecha | 1 | Comandos con pruebas JVM; UI en el editor |
-| Video | Velocidad, rampas, congelar, reversa | Pendiente | 3 | El compilador rechaza velocidad distinta de 1 |
+| Video | Velocidad, rampas, congelar, reversa | Hecha | 3 | `SpeedExportTest` (2x, 0,5x con audio, rampa contra el modelo, reversa con proxy y audio invertido) y `SpeedCommandsTest`; panel Velocidad con curva editable y presets, botones Congelar y Reversa (ADR-0015) |
 | Video | Rotar, voltear, encuadre, escala, posición, opacidad | Hecha | 2 | `LayerExportTest` (superposición, opacidad, recorte y volteo); panel Transformar y gestos en el visor |
 | Video | PiP, pantalla dividida | Hecha | 2 | `LayerExportTest.superposicionReducidaDejaVerLaPrincipal`; pantalla dividida desde Transformar |
 | Video | Modos de fusión | Pendiente | 3 | Movidos a la Fase 3 (ADR-0013) |
