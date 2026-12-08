@@ -19,6 +19,10 @@ import dev.fotogramia.engine.model.EffectCatalog
 import dev.fotogramia.engine.model.EffectInstance
 import dev.fotogramia.engine.model.edit.SetBlendMode
 import dev.fotogramia.engine.model.edit.SetEffects
+import dev.fotogramia.engine.model.MasterBus
+import dev.fotogramia.engine.model.TrackMixer
+import dev.fotogramia.engine.model.edit.SetMasterBus
+import dev.fotogramia.engine.model.edit.SetTrackMixer
 import dev.fotogramia.engine.model.SpeedRamp
 import dev.fotogramia.engine.model.edit.FreezeFrame
 import dev.fotogramia.engine.model.edit.SetReversed
@@ -450,9 +454,21 @@ class EditorViewModel @Inject constructor(
         execute(SetTransforms(mapOf(partner.id to layout.first, selected.id to layout.second), "Pantalla dividida"))
     }
 
-    fun setClipAudio(volume: Float, fadeInUs: Long, fadeOutUs: Long) {
+    fun setClipAudio(volume: AnimatedValue, fadeInUs: Long, fadeOutUs: Long) {
         val clip = _state.value.selectedClip ?: return
-        execute(SetClipAudio(clip.id, volume, fadeInUs, fadeOutUs))
+        if (volume != clip.volume || fadeInUs != clip.fadeInUs || fadeOutUs != clip.fadeOutUs) {
+            execute(SetClipAudio(clip.id, volume, fadeInUs, fadeOutUs))
+        }
+    }
+
+    /** Canal del mezclador de una pista (ADR-0018). */
+    fun setTrackMixer(trackId: String, mixer: TrackMixer) {
+        val track = _state.value.project?.tracks?.firstOrNull { it.id == trackId } ?: return
+        if (mixer != track.mixer) execute(SetTrackMixer(trackId, mixer))
+    }
+
+    fun setMaster(master: MasterBus) {
+        if (master != _state.value.project?.master) execute(SetMasterBus(master))
     }
 
     fun setBackground(background: Background) {

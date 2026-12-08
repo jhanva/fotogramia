@@ -2,6 +2,34 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-08 - Fase 3, bloque D: mezclador de audio
+
+Hecho y verificado en el S23 Ultra:
+- Mezclador por pista (ADR-0018): ganancia en dB, balance, ecualizador de tres bandas con
+  valores predefinidos, compresor (Voz, Suave, Fuerte o a medida) y atenuación automática
+  mientras suena otra pista, con cantidad, ataque y liberación.
+- Bus maestro con ganancia y limitador sin anticipación, activo por defecto a -1 dBFS.
+- Volumen del clip animable con keyframes en el panel Volumen; dividir, unir, recortar,
+  velocidad y congelar conservan la curva. Esquema 3 con migración desde el 2 (comprobada al
+  abrir en el teléfono un proyecto guardado con el esquema anterior).
+- Panel Mezclador en la barra general: un canal por pista con sonido y el maestro.
+- `MixerExportTest` (6 pruebas) mide en el export la ganancia y la atenuación con su rampa, el
+  ecualizador, el compresor, el balance de un mono, el limitador y el volumen con keyframes.
+  `MixerDspTest` (7) y `AudioMixTest` (6) en JVM. Suite instrumentada completa: 48 pruebas.
+
+Corregido durante el bloque:
+- El mezclador de Media3 recorta la suma en 16 bits antes del maestro: cada clip sale con 12 dB
+  de margen que el maestro devuelve antes del limitador. La cadena saca siempre estéreo para que
+  una primera entrada mono no reduzca a mono las demás.
+
+Limitaciones conocidas: la atenuación se decide por la presencia de clips de la pista que la
+dispara, no por su nivel, y la forma de onda de la timeline no la muestra; el estado del
+compresor se reinicia en cada clip; no hay medidores de nivel ni detección de BPM; el panel
+Mezclador es alto y reduce el visor; sigue el cuadro con tamaño anterior del visor en pausa al
+abrir o cerrar paneles.
+
+Siguiente paso: bloque E de la Fase 3 (animaciones de texto y plantillas).
+
 ## 2026-12-08 - Fase 3, bloque C: catálogo de efectos, LUT .cube y modos de fusión
 
 Hecho y verificado en el S23 Ultra:

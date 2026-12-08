@@ -74,7 +74,12 @@ object SyntheticMedia {
      * Raíz cuadrática media (0 a 1) del audio decodificado de [file] entre [fromUs] y [toUs],
      * mezclando canales. Sirve para comprobar volumen y fundidos del export.
      */
-    fun audioRms(file: File, fromUs: Long, toUs: Long): Double {
+    fun audioRms(file: File, fromUs: Long, toUs: Long): Double = measureAudio(file, fromUs, toUs).first
+
+    /** Raíz cuadrática media de cada canal del audio de [file] entre [fromUs] y [toUs]. */
+    fun audioChannelRms(file: File, fromUs: Long, toUs: Long): DoubleArray = measureAudio(file, fromUs, toUs).second
+
+    private fun measureAudio(file: File, fromUs: Long, toUs: Long): Pair<Double, DoubleArray> {
         val extractor = android.media.MediaExtractor()
         extractor.setDataSource(file.absolutePath)
         val index = (0 until extractor.trackCount).first {
@@ -89,6 +94,7 @@ object SyntheticMedia {
         val rate = format.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE)
         var sum = 0.0
         var count = 0L
+        val channelSums = DoubleArray(channels)
         val info = android.media.MediaCodec.BufferInfo()
         var inputDone = false
         var outputDone = false
@@ -115,7 +121,11 @@ object SyntheticMedia {
                     val timeUs = info.presentationTimeUs + frame * 1_000_000L / rate
                     if (timeUs < fromUs || timeUs >= toUs) continue
                     var mixed = 0.0
-                    for (c in 0 until channels) mixed += buffer.get(frame * channels + c) / 32768.0
+                    for (c in 0 until channels) {
+                        val v = buffer.get(frame * channels + c) / 32768.0
+                        mixed += v
+                        channelSums[c] += v * v
+                    }
                     mixed /= channels
                     sum += mixed * mixed
                     count++
@@ -129,7 +139,7 @@ object SyntheticMedia {
         extractor.release()
         val rms = if (count == 0L) 0.0 else Math.sqrt(sum / count)
         Log.i("FotogramiaPoc", "${file.name} rms[$fromUs, $toUs) = $rms ($count muestras)")
-        return rms
+        return rms to DoubleArray(channels) { c -> if (count == 0L) 0.0 else Math.sqrt(channelSums[c] / count) }
     }
 
     /** Video de color sólido creado con el propio motor a partir de una imagen. */

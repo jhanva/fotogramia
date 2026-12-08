@@ -1,9 +1,11 @@
 package dev.fotogramia.engine.model
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -34,7 +36,8 @@ object ProjectCodec {
 
     /**
      * Punto único de migraciones entre versiones de esquema. De 1 a 2 solo se añadieron campos
-     * con valor por defecto (ADR-0013), así que basta con cambiar el número.
+     * con valor por defecto (ADR-0013), así que basta con cambiar el número. De 2 a 3 el volumen
+     * del clip pasa de número a valor animable (ADR-0018).
      */
     private fun migrate(tree: JsonObject, fromVersion: Int): JsonObject {
         var current = tree
@@ -42,10 +45,32 @@ object ProjectCodec {
         while (version < Project.CURRENT_SCHEMA_VERSION) {
             current = when (version) {
                 1 -> JsonObject(current + ("schemaVersion" to JsonPrimitive(2)))
+                2 -> migrateVolumes(current)
                 else -> error("Falta la migración desde la versión $version")
             }
             version++
         }
         return current
+    }
+
+    /** `"volume": 0.8` pasa a `"volume": {"constant": 0.8}` en cada clip. */
+    private fun migrateVolumes(tree: JsonObject): JsonObject {
+        val tracks = tree["tracks"]?.jsonArray ?: JsonArray(emptyList())
+        val migratedTracks = JsonArray(
+            tracks.map { trackElement ->
+                val track = trackElement.jsonObject
+                val clips = track["clips"]?.jsonArray ?: return@map track
+                JsonObject(
+                    track + ("clips" to JsonArray(
+                        clips.map { clipElement ->
+                            val clip = clipElement.jsonObject
+                            val volume = clip["volume"] as? JsonPrimitive ?: return@map clip
+                            JsonObject(clip + ("volume" to JsonObject(mapOf("constant" to volume))))
+                        },
+                    )),
+                )
+            },
+        )
+        return JsonObject(tree + ("tracks" to migratedTracks) + ("schemaVersion" to JsonPrimitive(3)))
     }
 }

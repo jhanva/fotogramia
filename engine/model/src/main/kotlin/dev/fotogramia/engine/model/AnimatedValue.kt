@@ -31,6 +31,16 @@ data class AnimatedValue(
 
     val isAnimated: Boolean get() = keyframes.isNotEmpty()
 
+    /** Siempre vale cero (sin keyframes distintos de cero). */
+    val isZero: Boolean get() = if (keyframes.isEmpty()) constant == 0f else keyframes.all { it.value == 0f }
+
+    /** Siempre vale uno: la ganancia unidad. */
+    val isOne: Boolean get() = if (keyframes.isEmpty()) constant == 1f else keyframes.all { it.value == 1f }
+
+    /** El valor constante y todos los keyframes están en [min, max]. */
+    fun inRange(min: Float, max: Float): Boolean =
+        if (keyframes.isEmpty()) constant in min..max else keyframes.all { it.value in min..max }
+
     fun valueAt(clipTimeUs: Long): Float {
         if (keyframes.isEmpty()) return constant
         val first = keyframes.first()

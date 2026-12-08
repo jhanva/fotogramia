@@ -19,6 +19,8 @@ data class Project(
     val media: List<MediaRef> = emptyList(),
     val tracks: List<Track> = emptyList(),
     val background: Background = Background.DEFAULT,
+    /** Bus maestro del mezclador (ADR-0018). */
+    val master: MasterBus = MasterBus.DEFAULT,
 ) {
     fun mediaById(id: String): MediaRef? = media.firstOrNull { it.id == id }
 
@@ -47,10 +49,16 @@ data class Project(
             TrackKind.AUDIO -> true
             TrackKind.TEXT -> false
         }
-        return playable && !track.muted && track.clips.any { clip ->
-            clip.volume > 0f && mediaById(clip.mediaId).let { it != null && (it.hasAudio || it.kind == MediaKind.AUDIO) }
-        }
+        return playable && !track.muted && track.clips.any { clipHasSound(it) }
     }
+
+    /** El clip usa un medio con audio y su volumen no es siempre cero. */
+    fun clipHasSound(clip: Clip): Boolean =
+        !clip.volume.isZero && mediaById(clip.mediaId).let { it != null && (it.hasAudio || it.kind == MediaKind.AUDIO) }
+
+    /** Pistas que suenan en la salida, en el orden del documento: las que muestra el mezclador. */
+    val soundTracks: List<Track>
+        get() = tracks.filter { it.kind != TrackKind.TEXT && it.clips.any { clip -> clipHasSound(clip) } }
 
     /** Pista principal: la primera de video. Es magnética y la única con transiciones. */
     val mainTrack: Track?
@@ -59,7 +67,7 @@ data class Project(
     fun isMainTrack(trackId: String): Boolean = mainTrack?.id == trackId
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 2
+        const val CURRENT_SCHEMA_VERSION = 3
     }
 }
 
@@ -124,4 +132,6 @@ data class Track(
     val muted: Boolean = false,
     val hidden: Boolean = false,
     val locked: Boolean = false,
+    /** Canal del mezclador; solo cuenta en pistas con sonido (ADR-0018). */
+    val mixer: TrackMixer = TrackMixer.DEFAULT,
 )

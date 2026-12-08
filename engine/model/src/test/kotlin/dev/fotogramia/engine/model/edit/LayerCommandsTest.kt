@@ -97,15 +97,15 @@ class LayerCommandsTest {
 
     @Test
     fun `audio por clip con fundidos que caben`() {
-        val project = SetClipAudio("a", volume = 0.5f, fadeInUs = 1_000_000, fadeOutUs = 2_000_000).apply(base)
+        val project = SetClipAudio("a", volume = AnimatedValue.of(0.5f), fadeInUs = 1_000_000, fadeOutUs = 2_000_000).apply(base)
         val clip = project.track("main").clips.single()
-        assertThat(clip.volume).isEqualTo(0.5f)
+        assertThat(clip.volume).isEqualTo(AnimatedValue.of(0.5f))
         assertThat(clip.fadeOutUs).isEqualTo(2_000_000)
     }
 
     @Test(expected = EditException::class)
     fun `fundidos mas largos que el clip se rechazan`() {
-        SetClipAudio("a", volume = 1f, fadeInUs = 6_000_000, fadeOutUs = 6_000_000).apply(base)
+        SetClipAudio("a", volume = AnimatedValue.of(1f), fadeInUs = 6_000_000, fadeOutUs = 6_000_000).apply(base)
     }
 
     @Test(expected = EditException::class)

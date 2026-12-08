@@ -155,7 +155,7 @@ class LayerExportTest {
 
     /**
      * El clip de audio empieza en 0,5 s de la timeline y en 1 s de la fuente, con fundido de entrada
-     * de 1 s: confirma la base de tiempos del procesador de ganancia (GainProcessors.kt).
+     * de 1 s: confirma la base de tiempos de los procesadores de audio (MixerProcessors.kt).
      */
     @Test
     fun pistaDeAudioConVolumenYFundido() {
@@ -168,7 +168,7 @@ class LayerExportTest {
                     Track("main", TrackKind.VIDEO, listOf(Clip("a", "red", 0, 0, 4_000_000))),
                     Track(
                         "au", TrackKind.AUDIO,
-                        listOf(Clip("s", "tone", 500_000, 1_000_000, 3_000_000, volume = 0.5f, fadeInUs = 1_000_000)),
+                        listOf(Clip("s", "tone", 500_000, 1_000_000, 3_000_000, volume = AnimatedValue.of(0.5f), fadeInUs = 1_000_000)),
                     ),
                 ),
             ),
@@ -206,7 +206,7 @@ class LayerExportTest {
                 ),
                 Track("over", TrackKind.VIDEO, listOf(Clip("o1", "white", 1_000_000, 0, 4_000_000, transform = tilted))),
                 Track("txt", TrackKind.TEXT, listOf(Clip("t1", "", 500_000, 0, 3_500_000, text = TextSpec("Fase 2", bold = true, strokeWidth = 0.08f, shadow = true)))),
-                Track("au", TrackKind.AUDIO, listOf(Clip("a1", "tone-full", 0, 0, 8_000_000, volume = 0.8f, fadeInUs = 1_000_000, fadeOutUs = 2_000_000))),
+                Track("au", TrackKind.AUDIO, listOf(Clip("a1", "tone-full", 0, 0, 8_000_000, volume = AnimatedValue.of(0.8f), fadeInUs = 1_000_000, fadeOutUs = 2_000_000))),
             ),
             background = Background.Blur(24f),
         )

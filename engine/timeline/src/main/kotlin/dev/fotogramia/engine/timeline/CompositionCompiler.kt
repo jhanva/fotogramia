@@ -22,7 +22,12 @@ import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.BlendMode
 import dev.fotogramia.engine.model.EffectCatalog
 import dev.fotogramia.engine.model.Clip
+import dev.fotogramia.engine.model.DuckingEnvelope
 import dev.fotogramia.engine.model.GainEnvelope
+import dev.fotogramia.engine.model.dbToGain
+import dev.fotogramia.engine.timeline.audio.MasterProcessor
+import dev.fotogramia.engine.timeline.audio.StripConfig
+import dev.fotogramia.engine.timeline.audio.StripProcessor
 import dev.fotogramia.engine.model.MediaKind
 import dev.fotogramia.engine.model.MediaRef
 import dev.fotogramia.engine.model.Project
@@ -107,7 +112,7 @@ object CompositionCompiler {
         if (videoCount > 1) {
             builder.setVideoCompositorSettings(LayerCompositorSettings(project.canvas.width, project.canvas.height, lanes))
         }
-        builder.setEffects(Effects(emptyList(), compositionEffects(project)))
+        builder.setEffects(Effects(masterProcessors(project), compositionEffects(project)))
         return CompiledComposition(builder.build(), videoCount, project.hasAudibleAudio)
     }
 
@@ -129,10 +134,10 @@ object CompositionCompiler {
         val withAudio = profile == Profile.FOREGROUND && project.trackHasAudibleAudio(track)
         val types = if (withAudio) setOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO) else setOf(C.TRACK_TYPE_VIDEO)
         val audible = withAudio && !track.muted
-        sequences += buildLane(project, layout.top, layout, types, audible, profile)
+        sequences += buildLane(project, track, layout.top, layout, types, audible, profile)
         lanes += VideoLane(layout, Lane.TOP)
         if (layout.needsSecondLane) {
-            sequences += buildLane(project, layout.bottom, layout, types, audible, profile)
+            sequences += buildLane(project, track, layout.bottom, layout, types, audible, profile)
             lanes += VideoLane(layout, Lane.BOTTOM)
         }
     }
@@ -143,6 +148,7 @@ object CompositionCompiler {
      */
     private fun buildLane(
         project: Project,
+        track: Track,
         segments: List<LaneSegment>,
         layout: LaneLayout,
         trackTypes: Set<Int>,
@@ -153,13 +159,20 @@ object CompositionCompiler {
         for (segment in segments) {
             when (segment) {
                 is LaneSegment.Gap -> builder.addGap(segment.durationUs)
-                is LaneSegment.Part -> builder.addItem(videoItem(project, segment, layout, audible, profile))
+                is LaneSegment.Part -> builder.addItem(videoItem(project, track, segment, layout, audible, profile))
             }
         }
         return builder.build()
     }
 
-    private fun videoItem(project: Project, part: LaneSegment.Part, layout: LaneLayout, audible: Boolean, profile: Profile): EditedMediaItem {
+    private fun videoItem(
+        project: Project,
+        track: Track,
+        part: LaneSegment.Part,
+        layout: LaneLayout,
+        audible: Boolean,
+        profile: Profile,
+    ): EditedMediaItem {
         val clip = part.clip
         val media = project.mediaById(clip.mediaId) ?: throw CompilationException("Medio faltante: ${clip.mediaId}")
         val effects = when (profile) {
@@ -168,10 +181,10 @@ object CompositionCompiler {
         }
         return when (media.kind) {
             MediaKind.VIDEO -> {
-                val keepAudio = audible && media.hasAudio && clip.volume > 0f
+                val keepAudio = audible && media.hasAudio && !clip.volume.isZero
                 timedItem(media, clip, part.offsetInClipUs, part.durationUs)
                     .setRemoveAudio(!keepAudio)
-                    .setEffects(Effects(if (keepAudio) audioProcessors(clip, layout, part.offsetInClipUs) else emptyList(), effects))
+                    .setEffects(Effects(if (keepAudio) audioProcessors(project, track, clip, layout, part.offsetInClipUs) else emptyList(), effects))
                     .build()
             }
             MediaKind.IMAGE -> {
@@ -305,11 +318,11 @@ object CompositionCompiler {
     }
 
     /**
-     * Volumen y fundidos del clip. En la pista principal, una transición añade un fundido de audio
-     * de su misma duración (entrada en el clip entrante, salida en el saliente) para que los dos
-     * sonidos se crucen en lugar de sumarse.
+     * Volumen y fundidos del clip seguidos de la cadena de su pista (ADR-0018). En la pista
+     * principal, una transición añade un fundido de audio de su misma duración (entrada en el clip
+     * entrante, salida en el saliente) para que los dos sonidos se crucen en lugar de sumarse.
      */
-    private fun audioProcessors(clip: Clip, layout: LaneLayout?, offsetUs: Long = 0): List<AudioProcessor> {
+    private fun audioProcessors(project: Project, track: Track, clip: Clip, layout: LaneLayout?, offsetUs: Long = 0): List<AudioProcessor> {
         val transitionIn = clip.transitionIn?.durationUs ?: 0L
         val transitionOut = layout?.nextClip(clip)?.transitionIn?.durationUs ?: 0L
         val envelope = GainEnvelope(
@@ -318,8 +331,37 @@ object CompositionCompiler {
             fadeInUs = maxOf(clip.fadeInUs, transitionIn),
             fadeOutUs = maxOf(clip.fadeOutUs, transitionOut),
         )
-        return if (envelope.isUnity) emptyList() else listOf(envelope.toProcessor(offsetUs))
+        val mixer = track.mixer
+        val ducking = mixer.ducking?.let { DuckingEnvelope.of(project, it) }?.takeIf { it.intervals.isNotEmpty() }
+        val config = StripConfig(
+            clipGain = envelope::gainAt,
+            ducking = ducking?.let { d -> { clipUs: Long -> d.gainAt(clip.timelineStartUs + clipUs) } },
+            eq = mixer.eq,
+            compressor = mixer.compressor,
+            // Margen antes del mezclador de Media3, que recorta la suma (ver [MIX_HEADROOM_DB]).
+            faderGain = dbToGain(mixer.gainDb - MIX_HEADROOM_DB),
+            pan = mixer.pan,
+        )
+        return listOf(StripProcessor(config, offsetUs))
     }
+
+    /**
+     * Bus maestro sobre la mezcla: devuelve el margen de [MIX_HEADROOM_DB], aplica la ganancia
+     * maestra y el limitador.
+     */
+    private fun masterProcessors(project: Project): List<AudioProcessor> {
+        if (!project.hasAudibleAudio) return emptyList()
+        val master = project.master
+        return listOf(MasterProcessor(master.gainDb + MIX_HEADROOM_DB, master.ceilingDb.takeIf { master.limiter }))
+    }
+
+    /**
+     * El mezclador de Media3 suma en el formato de la primera entrada (PCM de 16 bits al decodificar)
+     * y recorta lo que pasa de escala completa antes de los procesadores de la composición. Cada
+     * clip sale de su cadena con este margen y el maestro lo devuelve antes del limitador: hasta
+     * cuatro pistas a escala completa suman sin recortar (medido en el S23, ADR-0018).
+     */
+    private const val MIX_HEADROOM_DB = 12f
 
     private fun audioSequence(project: Project, track: Track, totalUs: Long): EditedMediaItemSequence {
         val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
@@ -329,8 +371,8 @@ object CompositionCompiler {
             val media = project.mediaById(clip.mediaId) ?: throw CompilationException("Medio faltante: ${clip.mediaId}")
             val item = timedItem(media, clip)
                 .setRemoveVideo(true)
-                .setRemoveAudio(clip.volume == 0f)
-                .setEffects(Effects(audioProcessors(clip, layout = null), emptyList()))
+                .setRemoveAudio(clip.volume.isZero)
+                .setEffects(Effects(audioProcessors(project, track, clip, layout = null), emptyList()))
                 .build()
             builder.addItem(item)
             cursor = clip.timelineEndUs

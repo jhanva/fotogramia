@@ -17,7 +17,8 @@ data class Clip(
     val sourceStartUs: Long,
     val sourceDurationUs: Long,
     val speed: Double = 1.0,
-    val volume: Float = 1f,
+    /** Ganancia lineal animable (0 a [MAX_VOLUME]); keyframes en tiempo relativo del clip (ADR-0018). */
+    val volume: AnimatedValue = AnimatedValue.of(1f),
     val effects: List<EffectInstance> = emptyList(),
     /** Transición con el clip anterior de la misma pista; exige solapamiento real. */
     val transitionIn: Transition? = null,
@@ -45,7 +46,7 @@ data class Clip(
         require(sourceDurationUs > 0) { "La duración en la fuente debe ser positiva" }
         require(speed > 0.0 && speed.isFinite()) { "La velocidad debe ser positiva" }
         require(speed in SpeedRamp.MIN_SPEED.toDouble()..SpeedRamp.MAX_SPEED.toDouble()) { "Velocidad fuera de rango" }
-        require(volume in 0f..MAX_VOLUME) { "Volumen fuera de rango" }
+        require(volume.inRange(0f, MAX_VOLUME)) { "Volumen fuera de rango" }
         require(fadeInUs >= 0 && fadeOutUs >= 0) { "Los fundidos no pueden ser negativos" }
     }
 
@@ -79,16 +80,24 @@ data class Clip(
     /** Tiempo de fuente del medio para un desplazamiento en orden de reproducción. */
     fun sourceAtOffset(offsetUs: Long): Long = if (reversed) sourceEndUs - offsetUs else sourceStartUs + offsetUs
 
-    /** Aplica [transform] a toda la animación del clip: transformación y parámetros de efectos (ADR-0017). */
+    /** Aplica [transform] a toda la animación del clip: transformación, efectos y volumen (ADR-0017 y 0018). */
     fun mapAnimation(transform: (AnimatedValue) -> AnimatedValue): Clip =
-        copy(transform = this.transform.mapAnimated(transform), effects = effects.map { it.mapAnimated(transform) })
+        copy(
+            transform = this.transform.mapAnimated(transform),
+            effects = effects.map { it.mapAnimated(transform) },
+            volume = transform(volume),
+        )
 
     /** Corre toda la animación [deltaUs] en tiempo de clip. */
     fun animationShifted(deltaUs: Long): Clip = if (deltaUs == 0L) this else mapAnimation { it.shifted(deltaUs) }
 
-    /** Tiempos de clip con keyframe en la transformación o en algún efecto, ordenados. */
+    /** Tiempos de clip con keyframe en la transformación, algún efecto o el volumen, ordenados. */
     val keyframeTimes: List<Long>
-        get() = (transform.keyframeTimes + effects.flatMap { e -> e.params.values.flatMap { v -> v.keyframes.map { it.timeUs } } })
+        get() = (
+            transform.keyframeTimes +
+                effects.flatMap { e -> e.params.values.flatMap { v -> v.keyframes.map { it.timeUs } } } +
+                volume.keyframes.map { it.timeUs }
+            )
             .distinct().sorted()
 
     companion object {

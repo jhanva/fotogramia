@@ -241,10 +241,10 @@ class EditorViewModelTest {
         advanceUntilIdle()
         vm.select("a")
         vm.setTransform(ClipTransform(scale = AnimatedValue.of(0.5f), flipHorizontal = true))
-        vm.setClipAudio(0.5f, 1_000_000, 0)
+        vm.setClipAudio(AnimatedValue.of(0.5f), 1_000_000, 0)
         val clip = vm.state.value.selectedClip!!
         assertThat(clip.transform.flipHorizontal).isTrue()
-        assertThat(clip.volume).isEqualTo(0.5f)
+        assertThat(clip.volume).isEqualTo(AnimatedValue.of(0.5f))
         assertThat(clip.fadeInUs).isEqualTo(1_000_000)
         assertThat(vm.state.value.transitionMaxUs).isNull()
     }
