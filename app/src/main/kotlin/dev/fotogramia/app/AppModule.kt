@@ -21,6 +21,7 @@ import dev.fotogramia.core.media.MediaProbe
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.media.WaveformCache
 import dev.fotogramia.core.storage.ProjectStore
+import dev.fotogramia.core.storage.TemplateStore
 import dev.fotogramia.engine.export.ExportEngine
 import dev.fotogramia.engine.export.Media3ExportEngine
 import dev.fotogramia.engine.playback.CompositionPreviewEngine
@@ -35,6 +36,9 @@ object AppModule {
 
     @Provides @Singleton
     fun projectStore(@ApplicationContext context: Context): ProjectStore = ProjectStore(File(context.filesDir, "projects"))
+
+    @Provides @Singleton
+    fun templateStore(@ApplicationContext context: Context): TemplateStore = TemplateStore(File(context.filesDir, "templates"))
 
     @Provides @Singleton
     fun dispatchers(): AppDispatchers = AppDispatchers()

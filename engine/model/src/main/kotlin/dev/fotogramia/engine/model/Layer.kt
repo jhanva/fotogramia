@@ -117,6 +117,10 @@ data class TextSpec(
     /** Caja de fondo detrás del texto; 0 (transparente) la desactiva. */
     val backgroundColor: Int = 0,
     val shadow: Boolean = false,
+    /** Animaciones de entrada y salida y bucle mientras se ve (ADR-0019). */
+    val animationIn: TextAnimation? = null,
+    val animationOut: TextAnimation? = null,
+    val loop: TextLoopType? = null,
 ) {
     init {
         require(sizeFraction in 0.01f..0.5f) { "Tamaño de texto fuera de rango" }

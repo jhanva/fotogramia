@@ -82,6 +82,7 @@ import dev.fotogramia.engine.model.ClipMask
 import dev.fotogramia.engine.model.ClipTransform
 import dev.fotogramia.engine.model.SpeedRamp
 import dev.fotogramia.engine.model.TextSpec
+import dev.fotogramia.engine.model.TextTemplate
 import dev.fotogramia.engine.model.Track
 import dev.fotogramia.engine.model.TrackKind
 import dev.fotogramia.engine.model.MediaKind
@@ -170,6 +171,8 @@ fun EditorRoute(
             moveInTime = viewModel::moveInTime,
             addText = { viewModel.addText() },
             setText = viewModel::setText,
+            applyTextTemplate = viewModel::applyTextTemplate,
+            saveAsTemplate = viewModel::saveAsTemplate,
             setTransform = viewModel::setTransform,
             setMatte = viewModel::setMatte,
             setSpeed = viewModel::setSpeed,
@@ -213,6 +216,8 @@ class EditorActions(
     val moveInTime: (String, Long, String?) -> Unit,
     val addText: () -> Boolean,
     val setText: (TextSpec) -> Unit,
+    val applyTextTemplate: (TextTemplate) -> Unit,
+    val saveAsTemplate: (String) -> Unit,
     val setTransform: (ClipTransform) -> Unit,
     val setMatte: (ClipMask?, ClipKey?) -> Unit,
     val setSpeed: (Double, SpeedRamp?, Boolean) -> Unit,
@@ -583,6 +588,8 @@ private fun EditorBottom(
             background = project.background,
             onPreset = actions.setCanvas,
             onBackground = actions.setBackground,
+            projectName = project.name,
+            onSaveTemplate = actions.saveAsTemplate,
             onClose = close,
         )
         panel == EditorPanel.TRANSITION && selected != null -> TransitionPanel(
@@ -632,7 +639,7 @@ private fun EditorBottom(
             onSeekClip = { actions.seek(selected.timelineStartUs + it, false) },
             onClose = close,
         )
-        panel == EditorPanel.TEXT && selected?.text != null -> TextPanel(selected.text!!, actions.setText, close)
+        panel == EditorPanel.TEXT && selected?.text != null -> TextPanel(selected.text!!, actions.setText, actions.applyTextTemplate, close)
         else -> Toolbar(state, onPanel, onAddMedia, onAddOverlay, onAddAudio, actions)
     }
 }

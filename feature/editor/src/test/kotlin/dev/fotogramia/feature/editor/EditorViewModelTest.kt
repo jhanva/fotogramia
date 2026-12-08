@@ -9,11 +9,14 @@ import dev.fotogramia.core.media.MediaAccess
 import dev.fotogramia.core.media.MediaProbe
 import dev.fotogramia.core.media.ProbedMedia
 import dev.fotogramia.core.storage.ProjectStore
+import dev.fotogramia.core.storage.TemplateStore
 import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.CanvasPreset
 import dev.fotogramia.engine.model.ClipTransform
 import dev.fotogramia.engine.model.TextSpec
+import dev.fotogramia.engine.model.TextAnimationType
+import dev.fotogramia.engine.model.TextTemplates
 import dev.fotogramia.engine.model.TrackKind
 import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.MediaKind
@@ -76,6 +79,7 @@ class EditorViewModelTest {
     @get:Rule val folder = TemporaryFolder()
     private val dispatcher = StandardTestDispatcher()
     private lateinit var store: ProjectStore
+    private lateinit var templates: TemplateStore
     private val preview = FakePreview()
     private val access = FakeAccess()
     private var counter = 0
@@ -87,6 +91,7 @@ class EditorViewModelTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         store = ProjectStore(folder.root)
+        templates = TemplateStore(folder.newFolder("templates"))
         val base = NewProject.create("p", "Prueba", CanvasPreset.VERTICAL)
         val clips = listOf(
             Clip("a", "v", 0, 0, 10_000_000),
@@ -100,7 +105,7 @@ class EditorViewModelTest {
 
     private fun viewModel() = EditorViewModel(
         SavedStateHandle(mapOf(EditorViewModel.ARG_PROJECT_ID to "p")),
-        store, UnusedProbe(), access, preview,
+        store, templates, UnusedProbe(), access, preview,
         AppDispatchers(dispatcher, dispatcher),
         UnusedDerivatives(),
     ) { "n${++counter}" }
@@ -233,6 +238,27 @@ class EditorViewModelTest {
         vm.setText(TextSpec("Hola", bold = true))
         assertThat(vm.state.value.selectedClip?.text?.content).isEqualTo("Hola")
         assertThat(vm.state.value.undoLabel).isEqualTo("Editar texto")
+    }
+
+    @Test
+    fun `plantilla de texto y guardar el proyecto como plantilla sin medios`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.addText()
+        vm.setText(TextSpec("Hola"))
+        vm.applyTextTemplate(TextTemplates.byId("rotulo")!!)
+        val clip = vm.state.value.selectedClip!!
+        assertThat(clip.text!!.content).isEqualTo("Hola")
+        assertThat(clip.text!!.animationIn?.type).isEqualTo(TextAnimationType.SLIDE)
+        assertThat(clip.transform.offsetY.constant).isEqualTo(-0.3f)
+        assertThat(vm.state.value.undoLabel).isEqualTo("Plantilla de texto")
+        vm.saveAsTemplate("  Rótulos ")
+        advanceUntilIdle()
+        val saved = templates.list().single()
+        assertThat(saved.name).isEqualTo("Rótulos")
+        assertThat(saved.textClipCount).isEqualTo(1)
+        assertThat(templates.load(saved.id).media).isEmpty()
+        assertThat(vm.state.value.message).isEqualTo("Plantilla \"Rótulos\" guardada")
     }
 
     @Test

@@ -6,9 +6,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.fotogramia.core.common.AppDispatchers
 import dev.fotogramia.core.common.IdGenerator
 import dev.fotogramia.core.storage.ProjectStore
+import dev.fotogramia.core.storage.TemplateStore
+import dev.fotogramia.core.storage.TemplateSummary
 import dev.fotogramia.core.storage.ProjectSummary
 import dev.fotogramia.engine.model.CanvasPreset
 import dev.fotogramia.engine.model.NewProject
+import dev.fotogramia.engine.model.ProjectTemplates
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +25,7 @@ import javax.inject.Inject
 
 data class ProjectsUiState(
     val projects: List<ProjectSummary> = emptyList(),
+    val templates: List<TemplateSummary> = emptyList(),
     val loading: Boolean = true,
     val message: String? = null,
 ) {
@@ -36,6 +40,7 @@ sealed interface ProjectsEvent {
 @HiltViewModel
 class ProjectsViewModel @Inject constructor(
     private val store: ProjectStore,
+    private val templates: TemplateStore,
     private val dispatchers: AppDispatchers,
     private val ids: IdGenerator,
 ) : ViewModel() {
@@ -74,11 +79,25 @@ class ProjectsViewModel @Inject constructor(
         reload()
     }
 
+    /** Proyecto nuevo con la estructura de una plantilla (ADR-0019); se abre al crearse. */
+    fun createFromTemplate(templateId: String) = launchIo("No se pudo usar la plantilla") {
+        val project = ProjectTemplates.instantiate(templates.load(templateId), ids.next(), "")
+        store.save(project)
+        reload()
+        _events.send(ProjectsEvent.Open(project.id))
+    }
+
+    fun deleteTemplate(id: String) = launchIo("No se pudo eliminar la plantilla") {
+        templates.delete(id)
+        reload()
+    }
+
     fun consumeMessage() = _state.update { it.copy(message = null) }
 
     private suspend fun reload() {
         val projects = withContext(dispatchers.io) { store.list() }
-        _state.update { it.copy(projects = projects, loading = false) }
+        val saved = withContext(dispatchers.io) { templates.list() }.sortedBy { it.name.lowercase() }
+        _state.update { it.copy(projects = projects, templates = saved, loading = false) }
     }
 
     private fun launchIo(failure: String, block: suspend () -> Unit) {

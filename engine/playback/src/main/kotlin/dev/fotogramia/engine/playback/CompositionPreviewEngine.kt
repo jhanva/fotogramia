@@ -110,8 +110,9 @@ class CompositionPreviewEngine(private val context: Context) : PreviewEngine {
     }
 
     override fun setProject(project: Project) {
-        val hasClips = project.tracks.any { it.clips.isNotEmpty() }
-        if (!hasClips) {
+        // Sin clips en la pista principal no hay nada que reproducir, aunque haya textos (un
+        // proyecto recién creado desde una plantilla, ADR-0019): el editor lo muestra vacío.
+        if (project.mainTrack?.clips.isNullOrEmpty()) {
             player.stop()
             composition = null
             _state.update { PlaybackState() }

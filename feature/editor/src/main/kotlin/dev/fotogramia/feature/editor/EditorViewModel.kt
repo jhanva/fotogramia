@@ -11,6 +11,7 @@ import dev.fotogramia.core.media.MediaAccess
 import dev.fotogramia.core.media.MediaProbe
 import dev.fotogramia.core.media.MediaProbeException
 import dev.fotogramia.core.storage.ProjectStore
+import dev.fotogramia.core.storage.TemplateStore
 import dev.fotogramia.core.media.MediaDerivatives
 import dev.fotogramia.engine.model.BlendMode
 import dev.fotogramia.engine.model.CubeLut
@@ -36,6 +37,9 @@ import dev.fotogramia.engine.model.ClipKey
 import dev.fotogramia.engine.model.ClipMask
 import dev.fotogramia.engine.model.ClipTransform
 import dev.fotogramia.engine.model.TextSpec
+import dev.fotogramia.engine.model.ProjectTemplates
+import dev.fotogramia.engine.model.TextTemplate
+import dev.fotogramia.engine.model.edit.ApplyTextTemplate
 import dev.fotogramia.engine.model.edit.AddToLayer
 import dev.fotogramia.engine.model.edit.MoveInTime
 import dev.fotogramia.engine.model.edit.SetBackground
@@ -127,6 +131,7 @@ data class EditorUiState(
 class EditorViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val store: ProjectStore,
+    private val templates: TemplateStore,
     private val probe: MediaProbe,
     private val access: MediaAccess,
     private val preview: PreviewEngine,
@@ -298,6 +303,25 @@ class EditorViewModel @Inject constructor(
     fun setText(spec: TextSpec) {
         val clip = _state.value.selectedClip ?: return
         if (spec != clip.text) execute(SetText(clip.id, spec))
+    }
+
+    /** Estilo, animaciones y posición de una plantilla sobre el texto seleccionado (ADR-0019). */
+    fun applyTextTemplate(template: TextTemplate) {
+        val clip = _state.value.selectedClip ?: return
+        if (clip.text != null) execute(ApplyTextTemplate(clip.id, template))
+    }
+
+    /**
+     * Guarda el proyecto como plantilla con [name]: lienzo, fondo, mezcla maestra y textos, sin
+     * medios (ADR-0019).
+     */
+    fun saveAsTemplate(name: String) {
+        val project = _state.value.project ?: return
+        val template = ProjectTemplates.fromProject(project, ids.next(), name)
+        viewModelScope.launch {
+            val saved = runCatching { withContext(dispatchers.io) { templates.save(template) } }.isSuccess
+            _state.update { it.copy(message = if (saved) "Plantilla \"${template.name}\" guardada" else "No se pudo guardar la plantilla") }
+        }
     }
 
     /** Máscara geométrica y clave de color del clip de video seleccionado (ADR-0014). */

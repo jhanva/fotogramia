@@ -24,14 +24,14 @@ Estados: Hecha, Parcial (motor sin UI o UI sin todas las opciones), Pendiente, N
 | Efectos | LUT .cube | Hecha | 3 | Lector propio de tablas 3D de 2 a 65 puntos, atlas 2D con interpolación trilineal e intensidad animable; `lutCubeSigueLaTabla` con una tabla de gamma de 9 puntos |
 | Transiciones | Fundido con solapamiento real | Hecha | 0-1 | `ExportPocTest.crossfadeSaleEnElExport`; botón en el editor |
 | Transiciones | Catálogo de 21 tipos en cuatro categorías | Hecha | 2 | `TransitionCatalogExportTest` compara cada tipo con `TransitionMath`; `ExportPocTest.cortinillaSaleEnElExport`; panel con pestañas y vistas previas animadas (ADR-0014) |
-| Texto | Texto, estilos, animaciones | Parcial | 2-3 | Texto con fuente, negrita, cursiva, tamaño, alineación, color, contorno, caja y sombra (`LayerExportTest.textoApareceSoloEnSuIntervalo`, `TextFontTest`); animaciones en la Fase 3 |
+| Texto | Texto, estilos, animaciones | Hecha | 2-3 | Texto con fuente, negrita, cursiva, tamaño, alineación, color, contorno, caja y sombra (`LayerExportTest.textoApareceSoloEnSuIntervalo`, `TextFontTest`); nueve animaciones de entrada y salida, tres bucles y seis plantillas de estilo (ADR-0019); `TextAnimationExportTest` mide fundido, deslizamiento, barrido y máquina de escribir en el export y `TextMotionTest` en JVM |
 | Subtítulos | Whisper local, SRT y VTT | Pendiente | 4 | Requiere autorizar modelo |
 | IA | Segmentación, caras, reencuadre, silencios, BPM | Pendiente | 4 | |
 | IA | Superresolución, interpolación, inpainting | Pendiente | 4 | Solo con benchmark favorable |
 | Máscaras | Geométricas, chroma y luma key | Hecha | 2 | `MatteExportTest` (elipse, rectángulo invertido con lineal, croma, luma); paneles Máscara y Croma; falta cuentagotas y edición con gestos |
 | Audio | Multipista con volumen y fundidos | Hecha | 2-3 | `LayerExportTest.pistaDeAudioConVolumenYFundido` (nivel medido en el export); panel Audio del clip con volumen animable |
 | Audio | EQ, compresor, ducking, BPM | Parcial | 3 | Mezclador por pista con ganancia, balance, EQ de tres bandas, compresor y atenuación automática, y maestro con limitador (ADR-0018); `MixerExportTest` mide cada uno en el export y `MixerDspTest` y `AudioMixTest` en JVM; falta la detección de BPM |
-| Plantillas | Plantillas locales | Pendiente | 3 | |
+| Plantillas | Plantillas locales | Hecha | 3 | Guardar el proyecto como plantilla (lienzo, fondo, mezcla y textos, sin medios) y crear proyectos desde ella en la pantalla de proyectos (ADR-0019); `TemplateStoreTest`, `ProjectsViewModelTest` y `EditorViewModelTest` |
 | Export | H.264 y HEVC por hardware | Parcial | 0-1 | Elección de códec en la app; faltan presets |
 | Export | Progreso y cancelación | Hecha | 0-1 | `ExportPocTest` y flujo en la app con servicio en primer plano |
 | Export | HDR, solo audio, presets sociales, segundo plano | Parcial | 1-3 | Segundo plano hecho (servicio `mediaProcessing`); resto pendiente |

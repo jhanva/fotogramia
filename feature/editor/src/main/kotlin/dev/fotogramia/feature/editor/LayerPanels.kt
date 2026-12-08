@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +74,11 @@ import dev.fotogramia.engine.model.TextAlignment
 import dev.fotogramia.engine.model.TextFont
 import dev.fotogramia.engine.rendering.SystemTypefaces
 import dev.fotogramia.engine.model.TextSpec
+import dev.fotogramia.engine.model.TextAnimation
+import dev.fotogramia.engine.model.TextAnimationType
+import dev.fotogramia.engine.model.TextLoopType
+import dev.fotogramia.engine.model.TextTemplate
+import dev.fotogramia.engine.model.TextTemplates
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -328,10 +335,11 @@ private enum class TextTarget(val label: String) { FILL("Texto"), STROKE("Contor
 
 /**
  * Edición de un clip de texto: contenido (se aplica con Listo del teclado o al cerrar), fuente,
- * negrita y cursiva, tamaño, alineación, colores de texto, contorno y caja, y sombra.
+ * negrita y cursiva, tamaño, alineación, colores de texto, contorno y caja, y sombra;
+ * plantillas de estilo y animaciones de entrada, salida y bucle (ADR-0019).
  */
 @Composable
-fun TextPanel(spec: TextSpec, onCommit: (TextSpec) -> Unit, onClose: () -> Unit) {
+fun TextPanel(spec: TextSpec, onCommit: (TextSpec) -> Unit, onTemplate: (TextTemplate) -> Unit, onClose: () -> Unit) {
     var content by rememberSaveable(spec.content) { mutableStateOf(spec.content) }
     var target by rememberSaveable { mutableStateOf(TextTarget.FILL) }
     val commitContent = { if (content.isNotBlank() && content != spec.content) onCommit(spec.copy(content = content)) }
@@ -346,6 +354,8 @@ fun TextPanel(spec: TextSpec, onCommit: (TextSpec) -> Unit, onClose: () -> Unit)
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FotogramiaColors.Accent, cursorColor = FotogramiaColors.Accent),
             modifier = Modifier.fillMaxWidth().padding(horizontal = FotogramiaSpacing.lg),
         )
+        SectionLabel("Plantillas")
+        ChipRow { TextTemplates.all.forEach { template -> Chip(template.name, false) { onTemplate(template) } } }
         ChipRow {
             TextFont.entries.forEach { font ->
                 FontSample(font, spec.font == font) { onCommit(spec.copy(font = font)) }
@@ -373,6 +383,33 @@ fun TextPanel(spec: TextSpec, onCommit: (TextSpec) -> Unit, onClose: () -> Unit)
             }
             TextTarget.BOX -> SwatchRow(spec.backgroundColor, none = true) { onCommit(spec.copy(backgroundColor = it)) }
         }
+        AnimationRow("Entrada", spec.animationIn) { onCommit(spec.copy(animationIn = it)) }
+        AnimationRow("Salida", spec.animationOut) { onCommit(spec.copy(animationOut = it)) }
+        SectionLabel("Bucle")
+        ChipRow {
+            Chip("Ninguno", spec.loop == null) { onCommit(spec.copy(loop = null)) }
+            TextLoopType.entries.forEach { loop -> Chip(loop.label, spec.loop == loop) { onCommit(spec.copy(loop = loop)) } }
+        }
+    }
+}
+
+/** Tipo de animación de entrada o salida y su duración. */
+@Composable
+private fun AnimationRow(label: String, animation: TextAnimation?, onCommit: (TextAnimation?) -> Unit) {
+    SectionLabel(label)
+    ChipRow {
+        Chip("Ninguna", animation == null) { onCommit(null) }
+        TextAnimationType.entries.forEach { type ->
+            Chip(type.label, animation?.type == type) { onCommit(TextAnimation(type, animation?.durationUs ?: TextAnimation.DEFAULT_DURATION_US)) }
+        }
+    }
+    if (animation != null) {
+        ValueSlider(
+            "Duración",
+            animation.durationUs / 1e6f,
+            TextAnimation.MIN_DURATION_US / 1e6f..TextAnimation.MAX_DURATION_US / 1e6f,
+            { String.format(Locale.ROOT, "%.1f s", it) },
+        ) { onCommit(animation.copy(durationUs = (it * 10).roundToInt() * 100_000L)) }
     }
 }
 
@@ -411,16 +448,19 @@ private fun FontSample(font: TextFont, selected: Boolean, onClick: () -> Unit) {
 
 // --- Lienzo ---
 
-/** Formato del lienzo y fondo donde los clips no lo cubren. */
+/** Formato del lienzo y fondo donde los clips no lo cubren, y guardar el proyecto como plantilla. */
 @Composable
 fun CanvasPanel(
     canvas: Canvas,
     background: Background,
     onPreset: (CanvasPreset) -> Unit,
     onBackground: (Background) -> Unit,
+    projectName: String,
+    onSaveTemplate: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     Panel("Lienzo", onClose) {
+        var naming by rememberSaveable { mutableStateOf(false) }
         SectionLabel("Formato")
         ChipRow {
             CanvasPreset.entries.forEach { preset ->
@@ -450,7 +490,37 @@ fun CanvasPanel(
             }
             is Background.Blur -> ValueSlider("Desenfoque", background.sigma, 4f..60f, { "${it.roundToInt()}" }) { onBackground(Background.Blur(it)) }
         }
+        SectionLabel("Plantilla")
+        ChipRow { Chip("Guardar como plantilla", false) { naming = true } }
+        if (naming) {
+            TemplateNameDialog(projectName, onDismiss = { naming = false }) { onSaveTemplate(it); naming = false }
+        }
     }
+}
+
+/** Nombre de la plantilla nueva; solo guarda lienzo, fondo, mezcla y textos, sin medios. */
+@Composable
+private fun TemplateNameDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Guardar como plantilla") },
+        text = {
+            Column {
+                Text("Se guardan el lienzo, el fondo, la mezcla y los textos. Tus fotos y videos no.", style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    label = { Text("Nombre") },
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FotogramiaColors.Accent, cursorColor = FotogramiaColors.Accent),
+                    modifier = Modifier.fillMaxWidth().padding(top = FotogramiaSpacing.sm),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(name) }, enabled = name.isNotBlank()) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
 }
 
 // --- Máscara y croma (ADR-0014) ---

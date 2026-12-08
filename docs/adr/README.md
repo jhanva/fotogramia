@@ -23,3 +23,4 @@ sustituya; no se reescribe.
 | [0016](0016-keyframes-y-editor-de-curvas.md) | Keyframes y editor de curvas | Aceptada |
 | [0017](0017-catalogo-de-efectos-lut-y-fusion.md) | Catálogo de efectos, LUT .cube y modos de fusión | Aceptada |
 | [0018](0018-mezclador-de-audio.md) | Mezclador de audio | Aceptada |
+| [0019](0019-animaciones-de-texto-y-plantillas.md) | Animaciones de texto y plantillas | Aceptada |
