@@ -26,6 +26,8 @@ import dev.fotogramia.engine.export.ExportEngine
 import dev.fotogramia.engine.export.Media3ExportEngine
 import dev.fotogramia.engine.playback.CompositionPreviewEngine
 import dev.fotogramia.engine.playback.PreviewEngine
+import dev.fotogramia.feature.export.DeviceExportCapabilities
+import dev.fotogramia.feature.export.ExportCapabilities
 import java.io.File
 import javax.inject.Singleton
 
@@ -64,6 +66,9 @@ object AppModule {
     @OptIn(UnstableApi::class)
     @Provides @Singleton
     fun exportEngine(@ApplicationContext context: Context): ExportEngine = Media3ExportEngine(context)
+
+    @Provides @Singleton
+    fun exportCapabilities(@ApplicationContext context: Context): ExportCapabilities = DeviceExportCapabilities(context)
 }
 
 /** Un reproductor por editor abierto; el ViewModel lo libera en onCleared. */

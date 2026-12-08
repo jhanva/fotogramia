@@ -32,9 +32,9 @@ Estados: Hecha, Parcial (motor sin UI o UI sin todas las opciones), Pendiente, N
 | Audio | Multipista con volumen y fundidos | Hecha | 2-3 | `LayerExportTest.pistaDeAudioConVolumenYFundido` (nivel medido en el export); panel Audio del clip con volumen animable |
 | Audio | EQ, compresor, ducking, BPM | Parcial | 3 | Mezclador por pista con ganancia, balance, EQ de tres bandas, compresor y atenuación automática, y maestro con limitador (ADR-0018); `MixerExportTest` mide cada uno en el export y `MixerDspTest` y `AudioMixTest` en JVM; falta la detección de BPM |
 | Plantillas | Plantillas locales | Hecha | 3 | Guardar el proyecto como plantilla (lienzo, fondo, mezcla y textos, sin medios) y crear proyectos desde ella en la pantalla de proyectos (ADR-0019); `TemplateStoreTest`, `ProjectsViewModelTest` y `EditorViewModelTest` |
-| Export | H.264 y HEVC por hardware | Parcial | 0-1 | Elección de códec en la app; faltan presets |
+| Export | H.264 y HEVC por hardware | Hecha | 0-3 | Resoluciones de 720p a 4K según el codificador, calidad Normal o Alta con tasa de bits explícita (ADR-0020); `ExportResolutionTest` exporta 4K HEVC y 720p H.264 y comprueba la composición, `ExportFormatTest` y `ExportPlanningTest` en JVM |
 | Export | Progreso y cancelación | Hecha | 0-1 | `ExportPocTest` y flujo en la app con servicio en primer plano |
-| Export | HDR, solo audio, presets sociales, segundo plano | Parcial | 1-3 | Segundo plano hecho (servicio `mediaProcessing`); resto pendiente |
+| Export | HDR, solo audio, presets sociales, segundo plano | Parcial | 1-3 | Segundo plano (servicio `mediaProcessing`); HDR: conservar en HEVC de 10 bits o convertir a SDR, con `HdrPolicy` para los montajes compatibles (`HdrExportTest` con un clip HLG sintético, `HdrPolicyTest`); faltan solo audio y presets sociales |
 | Persistencia | Autoguardado atómico, migraciones, relocalización | Hecha | 1-2 | Autoguardado atómico, relocalización y migración del esquema 1 al 2 con pruebas JVM |
 | Seguridad | Sin permisos de red | Hecha | 0 | `verify*ManifestPermissions` en cada build |
 | Seguridad | Bibliotecas nativas a 16 KB | Parcial | 0-5 | APK verificado; auditoría por biblioteca en Fase 5 |

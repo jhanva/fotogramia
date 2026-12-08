@@ -87,7 +87,7 @@ class ExportController @Inject constructor(
             _state.value = ExportJobState.Running(projectId, project.name, 0)
             val canvas = project.canvas
             val estimate = ExportPlanning.estimatedBytes(
-                project.durationUs, canvas.width, canvas.height, canvas.frameRateNum.toDouble() / canvas.frameRateDen,
+                project.durationUs, canvas.width, canvas.height, canvas.frameRateNum.toDouble() / canvas.frameRateDen, settings,
             )
             val required = ExportPlanning.requiredBytes(estimate)
             val available = withContext(dispatchers.io) { allocatableBytes() }

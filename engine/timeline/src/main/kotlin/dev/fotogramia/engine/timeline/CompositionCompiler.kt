@@ -78,7 +78,11 @@ object CompositionCompiler {
     /** Desenfoque de referencia para un lienzo de 1080 de lado corto; se escala con la resolución. */
     private const val BLUR_REFERENCE_SIDE = 1080f
 
-    fun compile(project: Project): CompiledComposition {
+    /**
+     * [hdrMode] es un `Composition.HDR_MODE_*`: el export lo elige según los ajustes (ADR-0020); la
+     * vista previa usa el valor por defecto de Media3.
+     */
+    fun compile(project: Project, hdrMode: Int = Composition.HDR_MODE_KEEP_HDR): CompiledComposition {
         val errors = ProjectValidator.validate(project)
         if (errors.isNotEmpty()) throw CompilationException("Proyecto inválido: $errors")
         project.tracks.flatMap { it.clips }.firstOrNull { it.reversed && project.mediaById(it.mediaId)?.reversedUri.isNullOrEmpty() }?.let {
@@ -113,6 +117,7 @@ object CompositionCompiler {
             builder.setVideoCompositorSettings(LayerCompositorSettings(project.canvas.width, project.canvas.height, lanes))
         }
         builder.setEffects(Effects(masterProcessors(project), compositionEffects(project)))
+        builder.setHdrMode(hdrMode)
         return CompiledComposition(builder.build(), videoCount, project.hasAudibleAudio)
     }
 
