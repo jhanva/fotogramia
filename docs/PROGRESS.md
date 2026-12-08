@@ -2,6 +2,16 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-08 - Cierre de la Fase 3 y versión 0.3.0
+
+- Fase 3 completa (bloques A a F). Primera versión publicada en `main`: 0.3.0, con las notas en
+  [CHANGELOG.md](../CHANGELOG.md).
+- Revisión de conjunto en el S23 Ultra: suite instrumentada completa, `gradlew build` y
+  manifiesto de release sin permiso de red.
+- Pendiente antes de distribuir la app: elegir la licencia del repositorio.
+
+Siguiente paso: Fase 4 (IA local), que requiere autorizar cada modelo.
+
 ## 2026-12-08 - Fase 3, bloque F: export 4K, HEVC y HDR
 
 Hecho y verificado en el S23 Ultra:
