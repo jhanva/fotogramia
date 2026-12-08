@@ -2,6 +2,41 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-07 - Fase 2, bloque A: multipista, capas, texto y audio
+
+Hecho y verificado en el S23 Ultra:
+- Modelo en esquema 2 con migración desde el 1: pistas de video, audio y texto; la primera de
+  video es la principal (magnética, única con transiciones) y las demás son libres. Comandos
+  nuevos con pruebas JVM (`LayerCommandsTest`). Decisiones en ADR-0013.
+- Compositor de Media3 con varias secuencias: superposición e imagen en imagen, pantalla
+  dividida, transformaciones (posición, escala, rotación, opacidad, recorte, volteo), formatos
+  9:16, 16:9, 1:1, 4:5, 3:4 y 21:9 con fondo de color, degradado o desenfoque.
+- Texto dibujado en el export y en la vista previa con fuentes del sistema: fuente, negrita,
+  cursiva, tamaño, alineación, color, contorno, caja y sombra.
+- Audio multipista con volumen hasta 200 % y fundidos de entrada y salida.
+- Timeline con pistas libres, miniaturas, forma de onda escalada por el volumen y rampas de
+  fundido; recortar, mover en el tiempo y entre pistas; ocultar o silenciar cada pista.
+- Paneles Transformar (con gestos de arrastre, pellizco y giro en el visor), Texto, Audio del
+  clip y Lienzo. Revisados en el teléfono con un proyecto sintético.
+- Pruebas instrumentadas: `LayerExportTest` (8), `TextFontTest` (4), `ExportPocTest` y las de
+  reproducción.
+
+Corregido durante la revisión:
+- `CompositionPlayer` exige `EditedMediaItem.setDurationUs` con varias secuencias; sin ello el
+  proyecto no abría.
+- El fundido de audio llegaba tarde por contar desde el inicio de la fuente y no del clip.
+- Con varias secuencias el visor no se redibujaba tras editar: se recrea el reproductor, como
+  en los saltos (PoC 1).
+- En el S23 las familias genéricas (`Typeface.SERIF`, `MONOSPACE`) y `create(SANS_SERIF, BOLD)`
+  devuelven la fuente del sistema sin cambios. Las fuentes serif, mono y estrecha se cargan
+  desde `/system/fonts` y la sans se pide por nombre (`SystemTypefaces`).
+
+Limitaciones conocidas: los modos de fusión pasan a la Fase 3; falta tamaño de lienzo libre en
+la UI; la velocidad distinta de 1 sigue sin soportarse en el compilador.
+
+Siguiente paso: Fase 2, bloque B (máscaras geométricas, chroma key, resto del catálogo de
+transiciones y sus categorías).
+
 ## 2026-12-07 - Fase 1: editor mínimo real
 
 Hecho y verificado en el S23 Ultra:

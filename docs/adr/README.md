@@ -17,3 +17,4 @@ sustituya; no se reescribe.
 | [0010](0010-ffmpeg-opcional.md) | FFmpeg solo si una prueba lo justifica | Aceptada, revisable tras la PoC 6 |
 | [0011](0011-build-y-dependencias.md) | Build, inyección de dependencias y concurrencia | Aceptada |
 | [0012](0012-historial-por-instantaneas.md) | Historial por instantáneas inmutables | Aceptada |
+| [0013](0013-composicion-multipista.md) | Composición multipista | Aceptada |

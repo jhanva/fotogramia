@@ -110,11 +110,23 @@ class CompositionPreviewEngine(private val context: Context) : PreviewEngine {
             _state.update { it.copy(error = e.message) }
             return
         }
-        ensurePlayer(compiled.composition.sequences.size > 1)
+        val multi = compiled.videoSequenceCount > 1
+        // PoC 1: con varias secuencias, recargar la composición en el mismo reproductor no vuelve a
+        // dibujar (pasa lo mismo que tras un salto), así que cada cambio usa un reproductor nuevo.
+        val wasPlaying = player.playWhenReady
+        if (multi) replacePlayer(needsMultiSequence = true) else ensurePlayer(needsMultiSequence = false)
         val keepUs = _state.value.positionUs.coerceIn(0, (project.durationUs - 1).coerceAtLeast(0))
         composition = compiled.composition
-        player.setComposition(compiled.composition, keepUs / 1000)
-        player.prepare()
+        try {
+            player.setComposition(compiled.composition, keepUs / 1000)
+            player.prepare()
+            if (multi) player.playWhenReady = wasPlaying
+        } catch (e: RuntimeException) {
+            // Un fallo del reproductor no debe impedir abrir el proyecto: se muestra en el visor.
+            Log.e(TAG, "El reproductor rechazó la composición", e)
+            _state.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
+            return
+        }
         _state.update { it.copy(durationUs = project.durationUs, positionUs = keepUs, error = null) }
     }
 

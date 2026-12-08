@@ -11,7 +11,20 @@ import dev.fotogramia.core.media.MediaAccess
 import dev.fotogramia.core.media.MediaProbe
 import dev.fotogramia.core.media.MediaProbeException
 import dev.fotogramia.core.storage.ProjectStore
+import dev.fotogramia.engine.model.AnimatedValue
+import dev.fotogramia.engine.model.Background
+import dev.fotogramia.engine.model.CanvasPreset
 import dev.fotogramia.engine.model.Clip
+import dev.fotogramia.engine.model.ClipTransform
+import dev.fotogramia.engine.model.TextSpec
+import dev.fotogramia.engine.model.edit.AddToLayer
+import dev.fotogramia.engine.model.edit.MoveInTime
+import dev.fotogramia.engine.model.edit.SetBackground
+import dev.fotogramia.engine.model.edit.SetCanvasSize
+import dev.fotogramia.engine.model.edit.SetClipAudio
+import dev.fotogramia.engine.model.edit.SetText
+import dev.fotogramia.engine.model.edit.SetTrackHidden
+import dev.fotogramia.engine.model.edit.SetTransforms
 import dev.fotogramia.engine.model.MediaKind
 import dev.fotogramia.engine.model.MediaRef
 import dev.fotogramia.engine.model.Project
@@ -48,9 +61,25 @@ data class EditorUiState(
     val importing: Boolean = false,
     val message: String? = null,
 ) {
-    val mainTrack: Track? get() = project?.tracks?.firstOrNull { it.kind == TrackKind.VIDEO }
-    val selectedClip: Clip? get() = mainTrack?.clips?.firstOrNull { it.id == selectedClipId }
+    val mainTrack: Track? get() = project?.mainTrack
+    val selectedTrack: Track? get() = project?.tracks?.firstOrNull { track -> track.clips.any { it.id == selectedClipId } }
+    val selectedClip: Clip? get() = selectedTrack?.clips?.firstOrNull { it.id == selectedClipId }
+    val selectionIsMain: Boolean get() = selectedTrack != null && selectedTrack?.id == mainTrack?.id
     val hasClips: Boolean get() = mainTrack?.clips?.isNotEmpty() == true
+
+    /**
+     * Pistas libres en el orden de la timeline: superposiciones de la más alta a la más baja,
+     * luego texto y luego audio.
+     */
+    val layerTracks: List<Track>
+        get() {
+            val project = project ?: return emptyList()
+            val mainId = project.mainTrack?.id
+            val free = project.tracks.filter { it.id != mainId }
+            return free.filter { it.kind == TrackKind.VIDEO }.reversed() +
+                free.filter { it.kind == TrackKind.TEXT } +
+                free.filter { it.kind == TrackKind.AUDIO }
+        }
 
     /**
      * Duración máxima de la transición de entrada del clip seleccionado: los dos clips deben
@@ -58,6 +87,7 @@ data class EditorUiState(
      */
     val transitionMaxUs: Long?
         get() {
+            if (!selectionIsMain) return null
             val clips = mainTrack?.clips ?: return null
             val clip = selectedClip ?: return null
             val previous = clips.getOrNull(clips.indexOf(clip) - 1) ?: return null
@@ -114,6 +144,7 @@ class EditorViewModel @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            android.util.Log.e("FotogramiaEditor", "No se pudo abrir el proyecto $projectId", e)
             _state.update { it.copy(loadError = "No se pudo abrir el proyecto") }
         }
     }
@@ -142,22 +173,24 @@ class EditorViewModel @Inject constructor(
             _state.update { it.copy(importing = true) }
             val probed = mutableListOf<MediaRef>()
             var failures = 0
-            var unsupported = 0
+            val audio = mutableListOf<MediaRef>()
             for (uri in uris) {
                 access.persistReadPermission(uri)
                 try {
                     val ref = probe.probe(uri, ids.next()).ref
-                    if (ref.kind == MediaKind.AUDIO) unsupported++ else probed += ref
+                    if (ref.kind == MediaKind.AUDIO) audio += ref else probed += ref
                 } catch (e: MediaProbeException) {
                     failures++
                 }
             }
             _state.update { it.copy(importing = false) }
             if (probed.isNotEmpty()) {
-                execute(EditCommand.InsertMedia(trackId, probed, probed.map { ids.next() }, afterClipId = _state.value.selectedClipId))
+                val after = _state.value.selectedClipId?.takeIf { _state.value.selectionIsMain }
+                execute(EditCommand.InsertMedia(trackId, probed, probed.map { ids.next() }, afterClipId = after))
             }
+            // Los audios elegidos aquí van a una pista de audio en el cabezal.
+            audio.forEach { placeOnLayer(TrackKind.AUDIO, it) }
             val message = when {
-                unsupported > 0 -> "Por ahora la pista principal solo admite videos y fotos"
                 failures == 1 -> "Un archivo no se pudo leer"
                 failures > 1 -> "$failures archivos no se pudieron leer"
                 else -> null
@@ -166,12 +199,132 @@ class EditorViewModel @Inject constructor(
         }
     }
 
-    /** Divide el clip seleccionado, o el que está bajo el cabezal, en la posición actual. */
+    /** Divide el clip seleccionado, o el de la pista principal bajo el cabezal, en la posición actual. */
     fun splitAtPlayhead() {
         val position = playback.value.positionUs
-        val clip = clipAt(position) ?: return
-        val target = _state.value.selectedClip?.takeIf { it.containsProjectTime(position) } ?: clip
+        val target = _state.value.selectedClip?.takeIf { it.containsProjectTime(position) } ?: clipAt(position) ?: return
         execute(EditCommand.Split(target.id, position, ids.next()))
+    }
+
+    // --- Capas (ADR-0013) ---
+
+    /** Fotos o videos como superposición en el cabezal, reducidos para que se vea la capa de debajo. */
+    fun addOverlay(uris: List<Uri>) = importOnto(uris) { ref ->
+        if (ref.kind == MediaKind.AUDIO) {
+            false
+        } else {
+            placeOnLayer(TrackKind.VIDEO, ref, ClipTransform(scale = AnimatedValue.of(OVERLAY_SCALE)))
+            true
+        }
+    }
+
+    /** Audio (o el sonido de un video) en una pista de audio, en el cabezal. */
+    fun addAudio(uris: List<Uri>) = importOnto(uris) { ref ->
+        if (ref.kind == MediaKind.AUDIO || (ref.kind == MediaKind.VIDEO && ref.hasAudio)) {
+            placeOnLayer(TrackKind.AUDIO, ref)
+            true
+        } else {
+            false
+        }
+    }
+
+    private fun importOnto(uris: List<Uri>, place: (MediaRef) -> Boolean) {
+        if (uris.isEmpty() || history == null) return
+        viewModelScope.launch {
+            _state.update { it.copy(importing = true) }
+            var rejected = 0
+            for (uri in uris) {
+                access.persistReadPermission(uri)
+                val ref = try {
+                    probe.probe(uri, ids.next()).ref
+                } catch (e: MediaProbeException) {
+                    null
+                }
+                if (ref == null || !place(ref)) rejected++
+            }
+            _state.update {
+                it.copy(importing = false, message = if (rejected > 0) "Algunos archivos no sirven para esta pista" else it.message)
+            }
+        }
+    }
+
+    private fun placeOnLayer(kind: TrackKind, ref: MediaRef, transform: ClipTransform = ClipTransform.IDENTITY) {
+        val clipId = ids.next()
+        val command = try {
+            AddToLayer.media(kind, ref, clipId, ids.next(), startUs = playback.value.positionUs, transform = transform)
+        } catch (e: EditException) {
+            _state.update { it.copy(message = e.message) }
+            return
+        }
+        if (execute(command)) select(clipId)
+    }
+
+    /** Texto nuevo de [DEFAULT_TEXT_US] en el cabezal; queda seleccionado para editarlo. */
+    fun addText(): Boolean {
+        val clipId = ids.next()
+        val spec = TextSpec("Texto", bold = true, shadow = true)
+        val command = AddToLayer.text(clipId, ids.next(), playback.value.positionUs, DEFAULT_TEXT_US, spec)
+        return execute(command).also { if (it) select(clipId) }
+    }
+
+    fun setText(spec: TextSpec) {
+        val clip = _state.value.selectedClip ?: return
+        if (spec != clip.text) execute(SetText(clip.id, spec))
+    }
+
+    fun setTransform(transform: ClipTransform) {
+        val clip = _state.value.selectedClip ?: return
+        if (transform != clip.transform) execute(SetTransforms(mapOf(clip.id to transform)))
+    }
+
+    /**
+     * Pantalla dividida entre el clip seleccionado y el de otra pista de video bajo el cabezal: cada
+     * uno se recorta al centro con la proporción de medio lienzo y se coloca en su mitad (lado a lado
+     * en lienzos horizontales, arriba y abajo en verticales). El seleccionado ocupa la segunda mitad.
+     */
+    fun applySplitScreen() {
+        val state = _state.value
+        val project = state.project ?: return
+        val selected = state.selectedClip ?: return
+        val position = playback.value.positionUs
+        val partner = project.tracks
+            .filter { it.kind == TrackKind.VIDEO && !it.hidden && it.id != state.selectedTrack?.id }
+            .flatMap { it.clips }
+            .firstOrNull { it.containsProjectTime(position) }
+        if (partner == null || !selected.containsProjectTime(position)) {
+            _state.update { it.copy(message = "Coloca el cabezal donde coincidan dos clips de video") }
+            return
+        }
+        val layout = SplitScreen.layout(project.canvas, project.mediaById(partner.mediaId), project.mediaById(selected.mediaId))
+        execute(SetTransforms(mapOf(partner.id to layout.first, selected.id to layout.second), "Pantalla dividida"))
+    }
+
+    fun setClipAudio(volume: Float, fadeInUs: Long, fadeOutUs: Long) {
+        val clip = _state.value.selectedClip ?: return
+        execute(SetClipAudio(clip.id, volume, fadeInUs, fadeOutUs))
+    }
+
+    fun setBackground(background: Background) {
+        if (background != _state.value.project?.background) execute(SetBackground(background))
+    }
+
+    fun setCanvas(preset: CanvasPreset) {
+        val canvas = _state.value.project?.canvas ?: return
+        if (canvas.width != preset.width || canvas.height != preset.height) execute(SetCanvasSize(preset.width, preset.height))
+    }
+
+    fun moveInTime(clipId: String, startUs: Long, toTrackId: String?) {
+        execute(MoveInTime(clipId, startUs.coerceAtLeast(0), toTrackId))
+    }
+
+    fun toggleTrackMuted(trackId: String) {
+        val track = _state.value.project?.tracks?.firstOrNull { it.id == trackId } ?: return
+        execute(EditCommand.SetTrackMuted(trackId, !track.muted))
+    }
+
+    fun toggleTrackHidden(trackId: String) {
+        val track = _state.value.project?.tracks?.firstOrNull { it.id == trackId } ?: return
+        execute(SetTrackHidden(trackId, !track.hidden))
     }
 
     fun deleteSelected() {
@@ -186,7 +339,7 @@ class EditorViewModel @Inject constructor(
     }
 
     fun joinWithNext() {
-        val track = _state.value.mainTrack ?: return
+        val track = _state.value.selectedTrack ?: return
         val clip = _state.value.selectedClip ?: return
         val next = track.clips.getOrNull(track.clips.indexOf(clip) + 1)
         if (next == null) {
@@ -196,8 +349,8 @@ class EditorViewModel @Inject constructor(
         execute(EditCommand.Join(clip.id, next.id))
     }
 
-    fun trim(clipId: String, sourceStartUs: Long, sourceDurationUs: Long) {
-        execute(EditCommand.Trim(clipId, sourceStartUs, sourceDurationUs))
+    fun trim(clipId: String, sourceStartUs: Long, sourceDurationUs: Long, timelineStartUs: Long? = null) {
+        execute(EditCommand.Trim(clipId, sourceStartUs, sourceDurationUs, timelineStartUs))
     }
 
     fun move(clipId: String, toIndex: Int) {
@@ -356,5 +509,7 @@ class EditorViewModel @Inject constructor(
     companion object {
         const val ARG_PROJECT_ID = "projectId"
         const val DEFAULT_TRANSITION_US = 500_000L
+        const val DEFAULT_TEXT_US = 3_000_000L
+        const val OVERLAY_SCALE = 0.5f
     }
 }

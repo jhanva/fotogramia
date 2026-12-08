@@ -96,6 +96,43 @@ object FotogramiaIcons {
         moveTo(15f, 11f); lineTo(21f, 7.5f); lineTo(21f, 16.5f); lineTo(15f, 13f)
     }
 
+    val Text = stroked("text") {
+        moveTo(5f, 6f); lineTo(19f, 6f); moveTo(12f, 6f); lineTo(12f, 19f); moveTo(9f, 19f); lineTo(15f, 19f)
+    }
+    val Music = stroked("music") {
+        moveTo(9f, 17f); lineTo(9f, 5f); lineTo(19f, 3f); lineTo(19f, 15f)
+        circle(6.5f, 17f, 2.5f)
+        circle(16.5f, 15f, 2.5f)
+    }
+    val Layers = stroked("layers") {
+        moveTo(12f, 3f); lineTo(21f, 8f); lineTo(12f, 13f); lineTo(3f, 8f); close()
+        moveTo(3f, 12.5f); lineTo(12f, 17.5f); lineTo(21f, 12.5f)
+    }
+    val Transform = stroked("transform") {
+        moveTo(6f, 6f); lineTo(18f, 6f); lineTo(18f, 18f); lineTo(6f, 18f); close()
+        moveTo(3f, 3f); lineTo(6f, 6f); moveTo(21f, 3f); lineTo(18f, 6f); moveTo(21f, 21f); lineTo(18f, 18f); moveTo(3f, 21f); lineTo(6f, 18f)
+    }
+    val AspectRatio = stroked("aspect") {
+        moveTo(3f, 6f); lineTo(21f, 6f); lineTo(21f, 18f); lineTo(3f, 18f); close()
+        moveTo(7f, 13f); lineTo(7f, 10f); lineTo(10f, 10f); moveTo(17f, 11f); lineTo(17f, 14f); lineTo(14f, 14f)
+    }
+    val Background = stroked("background") {
+        moveTo(3f, 3f); lineTo(21f, 3f); lineTo(21f, 21f); lineTo(3f, 21f); close()
+        moveTo(8f, 8f); lineTo(16f, 8f); lineTo(16f, 16f); lineTo(8f, 16f); close()
+    }
+    val Eye = stroked("eye") {
+        moveTo(2f, 12f); quadTo(12f, 3f, 22f, 12f); quadTo(12f, 21f, 2f, 12f); close()
+        circle(12f, 12f, 3f)
+    }
+    val EyeOff = stroked("eye_off") {
+        moveTo(2f, 12f); quadTo(12f, 3f, 22f, 12f); quadTo(12f, 21f, 2f, 12f); close()
+        moveTo(4f, 4f); lineTo(20f, 20f)
+    }
+    val SplitScreen = stroked("split_screen") {
+        moveTo(3f, 5f); lineTo(21f, 5f); lineTo(21f, 19f); lineTo(3f, 19f); close()
+        moveTo(12f, 5f); lineTo(12f, 19f)
+    }
+
     private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
         moveTo(cx - r, cy)
         arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = cx + r, y1 = cy)

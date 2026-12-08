@@ -230,7 +230,7 @@ private fun StartSection(onPick: (CanvasPreset) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
         Text("Empezar un proyecto", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
-            CanvasPreset.entries.forEach { preset ->
+            CanvasPreset.entries.filter { it.featured }.forEach { preset ->
                 FormatCard(preset, Modifier.weight(1f)) { onPick(preset) }
             }
         }
@@ -261,6 +261,8 @@ private fun presetName(preset: CanvasPreset): String = when (preset) {
     CanvasPreset.HORIZONTAL -> "Horizontal"
     CanvasPreset.SQUARE -> "Cuadrado"
     CanvasPreset.PORTRAIT -> "Retrato"
+    CanvasPreset.CLASSIC -> "Clásico"
+    CanvasPreset.CINEMA -> "Cine"
 }
 
 /** Rectángulo con la proporción del lienzo, inscrito en un cuadrado de lado [box]. */

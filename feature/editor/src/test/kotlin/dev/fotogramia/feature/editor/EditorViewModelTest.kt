@@ -9,7 +9,12 @@ import dev.fotogramia.core.media.MediaAccess
 import dev.fotogramia.core.media.MediaProbe
 import dev.fotogramia.core.media.ProbedMedia
 import dev.fotogramia.core.storage.ProjectStore
+import dev.fotogramia.engine.model.AnimatedValue
+import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.CanvasPreset
+import dev.fotogramia.engine.model.ClipTransform
+import dev.fotogramia.engine.model.TextSpec
+import dev.fotogramia.engine.model.TrackKind
 import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.MediaKind
 import dev.fotogramia.engine.model.MediaRef
@@ -212,5 +217,55 @@ class EditorViewModelTest {
         assertThat(vm.state.value.mainTrack!!.muted).isTrue()
         vm.undo()
         assertThat(vm.state.value.mainTrack!!.muted).isFalse()
+    }
+
+    @Test
+    fun `texto nuevo en el cabezal, seleccionado y editable`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.seekTo(2_000_000, scrubbing = false)
+        assertThat(vm.addText()).isTrue()
+        val state = vm.state.value
+        assertThat(state.selectedTrack?.kind).isEqualTo(TrackKind.TEXT)
+        assertThat(state.selectedClip?.timelineStartUs).isEqualTo(2_000_000)
+        assertThat(state.layerTracks.map { it.kind }).containsExactly(TrackKind.TEXT)
+        vm.setText(TextSpec("Hola", bold = true))
+        assertThat(vm.state.value.selectedClip?.text?.content).isEqualTo("Hola")
+        assertThat(vm.state.value.undoLabel).isEqualTo("Editar texto")
+    }
+
+    @Test
+    fun `transformar y audio del clip seleccionado`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.select("a")
+        vm.setTransform(ClipTransform(scale = AnimatedValue.of(0.5f), flipHorizontal = true))
+        vm.setClipAudio(0.5f, 1_000_000, 0)
+        val clip = vm.state.value.selectedClip!!
+        assertThat(clip.transform.flipHorizontal).isTrue()
+        assertThat(clip.volume).isEqualTo(0.5f)
+        assertThat(clip.fadeInUs).isEqualTo(1_000_000)
+        assertThat(vm.state.value.transitionMaxUs).isNull()
+    }
+
+    @Test
+    fun `lienzo y fondo con deshacer`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.setCanvas(CanvasPreset.SQUARE)
+        vm.setBackground(Background.Blur(30f))
+        assertThat(vm.state.value.project!!.canvas.height).isEqualTo(1080)
+        assertThat(vm.state.value.project!!.background).isEqualTo(Background.Blur(30f))
+        vm.undo()
+        assertThat(vm.state.value.project!!.background).isEqualTo(Background.DEFAULT)
+    }
+
+    @Test
+    fun `pantalla dividida necesita dos clips de video bajo el cabezal`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.select("a")
+        vm.applySplitScreen()
+        assertThat(vm.state.value.message).isNotNull()
     }
 }

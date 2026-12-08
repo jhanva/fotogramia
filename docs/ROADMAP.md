@@ -47,10 +47,14 @@ aspectos; fondos sólido, degradado y desenfocado; transiciones con solapamiento
 geométricas y chroma key; texto con estilos; audio multipista con volumen y fades; miniaturas y
 formas de onda.
 
+Se entrega en dos bloques: A (multipista, capas, transformaciones, aspectos, fondos, texto,
+audio, miniaturas y formas de onda) y B (máscaras, chroma key, resto del catálogo de
+transiciones y sus categorías). Los modos de fusión pasan a la Fase 3 (ADR-0013).
+
 ## Fase 3 - Animación y acabado
 
 Keyframes con editor de curvas; catálogo de shaders con manifiestos; LUT .cube; velocidad
-variable y rampas; congelar y reversa; mezclador con EQ, compresor, limitador y ducking;
+variable y rampas; modos de fusión; congelar y reversa; mezclador con EQ, compresor, limitador y ducking;
 animaciones de texto; plantillas y guardar como plantilla; export 4K, HEVC y HDR según
 capacidades.
 

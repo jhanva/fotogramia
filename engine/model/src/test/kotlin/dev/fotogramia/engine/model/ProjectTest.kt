@@ -49,12 +49,12 @@ class ProjectTest {
         val project = sample()
         val text = ProjectCodec.encode(project)
         assertThat(ProjectCodec.decode(text)).isEqualTo(project)
-        assertThat(text).contains("\"schemaVersion\": 1")
+        assertThat(text).contains("\"schemaVersion\": 2")
     }
 
     @Test(expected = UnsupportedSchemaException::class)
     fun `rechaza esquemas futuros`() {
-        val text = ProjectCodec.encode(sample()).replace("\"schemaVersion\": 1", "\"schemaVersion\": 99")
+        val text = ProjectCodec.encode(sample()).replace("\"schemaVersion\": 2", "\"schemaVersion\": 99")
         ProjectCodec.decode(text)
     }
 

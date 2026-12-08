@@ -68,6 +68,13 @@ import dev.fotogramia.core.designsystem.FotogramiaIcons
 import dev.fotogramia.core.designsystem.FotogramiaSpacing
 import dev.fotogramia.core.designsystem.TimeFormat
 import dev.fotogramia.core.media.ThumbnailCache
+import dev.fotogramia.core.media.WaveformCache
+import dev.fotogramia.engine.model.Background
+import dev.fotogramia.engine.model.CanvasPreset
+import dev.fotogramia.engine.model.ClipTransform
+import dev.fotogramia.engine.model.TextSpec
+import dev.fotogramia.engine.model.Track
+import dev.fotogramia.engine.model.TrackKind
 import dev.fotogramia.engine.model.MediaKind
 import dev.fotogramia.engine.model.TransitionType
 import dev.fotogramia.engine.playback.PlaybackState
@@ -75,6 +82,7 @@ import dev.fotogramia.engine.playback.PlaybackState
 @Composable
 fun EditorRoute(
     thumbnails: ThumbnailCache,
+    waveforms: WaveformCache,
     onBack: () -> Unit,
     onExport: (String) -> Unit,
     viewModel: EditorViewModel = hiltViewModel(),
@@ -87,6 +95,12 @@ fun EditorRoute(
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
         viewModel.addMedia(uris)
     }
+    val pickOverlay = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        viewModel.addOverlay(uris)
+    }
+    val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        viewModel.addAudio(uris)
+    }
     var relinkTarget by remember { mutableStateOf<String?>(null) }
     val pickReplacement = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val target = relinkTarget
@@ -98,6 +112,7 @@ fun EditorRoute(
         state = state,
         playback = playback,
         thumbnails = thumbnails,
+        waveforms = waveforms,
         onBack = onBack,
         onExport = {
             viewModel.pause()
@@ -106,10 +121,22 @@ fun EditorRoute(
         onAddMedia = {
             pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
         },
+        onAddOverlay = {
+            pickOverlay.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+        },
+        onAddAudio = { pickAudio.launch(arrayOf("audio/*")) },
         onRelink = { mediaId ->
             val kind = state.project?.mediaById(mediaId)?.kind
             relinkTarget = mediaId
-            pickReplacement.launch(arrayOf(if (kind == MediaKind.IMAGE) "image/*" else "video/*"))
+            pickReplacement.launch(
+                arrayOf(
+                    when (kind) {
+                        MediaKind.IMAGE -> "image/*"
+                        MediaKind.AUDIO -> "audio/*"
+                        else -> "video/*"
+                    },
+                ),
+            )
         },
         actions = EditorActions(
             undo = viewModel::undo,
@@ -127,6 +154,16 @@ fun EditorRoute(
             select = viewModel::select,
             trim = viewModel::trim,
             move = viewModel::move,
+            moveInTime = viewModel::moveInTime,
+            addText = { viewModel.addText() },
+            setText = viewModel::setText,
+            setTransform = viewModel::setTransform,
+            splitScreen = viewModel::applySplitScreen,
+            clipAudio = viewModel::setClipAudio,
+            setBackground = viewModel::setBackground,
+            setCanvas = viewModel::setCanvas,
+            toggleTrackMuted = viewModel::toggleTrackMuted,
+            toggleTrackHidden = viewModel::toggleTrackHidden,
             attach = viewModel::attachSurface,
             redraw = viewModel::redrawAfterResize,
             detach = viewModel::detachSurface,
@@ -149,8 +186,18 @@ class EditorActions(
     val pause: () -> Unit,
     val seek: (Long, Boolean) -> Unit,
     val select: (String?) -> Unit,
-    val trim: (String, Long, Long) -> Unit,
+    val trim: (String, Long, Long, Long?) -> Unit,
     val move: (String, Int) -> Unit,
+    val moveInTime: (String, Long, String?) -> Unit,
+    val addText: () -> Boolean,
+    val setText: (TextSpec) -> Unit,
+    val setTransform: (ClipTransform) -> Unit,
+    val splitScreen: () -> Unit,
+    val clipAudio: (Float, Long, Long) -> Unit,
+    val setBackground: (Background) -> Unit,
+    val setCanvas: (CanvasPreset) -> Unit,
+    val toggleTrackMuted: (String) -> Unit,
+    val toggleTrackHidden: (String) -> Unit,
     val attach: (SurfaceView) -> Unit,
     val redraw: () -> Unit,
     val detach: (SurfaceView) -> Unit,
@@ -162,9 +209,12 @@ fun EditorScreen(
     state: EditorUiState,
     playback: State<PlaybackState>,
     thumbnails: ThumbnailCache,
+    waveforms: WaveformCache,
     onBack: () -> Unit,
     onExport: () -> Unit,
     onAddMedia: () -> Unit,
+    onAddOverlay: () -> Unit,
+    onAddAudio: () -> Unit,
     onRelink: (String) -> Unit,
     actions: EditorActions,
 ) {
@@ -177,11 +227,12 @@ fun EditorScreen(
     }
     val project = state.project
     var fullscreen by rememberSaveable { mutableStateOf(false) }
-    var transitionPanel by rememberSaveable { mutableStateOf(false) }
-    val nothingSelected = state.selectedClip == null
-    LaunchedEffect(nothingSelected) { if (nothingSelected) transitionPanel = false }
+    var panel by rememberSaveable { mutableStateOf(EditorPanel.NONE) }
+    val selectedId = state.selectedClipId
+    // Los paneles de clip se cierran al quitar o cambiar la selección; el de lienzo no depende de ella.
+    LaunchedEffect(selectedId) { if (panel != EditorPanel.CANVAS) panel = EditorPanel.NONE }
     BackHandler(enabled = fullscreen) { fullscreen = false }
-    BackHandler(enabled = transitionPanel && !fullscreen) { transitionPanel = false }
+    BackHandler(enabled = panel != EditorPanel.NONE && !fullscreen) { panel = EditorPanel.NONE }
 
     Box(Modifier.fillMaxSize().background(FotogramiaColors.Background)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -217,6 +268,16 @@ fun EditorScreen(
                                 }
                             }
                         }
+                        val selectedForTransform = state.selectedClip
+                        if (panel == EditorPanel.TRANSFORM && selectedForTransform != null) {
+                            ViewerTransformOverlay(
+                                canvas = project.canvas,
+                                clip = selectedForTransform,
+                                media = project.mediaById(selectedForTransform.mediaId),
+                                onCommit = actions.setTransform,
+                                modifier = Modifier.aspectRatio(project.canvas.width.toFloat() / project.canvas.height),
+                            )
+                        }
                         PreviewError(playback, Modifier.align(Alignment.TopCenter))
                         if (state.importing) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter), color = FotogramiaColors.Accent)
                         if (state.hasClips) {
@@ -236,46 +297,41 @@ fun EditorScreen(
                         Transport(state, playback, actions)
                         val track = state.mainTrack
                         if (track != null && track.clips.isNotEmpty()) {
+                            val layers = state.layerTracks
                             Row(Modifier.fillMaxWidth()) {
-                                TrackHeader(muted = track.muted)
+                                TrackHeaders(track, layers, actions)
                                 Timeline(
                                     project = project,
                                     track = track,
+                                    layers = layers,
                                     positionUs = { playback.value.positionUs },
                                     selectedClipId = state.selectedClipId,
                                     missingMediaIds = state.missingMediaIds,
                                     thumbnails = thumbnails,
+                                    waveforms = waveforms,
                                     onScrubStart = actions.pause,
                                     onScrub = { us, finished -> actions.seek(us, !finished) },
                                     onSelect = actions.select,
                                     onTrim = actions.trim,
                                     onMove = actions.move,
+                                    onMoveInTime = actions.moveInTime,
                                     onAddMedia = onAddMedia,
-                                    onTransitionTap = { transitionPanel = true },
+                                    onTransitionTap = { panel = EditorPanel.TRANSITION },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
                         } else {
                             Spacer(Modifier.height(TIMELINE_HEIGHT))
                         }
-                        val selected = state.selectedClip
-                        if (transitionPanel && selected != null) {
-                            TransitionPanel(
-                                current = selected.transitionIn,
-                                maxDurationUs = state.transitionMaxUs,
-                                onCancel = { transitionPanel = false },
-                                onConfirm = { type, duration ->
-                                    transitionPanel = false
-                                    actions.transition(type, duration)
-                                },
-                                onApplyToAll = { type, duration ->
-                                    transitionPanel = false
-                                    actions.transitionToAll(type, duration)
-                                },
-                            )
-                        } else {
-                            Toolbar(state, onAddMedia, onOpenTransitions = { transitionPanel = true }, actions)
-                        }
+                        EditorBottom(
+                            state = state,
+                            panel = panel,
+                            onPanel = { panel = it },
+                            onAddMedia = onAddMedia,
+                            onAddOverlay = onAddOverlay,
+                            onAddAudio = onAddAudio,
+                            actions = actions,
+                        )
                     }
                 }
             }
@@ -368,17 +424,37 @@ private fun FloatingButton(icon: ImageVector, description: String, onClick: () -
     }
 }
 
-/** Cabecera de la pista principal: tipo de pista y estado de audio, alineada con la timeline. */
+/**
+ * Columna de cabeceras alineada con la timeline: la pista principal con su estado de audio y una
+ * fila por pista libre con su tipo y un botón para ocultarla (video y texto) o silenciarla (audio).
+ */
 @Composable
-private fun TrackHeader(muted: Boolean) {
-    Box(Modifier.width(44.dp).height(TIMELINE_HEIGHT)) {
+private fun TrackHeaders(main: Track, layers: List<Track>, actions: EditorActions) {
+    Box(Modifier.width(44.dp).height(timelineHeight(layers.size))) {
         Column(
             Modifier.align(Alignment.TopCenter).padding(top = MAIN_TRACK_CENTER - 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(FotogramiaIcons.Video, contentDescription = "Pista de video", tint = FotogramiaColors.TextSecondary, modifier = Modifier.size(22.dp))
-            if (muted) Icon(FotogramiaIcons.Mute, contentDescription = "Pista silenciada", tint = FotogramiaColors.Negative, modifier = Modifier.size(16.dp))
+            Icon(FotogramiaIcons.Video, contentDescription = "Pista principal", tint = FotogramiaColors.TextSecondary, modifier = Modifier.size(22.dp))
+            if (main.muted) Icon(FotogramiaIcons.Mute, contentDescription = "Pista silenciada", tint = FotogramiaColors.Negative, modifier = Modifier.size(16.dp))
             else Text("Video", style = MaterialTheme.typography.labelSmall, color = FotogramiaColors.TextSecondary)
+        }
+        layers.forEachIndexed { index, layer ->
+            val audio = layer.kind == TrackKind.AUDIO
+            val off = if (audio) layer.muted else layer.hidden
+            val (icon, description) = when {
+                audio && off -> FotogramiaIcons.Mute to "Activar pista de audio"
+                audio -> FotogramiaIcons.Music to "Silenciar pista de audio"
+                off -> FotogramiaIcons.EyeOff to "Mostrar pista"
+                layer.kind == TrackKind.TEXT -> FotogramiaIcons.Text to "Ocultar pista de texto"
+                else -> FotogramiaIcons.Layers to "Ocultar superposición"
+            }
+            IconButton(
+                onClick = { if (audio) actions.toggleTrackMuted(layer.id) else actions.toggleTrackHidden(layer.id) },
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = laneCenter(index) - 18.dp).size(36.dp),
+            ) {
+                Icon(icon, contentDescription = description, tint = if (off) FotogramiaColors.Negative else FotogramiaColors.TextSecondary, modifier = Modifier.size(18.dp))
+            }
         }
     }
 }
@@ -449,9 +525,70 @@ private fun Transport(state: EditorUiState, playbackState: State<PlaybackState>,
     }
 }
 
+/** Panel inferior abierto; reemplaza a la barra de herramientas mientras se edita. */
+enum class EditorPanel { NONE, TRANSITION, TRANSFORM, AUDIO, TEXT, CANVAS }
+
+/** Barra contextual o el panel abierto. */
+@Composable
+private fun EditorBottom(
+    state: EditorUiState,
+    panel: EditorPanel,
+    onPanel: (EditorPanel) -> Unit,
+    onAddMedia: () -> Unit,
+    onAddOverlay: () -> Unit,
+    onAddAudio: () -> Unit,
+    actions: EditorActions,
+) {
+    val project = state.project ?: return
+    val selected = state.selectedClip
+    val close = { onPanel(EditorPanel.NONE) }
+    when {
+        panel == EditorPanel.CANVAS -> CanvasPanel(
+            canvas = project.canvas,
+            background = project.background,
+            onPreset = actions.setCanvas,
+            onBackground = actions.setBackground,
+            onClose = close,
+        )
+        panel == EditorPanel.TRANSITION && selected != null -> TransitionPanel(
+            current = selected.transitionIn,
+            maxDurationUs = state.transitionMaxUs,
+            onCancel = close,
+            onConfirm = { type, duration ->
+                close()
+                actions.transition(type, duration)
+            },
+            onApplyToAll = { type, duration ->
+                close()
+                actions.transitionToAll(type, duration)
+            },
+        )
+        panel == EditorPanel.TRANSFORM && selected != null -> TransformPanel(
+            transform = selected.transform,
+            media = project.mediaById(selected.mediaId),
+            canvas = project.canvas,
+            canSplitScreen = state.selectedTrack?.kind == TrackKind.VIDEO && project.tracks.count { it.kind == TrackKind.VIDEO } > 1,
+            onCommit = actions.setTransform,
+            onSplitScreen = actions.splitScreen,
+            onClose = close,
+        )
+        panel == EditorPanel.AUDIO && selected != null -> ClipAudioPanel(selected, actions.clipAudio, close)
+        panel == EditorPanel.TEXT && selected?.text != null -> TextPanel(selected.text!!, actions.setText, close)
+        else -> Toolbar(state, onPanel, onAddMedia, onAddOverlay, onAddAudio, actions)
+    }
+}
+
 /** Barra contextual: herramientas generales sin selección y las del clip cuando hay uno elegido. */
 @Composable
-private fun Toolbar(state: EditorUiState, onAddMedia: () -> Unit, onOpenTransitions: () -> Unit, actions: EditorActions) {
+private fun Toolbar(
+    state: EditorUiState,
+    onPanel: (EditorPanel) -> Unit,
+    onAddMedia: () -> Unit,
+    onAddOverlay: () -> Unit,
+    onAddAudio: () -> Unit,
+    actions: EditorActions,
+) {
+    val project = state.project ?: return
     Row(
         Modifier
             .fillMaxWidth()
@@ -461,17 +598,30 @@ private fun Toolbar(state: EditorUiState, onAddMedia: () -> Unit, onOpenTransiti
         horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (state.selectedClip == null) {
+        val selected = state.selectedClip
+        val track = state.selectedTrack
+        if (selected == null || track == null) {
             ToolButton(FotogramiaIcons.Media, "Añadir", enabled = !state.importing, onClick = onAddMedia)
+            ToolButton(FotogramiaIcons.Layers, "Capa", enabled = state.hasClips && !state.importing, onClick = onAddOverlay)
+            ToolButton(FotogramiaIcons.Text, "Texto", enabled = state.hasClips) { if (actions.addText()) onPanel(EditorPanel.TEXT) }
+            ToolButton(FotogramiaIcons.Music, "Audio", enabled = state.hasClips && !state.importing, onClick = onAddAudio)
+            ToolButton(FotogramiaIcons.AspectRatio, "Lienzo", enabled = true) { onPanel(EditorPanel.CANVAS) }
             ToolButton(FotogramiaIcons.Split, "Dividir", enabled = state.hasClips, onClick = actions.split)
             val muted = state.mainTrack?.muted == true
-            ToolButton(if (muted) FotogramiaIcons.Mute else FotogramiaIcons.Volume, if (muted) "Sin audio" else "Audio", enabled = state.hasClips, onClick = actions.toggleMute)
+            ToolButton(if (muted) FotogramiaIcons.Mute else FotogramiaIcons.Volume, if (muted) "Sin sonido" else "Sonido", enabled = state.hasClips, onClick = actions.toggleMute)
         } else {
             IconButton(onClick = { actions.select(null) }, modifier = Modifier.size(40.dp).background(FotogramiaColors.SurfaceRaised, CircleShape)) {
                 Icon(FotogramiaIcons.Back, contentDescription = "Quitar selección", modifier = Modifier.size(20.dp))
             }
+            val media = project.mediaById(selected.mediaId)
+            val hasSound = media != null && (media.hasAudio || media.kind == MediaKind.AUDIO)
+            if (selected.text != null) ToolButton(FotogramiaIcons.Text, "Editar", enabled = true) { onPanel(EditorPanel.TEXT) }
+            if (track.kind != TrackKind.AUDIO) ToolButton(FotogramiaIcons.Transform, "Transformar", enabled = true) { onPanel(EditorPanel.TRANSFORM) }
+            if (hasSound) ToolButton(FotogramiaIcons.Volume, "Volumen", enabled = true) { onPanel(EditorPanel.AUDIO) }
             ToolButton(FotogramiaIcons.Split, "Dividir", enabled = true, onClick = actions.split)
-            ToolButton(FotogramiaIcons.Transition, "Transición", enabled = true, highlighted = state.selectedClip?.transitionIn != null, onClick = onOpenTransitions)
+            if (state.selectionIsMain) {
+                ToolButton(FotogramiaIcons.Transition, "Transición", enabled = true, highlighted = selected.transitionIn != null) { onPanel(EditorPanel.TRANSITION) }
+            }
             ToolButton(FotogramiaIcons.Duplicate, "Duplicar", enabled = true, onClick = actions.duplicate)
             ToolButton(FotogramiaIcons.Join, "Unir", enabled = true, onClick = actions.join)
             ToolButton(FotogramiaIcons.Delete, "Borrar", enabled = true, onClick = actions.delete)

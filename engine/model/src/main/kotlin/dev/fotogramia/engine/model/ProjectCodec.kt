@@ -2,6 +2,7 @@ package dev.fotogramia.engine.model
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -31,12 +32,16 @@ object ProjectCodec {
         return json.decodeFromJsonElement(Project.serializer(), migrated)
     }
 
-    /** Punto único de migraciones entre versiones de esquema. Hoy solo existe la versión 1. */
+    /**
+     * Punto único de migraciones entre versiones de esquema. De 1 a 2 solo se añadieron campos
+     * con valor por defecto (ADR-0013), así que basta con cambiar el número.
+     */
     private fun migrate(tree: JsonObject, fromVersion: Int): JsonObject {
         var current = tree
         var version = fromVersion
         while (version < Project.CURRENT_SCHEMA_VERSION) {
             current = when (version) {
+                1 -> JsonObject(current + ("schemaVersion" to JsonPrimitive(2)))
                 else -> error("Falta la migración desde la versión $version")
             }
             version++

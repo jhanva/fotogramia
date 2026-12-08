@@ -3,35 +3,55 @@ package dev.fotogramia.engine.timeline
 import androidx.media3.common.C
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.Crop
+import androidx.media3.effect.GaussianBlur
+import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
+import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
+import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.Clip
+import dev.fotogramia.engine.model.GainEnvelope
 import dev.fotogramia.engine.model.MediaKind
 import dev.fotogramia.engine.model.Project
 import dev.fotogramia.engine.model.ProjectValidator
+import dev.fotogramia.engine.model.Track
 import dev.fotogramia.engine.model.TrackKind
 import dev.fotogramia.engine.model.TransitionType
+import dev.fotogramia.engine.rendering.BackgroundFillEffect
 import dev.fotogramia.engine.rendering.KeyframedBrightnessEffect
+import dev.fotogramia.engine.rendering.LayerTransformation
+import dev.fotogramia.engine.rendering.OpacityEffect
+import dev.fotogramia.engine.rendering.TextLayer
+import dev.fotogramia.engine.rendering.TextLayerOverlay
 import dev.fotogramia.engine.rendering.WipeMaskEffect
 
 class CompilationException(message: String) : IllegalArgumentException(message)
 
-/** Resultado de compilar un proyecto: la misma composición sirve para preview y export. */
+/**
+ * Resultado de compilar un proyecto: la misma composición sirve para preview y export.
+ * [videoSequenceCount] decide el grafo de preview (PoC 1).
+ */
 @UnstableApi
-class CompiledComposition(val composition: Composition, val layout: LaneLayout, val hasAudio: Boolean)
+class CompiledComposition(
+    val composition: Composition,
+    val videoSequenceCount: Int,
+    val hasAudio: Boolean,
+)
 
 /**
- * Traduce el documento de proyecto a una [Composition] de Media3 (ADR-0001). Es la única
- * puerta entre el modelo y Media3.
+ * Traduce el documento de proyecto a una [Composition] de Media3 (ADR-0001, ADR-0013). Es la
+ * única puerta entre el modelo y Media3.
  *
- * Alcance actual (Fase 1): una pista de video con clips de video o imagen a velocidad 1 y su
- * audio, fundidos y cortinillas con solapamiento real y brillo animable. Durante una transición
- * el audio de ambos clips suena a la vez (el fundido de audio llega en la Fase 2). Lo demás se
- * rechaza con un mensaje explícito en lugar de ignorarse.
+ * Alcance (Fase 2): pistas de video e imagen con capas, transformaciones, opacidad y recorte;
+ * transiciones con solapamiento en la pista principal, con fundido de audio; pistas de audio con
+ * volumen y fundidos; texto; fondo sólido, degradado o desenfocado. Lo que aún no se soporta
+ * (velocidad distinta de 1) se rechaza con un mensaje explícito en lugar de ignorarse.
  */
 @UnstableApi
 object CompositionCompiler {
@@ -39,85 +59,104 @@ object CompositionCompiler {
     const val EFFECT_BRIGHTNESS = "brightness"
     const val PARAM_AMOUNT = "amount"
 
+    /** Desenfoque de referencia para un lienzo de 1080 de lado corto; se escala con la resolución. */
+    private const val BLUR_REFERENCE_SIDE = 1080f
+
     fun compile(project: Project): CompiledComposition {
         val errors = ProjectValidator.validate(project)
         if (errors.isNotEmpty()) throw CompilationException("Proyecto inválido: $errors")
-        val videoTracks = project.tracks.filter { it.kind == TrackKind.VIDEO && !it.hidden }
-        if (videoTracks.size != 1) {
-            throw CompilationException("La Fase 0 compila exactamente una pista de video visible")
-        }
-        val track = videoTracks.single()
-        val clips = track.clips
-        if (clips.isEmpty()) throw CompilationException("La pista de video no tiene clips")
-        clips.firstOrNull { it.speed != 1.0 }?.let {
+        project.tracks.flatMap { it.clips }.firstOrNull { it.speed != 1.0 }?.let {
             throw CompilationException("Velocidad distinta de 1 aún no soportada: ${it.id}")
         }
+        val total = project.durationUs
+        val videoTracks = project.tracks.filter { it.kind == TrackKind.VIDEO && !it.hidden && it.clips.isNotEmpty() }
+        if (videoTracks.isEmpty()) throw CompilationException("No hay clips de video visibles")
+        val main = project.mainTrack?.takeIf { it in videoTracks }
 
-        val layout = LaneLayout.of(clips, project.durationUs)
-        val withAudio = project.hasAudibleAudio
-        val trackTypes = if (withAudio) setOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO) else setOf(C.TRACK_TYPE_VIDEO)
-        val top = buildLane(project, layout.top, layout, trackTypes, track.muted)
-        val composition = if (layout.needsSecondLane) {
-            val bottom = buildLane(project, layout.bottom, layout, trackTypes, track.muted)
-            Composition.Builder(top, bottom)
-                .setVideoCompositorSettings(
-                    TransitionCompositorSettings(project.canvas.width, project.canvas.height, layout),
-                )
-                .build()
-        } else {
-            Composition.Builder(top).build()
+        val sequences = mutableListOf<EditedMediaItemSequence>()
+        val lanes = mutableListOf<VideoLane>()
+        // De arriba abajo: la última pista de video es la capa superior (entrada 0 del compositor).
+        for (track in videoTracks.reversed()) {
+            addVideoTrack(project, track, total, Profile.FOREGROUND, sequences, lanes)
         }
-        return CompiledComposition(composition, layout, withAudio)
+        val background = project.background
+        if (background is Background.Blur && main != null) {
+            addVideoTrack(project, main, total, Profile.Backdrop(background.sigma), sequences, lanes)
+        }
+        val videoCount = sequences.size
+        for (track in project.tracks.filter { it.kind == TrackKind.AUDIO && it.clips.isNotEmpty() }) {
+            if (project.trackHasAudibleAudio(track)) sequences += audioSequence(project, track, total)
+        }
+
+        val builder = Composition.Builder(sequences)
+        if (videoCount > 1) {
+            builder.setVideoCompositorSettings(LayerCompositorSettings(project.canvas.width, project.canvas.height, lanes))
+        }
+        builder.setEffects(Effects(emptyList(), compositionEffects(project)))
+        return CompiledComposition(builder.build(), videoCount, project.hasAudibleAudio)
+    }
+
+    /** Perfil de efectos de una pista de video: normal, o fondo desenfocado de la principal. */
+    private sealed interface Profile {
+        data object FOREGROUND : Profile
+        data class Backdrop(val sigma: Float) : Profile
+    }
+
+    private fun addVideoTrack(
+        project: Project,
+        track: Track,
+        totalUs: Long,
+        profile: Profile,
+        sequences: MutableList<EditedMediaItemSequence>,
+        lanes: MutableList<VideoLane>,
+    ) {
+        val layout = LaneLayout.of(track.clips, totalUs)
+        val withAudio = profile == Profile.FOREGROUND && project.trackHasAudibleAudio(track)
+        val types = if (withAudio) setOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO) else setOf(C.TRACK_TYPE_VIDEO)
+        val audible = withAudio && !track.muted
+        sequences += buildLane(project, layout.top, layout, types, audible, profile)
+        lanes += VideoLane(layout, Lane.TOP)
+        if (layout.needsSecondLane) {
+            sequences += buildLane(project, layout.bottom, layout, types, audible, profile)
+            lanes += VideoLane(layout, Lane.BOTTOM)
+        }
     }
 
     /**
      * Con pista de audio en la secuencia, Media3 rellena con silencio los clips sin audio (imágenes,
-     * videos mudos o silenciados), así que los dos carriles se mezclan sin huecos de sonido.
+     * videos mudos o silenciados), así que los carriles se mezclan sin huecos de sonido.
      */
     private fun buildLane(
         project: Project,
         segments: List<LaneSegment>,
         layout: LaneLayout,
         trackTypes: Set<Int>,
-        muted: Boolean,
+        audible: Boolean,
+        profile: Profile,
     ): EditedMediaItemSequence {
         val builder = EditedMediaItemSequence.Builder(trackTypes)
         for (segment in segments) {
             when (segment) {
                 is LaneSegment.Gap -> builder.addGap(segment.durationUs)
-                is LaneSegment.ClipSegment -> builder.addItem(editedItem(project, segment.clip, layout, muted))
+                is LaneSegment.ClipSegment -> builder.addItem(videoItem(project, segment.clip, layout, audible, profile))
             }
         }
         return builder.build()
     }
 
-    private fun editedItem(project: Project, clip: Clip, layout: LaneLayout, muted: Boolean): EditedMediaItem {
-        val media = project.mediaById(clip.mediaId)
-            ?: throw CompilationException("Medio faltante: ${clip.mediaId}")
-        val effects = mutableListOf<Effect>(
-            Presentation.createForWidthAndHeight(
-                project.canvas.width,
-                project.canvas.height,
-                Presentation.LAYOUT_SCALE_TO_FIT,
-            ),
-        )
-        effects += clipEffects(clip)
-        wipeMask(clip, layout)?.let { effects += it }
-
+    private fun videoItem(project: Project, clip: Clip, layout: LaneLayout, audible: Boolean, profile: Profile): EditedMediaItem {
+        val media = project.mediaById(clip.mediaId) ?: throw CompilationException("Medio faltante: ${clip.mediaId}")
+        val effects = when (profile) {
+            Profile.FOREGROUND -> foregroundEffects(project, clip, layout)
+            is Profile.Backdrop -> backdropEffects(project, clip, layout, profile.sigma)
+        }
         return when (media.kind) {
             MediaKind.VIDEO -> {
-                val item = MediaItem.Builder()
-                    .setUri(media.uri)
-                    .setClippingConfiguration(
-                        MediaItem.ClippingConfiguration.Builder()
-                            .setStartPositionUs(clip.sourceStartUs)
-                            .setEndPositionUs(clip.sourceEndUs)
-                            .build(),
-                    )
-                    .build()
-                EditedMediaItem.Builder(item)
-                    .setRemoveAudio(muted || !media.hasAudio || clip.volume == 0f)
-                    .setEffects(Effects(emptyList(), effects))
+                val keepAudio = audible && media.hasAudio && clip.volume > 0f
+                EditedMediaItem.Builder(clippedItem(media.uri, clip))
+                    .setDurationUs(media.durationUs)
+                    .setRemoveAudio(!keepAudio)
+                    .setEffects(Effects(if (keepAudio) audioProcessors(clip, layout) else emptyList(), effects))
                     .build()
             }
             MediaKind.IMAGE -> {
@@ -135,7 +174,63 @@ object CompositionCompiler {
         }
     }
 
-    private fun clipEffects(clip: Clip): List<Effect> = clip.effects.map { instance ->
+    /**
+     * Medio recortado al rango de fuente del clip. `CompositionPlayer` exige además la duración
+     * completa del medio en el `EditedMediaItem` (`setDurationUs`) para calcular la duración de
+     * cada secuencia; el export no la pide (hallazgo en el S23, ver docs/RESEARCH.md).
+     */
+    private fun clippedItem(uri: String, clip: Clip): MediaItem = MediaItem.Builder()
+        .setUri(uri)
+        .setClippingConfiguration(
+            MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionUs(clip.sourceStartUs)
+                .setEndPositionUs(clip.sourceEndUs)
+                .build(),
+        )
+        .build()
+
+    /**
+     * Orden: color (brillo), recorte y volteo de la fuente, ajuste al lienzo, transformación,
+     * opacidad y máscara de cortinilla, que trabaja en coordenadas del lienzo.
+     */
+    private fun foregroundEffects(project: Project, clip: Clip, layout: LaneLayout): List<Effect> = buildList {
+        val base = effectPtsBase(clip)
+        addAll(colorEffects(clip))
+        addAll(sourceGeometry(clip))
+        add(Presentation.createForWidthAndHeight(project.canvas.width, project.canvas.height, Presentation.LAYOUT_SCALE_TO_FIT))
+        if (!clip.transform.isIdentity) {
+            add(LayerTransformation(clip.transform, base))
+            add(OpacityEffect(clip.transform.opacity, base))
+        }
+        wipeMask(clip, layout)?.let(::add)
+    }
+
+    /** Fondo desenfocado: el mismo clip ampliado hasta cubrir el lienzo, sin transformación. */
+    private fun backdropEffects(project: Project, clip: Clip, layout: LaneLayout, sigma: Float): List<Effect> = buildList {
+        addAll(colorEffects(clip))
+        addAll(sourceGeometry(clip))
+        add(Presentation.createForWidthAndHeight(project.canvas.width, project.canvas.height, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP))
+        val side = minOf(project.canvas.width, project.canvas.height)
+        add(GaussianBlur(sigma * side / BLUR_REFERENCE_SIDE))
+        wipeMask(clip, layout)?.let(::add)
+    }
+
+    private fun sourceGeometry(clip: Clip): List<Effect> = buildList {
+        val crop = clip.transform.crop
+        if (!crop.isFull) {
+            // Crop usa coordenadas normalizadas con y hacia arriba.
+            add(Crop(crop.left * 2 - 1, crop.right * 2 - 1, 1 - crop.bottom * 2, 1 - crop.top * 2))
+        }
+        if (clip.transform.flipHorizontal || clip.transform.flipVertical) {
+            add(
+                ScaleAndRotateTransformation.Builder()
+                    .setScale(if (clip.transform.flipHorizontal) -1f else 1f, if (clip.transform.flipVertical) -1f else 1f)
+                    .build(),
+            )
+        }
+    }
+
+    private fun colorEffects(clip: Clip): List<Effect> = clip.effects.map { instance ->
         when (instance.effectId) {
             EFFECT_BRIGHTNESS -> KeyframedBrightnessEffect(
                 amount = instance.params[PARAM_AMOUNT]
@@ -163,6 +258,56 @@ object CompositionCompiler {
             return WipeMaskEffect(start, outgoing.durationUs, outgoing.easing, revealing = false)
         }
         return null
+    }
+
+    /**
+     * Volumen y fundidos del clip. En la pista principal, una transición añade un fundido de audio
+     * de su misma duración (entrada en el clip entrante, salida en el saliente) para que los dos
+     * sonidos se crucen en lugar de sumarse.
+     */
+    private fun audioProcessors(clip: Clip, layout: LaneLayout?): List<AudioProcessor> {
+        val transitionIn = clip.transitionIn?.durationUs ?: 0L
+        val transitionOut = layout?.nextClip(clip)?.transitionIn?.durationUs ?: 0L
+        val envelope = GainEnvelope(
+            volume = clip.volume,
+            durationUs = clip.timelineDurationUs,
+            fadeInUs = maxOf(clip.fadeInUs, transitionIn),
+            fadeOutUs = maxOf(clip.fadeOutUs, transitionOut),
+        )
+        return if (envelope.isUnity) emptyList() else listOf(envelope.toProcessor())
+    }
+
+    private fun audioSequence(project: Project, track: Track, totalUs: Long): EditedMediaItemSequence {
+        val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
+        var cursor = 0L
+        for (clip in track.clips.sortedBy { it.timelineStartUs }) {
+            if (clip.timelineStartUs > cursor) builder.addGap(clip.timelineStartUs - cursor)
+            val media = project.mediaById(clip.mediaId) ?: throw CompilationException("Medio faltante: ${clip.mediaId}")
+            val item = EditedMediaItem.Builder(clippedItem(media.uri, clip))
+                .setDurationUs(media.durationUs)
+                .setRemoveVideo(true)
+                .setRemoveAudio(clip.volume == 0f)
+                .setEffects(Effects(audioProcessors(clip, layout = null), emptyList()))
+                .build()
+            builder.addItem(item)
+            cursor = clip.timelineEndUs
+        }
+        if (totalUs > cursor) builder.addGap(totalUs - cursor)
+        return builder.build()
+    }
+
+    /** Fondo (debajo de todo) y texto (encima de todo), aplicados a la salida del compositor. */
+    private fun compositionEffects(project: Project): List<Effect> = buildList {
+        when (val background = project.background) {
+            is Background.Solid -> if (background.color != Background.Solid().color) add(BackgroundFillEffect(background.color))
+            is Background.Gradient -> add(BackgroundFillEffect(background.startColor, background.endColor, background.angleDegrees))
+            is Background.Blur -> Unit
+        }
+        val texts = project.tracks
+            .filter { it.kind == TrackKind.TEXT && !it.hidden }
+            .flatMap { track -> track.clips }
+            .mapNotNull { clip -> clip.text?.let { TextLayer(clip.timelineStartUs, clip.timelineEndUs, it, clip.transform) } }
+        if (texts.isNotEmpty()) add(OverlayEffect(listOf(TextLayerOverlay(texts))))
     }
 
     /**

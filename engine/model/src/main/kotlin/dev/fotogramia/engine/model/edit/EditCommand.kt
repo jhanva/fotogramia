@@ -7,6 +7,7 @@ import dev.fotogramia.engine.model.Project
 import dev.fotogramia.engine.model.Transition
 import dev.fotogramia.engine.model.edit.MainTrack.MIN_CLIP_DURATION_US
 import dev.fotogramia.engine.model.edit.MainTrack.trackOf
+import dev.fotogramia.engine.model.edit.MainTrack.updateClip
 import dev.fotogramia.engine.model.edit.MainTrack.updateTrack
 import kotlin.math.roundToLong
 
@@ -59,9 +60,11 @@ sealed interface EditCommand {
                     throw EditException("El punto de corte está demasiado cerca de un extremo")
                 }
                 val sourceOffset = (offsetUs * clip.speed).roundToLong()
-                val first = clip.copy(sourceDurationUs = sourceOffset)
+                val first = clip.copy(sourceDurationUs = sourceOffset, fadeOutUs = 0)
                 val second = clip.copy(
                     id = newClipId,
+                    timelineStartUs = clip.timelineStartUs + first.timelineDurationUs,
+                    fadeInUs = 0,
                     sourceStartUs = clip.sourceStartUs + sourceOffset,
                     sourceDurationUs = clip.sourceDurationUs - sourceOffset,
                     transitionIn = null,
@@ -75,21 +78,37 @@ sealed interface EditCommand {
      * Recorta los extremos de un clip en tiempo de fuente. Para videos el rango debe quedar dentro
      * del medio; las imágenes pueden alargarse libremente.
      */
-    data class Trim(val clipId: String, val sourceStartUs: Long, val sourceDurationUs: Long) : EditCommand {
+    data class Trim(
+        val clipId: String,
+        val sourceStartUs: Long,
+        val sourceDurationUs: Long,
+        /** Solo pistas libres: inicio explícito, para imágenes y texto recortados por la izquierda. */
+        val timelineStartUs: Long? = null,
+    ) : EditCommand {
         override val label = "Recortar"
 
         override fun apply(project: Project): Project {
             val track = project.trackOf(clipId)
             val clip = track.clips.first { it.id == clipId }
-            val media = project.mediaById(clip.mediaId) ?: throw EditException("Medio faltante: ${clip.mediaId}")
+            val media = project.mediaById(clip.mediaId)
+            if (media == null && clip.text == null) throw EditException("Medio faltante: ${clip.mediaId}")
             if (sourceStartUs < 0 || (sourceDurationUs / clip.speed) < MIN_CLIP_DURATION_US) {
                 throw EditException("Recorte fuera de rango")
             }
-            if (media.kind != MediaKind.IMAGE && sourceStartUs + sourceDurationUs > media.durationUs) {
+            if (media != null && media.kind != MediaKind.IMAGE && sourceStartUs + sourceDurationUs > media.durationUs) {
                 throw EditException("El recorte supera la duración del medio")
             }
-            return project.updateTrack(track.id) { clips ->
-                clips.map { if (it.id == clipId) it.copy(sourceStartUs = sourceStartUs, sourceDurationUs = sourceDurationUs) else it }
+            // En una pista libre el extremo que no se recorta queda quieto en la timeline.
+            val shiftUs = ((sourceStartUs - clip.sourceStartUs) / clip.speed).roundToLong()
+            val start = when {
+                project.isMainTrack(track.id) -> clip.timelineStartUs
+                timelineStartUs != null -> timelineStartUs
+                else -> clip.timelineStartUs + shiftUs
+            }
+            if (start < 0) throw EditException("Recorte fuera de rango")
+            return project.updateClip(clipId) {
+                val trimmed = it.copy(timelineStartUs = start, sourceStartUs = sourceStartUs, sourceDurationUs = sourceDurationUs)
+                trimmed.copy(fadeInUs = minOf(it.fadeInUs, trimmed.timelineDurationUs / 2), fadeOutUs = minOf(it.fadeOutUs, trimmed.timelineDurationUs / 2))
             }
         }
     }
@@ -104,26 +123,32 @@ sealed interface EditCommand {
         }
     }
 
-    /** Copia un clip justo después del original. */
+    /**
+     * Copia un clip justo después del original. En una pista libre la copia va tras el último
+     * clip de la pista para no solapar.
+     */
     data class Duplicate(val clipId: String, val newClipId: String) : EditCommand {
         override val label = "Duplicar"
 
         override fun apply(project: Project): Project {
             val track = project.trackOf(clipId)
+            val main = project.isMainTrack(track.id)
             return project.updateTrack(track.id) { clips ->
                 val index = clips.indexOfFirst { it.id == clipId }
-                val copy = clips[index].copy(id = newClipId, transitionIn = null)
+                val start = if (main) 0L else clips.maxOf { it.timelineEndUs }
+                val copy = clips[index].copy(id = newClipId, transitionIn = null, timelineStartUs = start)
                 clips.take(index + 1) + copy + clips.drop(index + 1)
             }
         }
     }
 
-    /** Mueve un clip a otra posición de la misma pista. */
+    /** Mueve un clip a otra posición de la pista principal. */
     data class Move(val clipId: String, val toIndex: Int) : EditCommand {
         override val label = "Mover"
 
         override fun apply(project: Project): Project {
             val track = project.trackOf(clipId)
+            if (!project.isMainTrack(track.id)) throw EditException("En una pista libre se mueve por tiempo")
             return project.updateTrack(track.id) { clips ->
                 val clip = clips.first { it.id == clipId }
                 val rest = clips.filterNot { it.id == clipId }
@@ -148,9 +173,10 @@ sealed interface EditCommand {
                 val second = clips.getOrNull(index + 1)
                 if (second == null || second.id != secondClipId) throw EditException("Los clips no son consecutivos")
                 val joinable = first.mediaId == second.mediaId && first.sourceEndUs == second.sourceStartUs &&
-                    first.speed == second.speed && second.transitionIn == null && second.effects == first.effects
+                    first.speed == second.speed && second.transitionIn == null && second.effects == first.effects &&
+                    first.transform == second.transform && first.volume == second.volume
                 if (!joinable) throw EditException("Solo se unen partes continuas del mismo medio")
-                val merged = first.copy(sourceDurationUs = first.sourceDurationUs + second.sourceDurationUs)
+                val merged = first.copy(sourceDurationUs = first.sourceDurationUs + second.sourceDurationUs, fadeOutUs = second.fadeOutUs)
                 clips.take(index) + merged + clips.drop(index + 2)
             }
         }
@@ -162,6 +188,7 @@ sealed interface EditCommand {
 
         override fun apply(project: Project): Project {
             val track = project.trackOf(clipId)
+            if (!project.isMainTrack(track.id)) throw EditException("Solo la pista principal admite transiciones")
             val index = track.clips.indexOfFirst { it.id == clipId }
             if (transition != null) {
                 val previous = track.clips.getOrNull(index - 1) ?: throw EditException("El primer clip no admite transición")
@@ -184,7 +211,12 @@ sealed interface EditCommand {
     data class ApplyTransitionToAll(val trackId: String, val transition: Transition?) : EditCommand {
         override val label = if (transition == null) "Quitar transiciones" else "Transición en todos"
 
-        override fun apply(project: Project): Project = project.updateTrack(trackId) { clips ->
+        override fun apply(project: Project): Project {
+            if (!project.isMainTrack(trackId)) throw EditException("Solo la pista principal admite transiciones")
+            return applyToMain(project)
+        }
+
+        private fun applyToMain(project: Project): Project = project.updateTrack(trackId) { clips ->
             clips.mapIndexed { index, clip ->
                 val previous = clips.getOrNull(index - 1)
                 if (previous == null || transition == null) return@mapIndexed clip.copy(transitionIn = null)

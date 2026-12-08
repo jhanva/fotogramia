@@ -83,3 +83,26 @@ fun trimmedRange(clip: Clip, media: MediaRef, edge: TrimEdge, deltaUs: Long): Pa
 /** Índice de destino al soltar un clip arrastrado en [timeUs]: cuenta los demás clips que quedan antes. */
 fun dropIndex(clips: List<Clip>, movingId: String, timeUs: Long): Int =
     clips.filter { it.id != movingId }.count { (it.timelineStartUs + it.timelineEndUs) / 2 < timeUs }
+
+/** Recorte de un clip de pista libre: rango de fuente e inicio explícito si cambia. */
+data class FreeTrim(val sourceStartUs: Long, val sourceDurationUs: Long, val timelineStartUs: Long?)
+
+/**
+ * En una pista libre el extremo que no se arrastra queda quieto. Video y audio recortan la fuente
+ * (el comando desplaza el inicio); imágenes y texto ([media] nulo) solo cambian de duración, así
+ * que al arrastrar el borde izquierdo se fija un inicio explícito.
+ */
+fun freeTrimmedRange(clip: Clip, media: MediaRef?, edge: TrimEdge, deltaUs: Long): FreeTrim {
+    if (media != null && media.kind != MediaKind.IMAGE) {
+        val (start, duration) = trimmedRange(clip, media, edge, deltaUs)
+        return FreeTrim(start, duration, null)
+    }
+    val min = MainTrack.MIN_CLIP_DURATION_US
+    return when (edge) {
+        TrimEdge.END -> FreeTrim(clip.sourceStartUs, (clip.sourceDurationUs + deltaUs).coerceAtLeast(min), null)
+        TrimEdge.START -> {
+            val start = (clip.timelineStartUs + deltaUs).coerceIn(0L, clip.timelineEndUs - min)
+            FreeTrim(clip.sourceStartUs, clip.timelineEndUs - start, start)
+        }
+    }
+}

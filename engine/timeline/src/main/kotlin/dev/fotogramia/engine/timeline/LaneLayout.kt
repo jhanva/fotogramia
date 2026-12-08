@@ -30,8 +30,16 @@ class LaneLayout private constructor(
     val top: List<LaneSegment>,
     val bottom: List<LaneSegment>,
     private val topClips: List<Clip>,
+    private val bottomClips: List<Clip>,
     private val orderedClips: List<Clip>,
 ) {
+
+    /** Opacidad de un carril: el superior según [topAlphaAt]; el inferior, opaco solo donde tiene clip. */
+    fun laneAlphaAt(lane: Lane, projectUs: Long): Float = when (lane) {
+        Lane.TOP -> topAlphaAt(projectUs)
+        Lane.BOTTOM -> if (bottomClips.any { it.containsProjectTime(projectUs) }) 1f else 0f
+    }
+
 
     /**
      * Opacidad del carril superior en [projectUs]: 0 en sus huecos, rampa en los fundidos
@@ -79,6 +87,7 @@ class LaneLayout private constructor(
                 top = fill(topClips, totalDurationUs),
                 bottom = fill(bottomClips, totalDurationUs),
                 topClips = topClips,
+                bottomClips = bottomClips,
                 orderedClips = ordered,
             )
         }
@@ -97,3 +106,5 @@ class LaneLayout private constructor(
         }
     }
 }
+
+enum class Lane { TOP, BOTTOM }
