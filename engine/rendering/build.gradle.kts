@@ -10,6 +10,7 @@ dependencies {
     api(projects.engine.model)
     api(libs.media3.effect)
     api(libs.media3.common)
+    implementation(projects.engine.ai)
     testImplementation(libs.junit4)
     testImplementation(libs.truth)
 }

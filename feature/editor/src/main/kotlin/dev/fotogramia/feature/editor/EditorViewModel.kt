@@ -50,6 +50,20 @@ import dev.fotogramia.engine.model.edit.SetText
 import dev.fotogramia.engine.model.edit.SetTrackHidden
 import dev.fotogramia.engine.model.edit.SetTransforms
 import dev.fotogramia.engine.model.MediaKind
+import dev.fotogramia.core.media.MediaIntelligence
+import dev.fotogramia.engine.model.Canvas
+import dev.fotogramia.engine.model.FaceReframe
+import dev.fotogramia.engine.model.FaceSample
+import dev.fotogramia.engine.model.KaraokeStyle
+import dev.fotogramia.engine.model.PersonMatte
+import dev.fotogramia.engine.model.SpokenWord
+import dev.fotogramia.engine.model.SubtitleBuilder
+import dev.fotogramia.engine.model.SubtitleFormats
+import dev.fotogramia.engine.model.edit.AddSubtitles
+import dev.fotogramia.engine.model.edit.Reframe
+import dev.fotogramia.engine.model.edit.ReplaceImage
+import dev.fotogramia.engine.model.edit.SetPersonMatte
+import dev.fotogramia.engine.model.edit.vertical
 import dev.fotogramia.engine.model.MediaRef
 import dev.fotogramia.engine.model.Project
 import dev.fotogramia.engine.model.Track
@@ -63,6 +77,7 @@ import dev.fotogramia.engine.model.edit.MainTrack
 import dev.fotogramia.engine.playback.PlaybackState
 import dev.fotogramia.engine.playback.PreviewEngine
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -73,7 +88,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
-data class BusyTask(val label: String, val progress: Int? = null)
+data class BusyTask(val label: String, val progress: Int? = null, val cancellable: Boolean = false)
 
 data class EditorUiState(
     val project: Project? = null,
@@ -137,6 +152,7 @@ class EditorViewModel @Inject constructor(
     private val preview: PreviewEngine,
     private val dispatchers: AppDispatchers,
     private val derivatives: MediaDerivatives,
+    private val intelligence: MediaIntelligence,
     private val ids: IdGenerator,
 ) : ViewModel() {
 
@@ -409,6 +425,177 @@ class EditorViewModel @Inject constructor(
         }
     }
 
+
+    // --- IA local (ADR-0022) ---
+
+    private var aiJob: Job? = null
+
+    /** Detiene la tarea de IA en curso (transcripción, reencuadre o superresolución). */
+    fun cancelBusy() {
+        aiJob?.cancel()
+    }
+
+    /**
+     * Transcribe con whisper el clip seleccionado (si suena) o los clips de la pista principal y
+     * añade los subtítulos en una pista de texto nueva; con [karaoke] resaltan cada palabra.
+     */
+    fun generateSubtitles(language: String, karaoke: KaraokeStyle?) {
+        val state = _state.value
+        val project = state.project ?: return
+        if (state.busy != null) return
+        val sources = subtitleSources(project, state.selectedClip)
+        if (sources.isEmpty()) {
+            _state.update { it.copy(message = "No hay voz que transcribir: el video no tiene sonido") }
+            return
+        }
+        runAiTask("Transcribiendo", "No se pudo transcribir el audio") {
+            val words = mutableListOf<SpokenWord>()
+            sources.forEachIndexed { index, clip ->
+                val media = project.mediaById(clip.mediaId) ?: return@forEachIndexed
+                val found = intelligence.transcribe(media, clip.sourceStartUs, clip.sourceEndUs, language) { p ->
+                    setProgress((index + p) / sources.size)
+                }
+                words += found.mapNotNull { toTimeline(clip, it) }
+            }
+            val cues = SubtitleBuilder.cues(words)
+            if (cues.isEmpty()) {
+                _state.update { it.copy(message = "No se reconoció ninguna voz") }
+            } else if (execute(AddSubtitles(ids.next(), cues, cues.map { ids.next() }, karaoke = karaoke))) {
+                _state.update { it.copy(message = "${cues.size} subtítulos añadidos") }
+            }
+        }
+    }
+
+    /** Clips a transcribir: el seleccionado si suena, o los de la pista principal, o los de la primera pista de audio. */
+    private fun subtitleSources(project: Project, selected: Clip?): List<Clip> {
+        fun usable(clip: Clip) = !clip.reversed && clip.text == null && project.clipHasSound(clip)
+        if (selected != null && usable(selected)) return listOf(selected)
+        val main = project.mainTrack?.clips.orEmpty().filter(::usable)
+        if (main.isNotEmpty()) return main
+        return project.tracks.firstOrNull { it.kind == TrackKind.AUDIO && it.clips.any(::usable) }?.clips.orEmpty().filter(::usable)
+    }
+
+    /** Pasa una palabra de tiempo de fuente a tiempo de proyecto según la velocidad del clip. */
+    private fun toTimeline(clip: Clip, word: SpokenWord): SpokenWord? {
+        val from = word.startUs - clip.sourceStartUs
+        if (from < 0 || from >= clip.sourceDurationUs) return null
+        val to = (word.endUs - clip.sourceStartUs).coerceIn(from, clip.sourceDurationUs)
+        val start = clip.timelineStartUs + clip.speedMap.clipTimeAt(from)
+        val end = clip.timelineStartUs + clip.speedMap.clipTimeAt(to)
+        return SpokenWord(start, end.coerceAtLeast(start), word.text)
+    }
+
+    /**
+     * Pista de subtítulos a exportar: la del texto seleccionado o, si no, la última de texto.
+     * Devuelve el contenido en SubRip o WebVTT, o `null` si no hay textos.
+     */
+    fun subtitleText(vtt: Boolean): String? {
+        val state = _state.value
+        val project = state.project ?: return null
+        val track = state.selectedTrack?.takeIf { it.kind == TrackKind.TEXT }
+            ?: project.tracks.lastOrNull { it.kind == TrackKind.TEXT && it.clips.isNotEmpty() }
+            ?: return null
+        val cues = SubtitleFormats.fromTrack(track)
+        if (cues.isEmpty()) return null
+        return if (vtt) SubtitleFormats.vtt(cues) else SubtitleFormats.srt(cues)
+    }
+
+    /** Guarda los subtítulos en el documento [uri] que eligió el usuario. */
+    fun exportSubtitles(uri: Uri, vtt: Boolean) {
+        val text = subtitleText(vtt)
+        if (text == null) {
+            _state.update { it.copy(message = "No hay subtítulos que exportar") }
+            return
+        }
+        viewModelScope.launch {
+            val saved = runCatching { derivatives.writeText(uri.toString(), text) }.isSuccess
+            _state.update { it.copy(message = if (saved) "Subtítulos exportados" else "No se pudieron exportar los subtítulos") }
+        }
+    }
+
+    /**
+     * Pasa el lienzo a 9:16 y encuadra cada clip de la pista principal siguiendo la cara más
+     * grande, con un movimiento suavizado. Las imágenes y los clips sin cara quedan centrados.
+     */
+    fun reframeVertical() {
+        val state = _state.value
+        val project = state.project ?: return
+        if (state.busy != null) return
+        val clips = project.mainTrack?.clips.orEmpty()
+        if (clips.isEmpty()) return
+        val (width, height) = project.canvas.vertical()
+        val canvas = Canvas(width, height, project.canvas.frameRateNum, project.canvas.frameRateDen)
+        runAiTask("Buscando caras", "No se pudo reencuadrar") {
+            val transforms = mutableMapOf<String, dev.fotogramia.engine.model.ClipTransform>()
+            clips.forEachIndexed { index, clip ->
+                val media = project.mediaById(clip.mediaId) ?: return@forEachIndexed
+                if (media.width <= 0 || media.height <= 0) return@forEachIndexed
+                val samples = if (media.kind == MediaKind.VIDEO) {
+                    val times = FaceReframe.sampleTimes(clip)
+                    val sourceTimes = times.map { clip.toSourceTime(clip.timelineStartUs + it) }
+                    val centers = intelligence.faceCenters(media, sourceTimes) { p -> setProgress((index + p) / clips.size) }
+                    times.zip(centers) { time, center -> FaceSample(time, center) }
+                } else {
+                    emptyList()
+                }
+                transforms[clip.id] = FaceReframe.transformFor(clip, media.width, media.height, canvas, samples)
+            }
+            if (execute(Reframe(width, height, transforms))) _state.update { it.copy(message = "Reencuadrado a 9:16") }
+        }
+    }
+
+    /** Amplía cuatro veces la imagen seleccionada con Real-ESRGAN y la sustituye en el clip. */
+    fun upscaleSelected() {
+        val state = _state.value
+        val clip = state.selectedClip ?: return
+        val media = state.project?.mediaById(clip.mediaId) ?: return
+        if (state.busy != null) return
+        if (media.kind != MediaKind.IMAGE || maxOf(media.width, media.height) > MediaIntelligence.MAX_UPSCALE_INPUT) {
+            _state.update { it.copy(message = "Solo se mejoran imágenes de hasta ${MediaIntelligence.MAX_UPSCALE_INPUT} px") }
+            return
+        }
+        runAiTask("Mejorando resolución", "No se pudo mejorar la imagen") {
+            val id = ids.next()
+            val file = File(withContext(dispatchers.io) { store.assetDir(projectId, UPSCALED_DIR) }, "$id.png")
+            try {
+                val (width, height) = intelligence.upscale(media, file) { setProgress(it) }
+                val better = MediaRef(id, Uri.fromFile(file).toString(), MediaKind.IMAGE, 0, width, height)
+                if (execute(ReplaceImage(clip.id, better))) _state.update { it.copy(message = "Imagen ampliada a $width x $height") }
+            } catch (e: Exception) {
+                withContext(dispatchers.io) { file.delete() }
+                throw e
+            }
+        }
+    }
+
+    /** Recorte de persona del clip de video seleccionado; `null` lo quita. */
+    fun setPersonMatte(person: PersonMatte?) {
+        val clip = _state.value.selectedClip ?: return
+        if (person != clip.person) execute(SetPersonMatte(clip.id, person))
+    }
+
+    private fun setProgress(fraction: Float) {
+        val percent = (fraction * 100).toInt().coerceIn(0, 100)
+        _state.update { state -> state.busy?.takeIf { it.progress != percent }?.let { state.copy(busy = it.copy(progress = percent)) } ?: state }
+    }
+
+    /** Lanza una tarea de IA cancelable con aviso de progreso; los errores se muestran con [failure]. */
+    private fun runAiTask(label: String, failure: String, block: suspend () -> Unit) {
+        aiJob = viewModelScope.launch {
+            _state.update { it.copy(busy = BusyTask(label, 0, cancellable = true)) }
+            try {
+                block()
+            } catch (e: CancellationException) {
+                _state.update { it.copy(message = "Cancelado") }
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("FotogramiaEditor", failure, e)
+                _state.update { it.copy(message = failure) }
+            } finally {
+                _state.update { it.copy(busy = null) }
+            }
+        }
+    }
 
     // --- Efectos (ADR-0017) ---
 
@@ -705,5 +892,6 @@ class EditorViewModel @Inject constructor(
         const val FRAMES_DIR = "frames"
         const val PROXIES_DIR = "proxies"
         const val LUTS_DIR = "luts"
+        const val UPSCALED_DIR = "upscaled"
     }
 }

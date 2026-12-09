@@ -1,5 +1,6 @@
 package dev.fotogramia.feature.editor
 
+import android.net.Uri
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import java.util.Locale
@@ -85,6 +86,9 @@ import dev.fotogramia.engine.model.TextSpec
 import dev.fotogramia.engine.model.TextTemplate
 import dev.fotogramia.engine.model.Track
 import dev.fotogramia.engine.model.TrackKind
+import dev.fotogramia.core.media.MediaIntelligence
+import dev.fotogramia.engine.model.KaraokeStyle
+import dev.fotogramia.engine.model.PersonMatte
 import dev.fotogramia.engine.model.MediaKind
 import dev.fotogramia.engine.model.TransitionType
 import dev.fotogramia.engine.playback.PlaybackState
@@ -114,6 +118,12 @@ fun EditorRoute(
     // Los .cube no tienen tipo MIME estándar: se aceptan todos y se valida al leer.
     val pickLut = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.importLut(uri)
+    }
+    val createSrt = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-subrip")) { uri ->
+        if (uri != null) viewModel.exportSubtitles(uri, vtt = false)
+    }
+    val createVtt = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/vtt")) { uri ->
+        if (uri != null) viewModel.exportSubtitles(uri, vtt = true)
     }
     var relinkTarget by remember { mutableStateOf<String?>(null) }
     val pickReplacement = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -181,6 +191,15 @@ fun EditorRoute(
             importLut = { pickLut.launch(arrayOf("*/*")) },
             freeze = viewModel::freezeAtPlayhead,
             toggleReverse = viewModel::toggleReverse,
+            generateSubtitles = viewModel::generateSubtitles,
+            exportSubtitles = { vtt ->
+                if (viewModel.subtitleText(vtt) == null) viewModel.exportSubtitles(Uri.EMPTY, vtt)
+                else if (vtt) createVtt.launch("subtitulos.vtt") else createSrt.launch("subtitulos.srt")
+            },
+            reframe = viewModel::reframeVertical,
+            upscale = viewModel::upscaleSelected,
+            setPerson = viewModel::setPersonMatte,
+            cancelBusy = viewModel::cancelBusy,
             splitScreen = viewModel::applySplitScreen,
             clipAudio = viewModel::setClipAudio,
             setTrackMixer = viewModel::setTrackMixer,
@@ -226,6 +245,12 @@ class EditorActions(
     val importLut: () -> Unit,
     val freeze: () -> Unit,
     val toggleReverse: () -> Unit,
+    val generateSubtitles: (String, KaraokeStyle?) -> Unit,
+    val exportSubtitles: (Boolean) -> Unit,
+    val reframe: () -> Unit,
+    val upscale: () -> Unit,
+    val setPerson: (PersonMatte?) -> Unit,
+    val cancelBusy: () -> Unit,
     val splitScreen: () -> Unit,
     val clipAudio: (AnimatedValue, Long, Long) -> Unit,
     val setTrackMixer: (String, TrackMixer) -> Unit,
@@ -317,7 +342,7 @@ fun EditorScreen(
                         }
                         PreviewError(playback, Modifier.align(Alignment.TopCenter))
                         if (state.importing) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter), color = FotogramiaColors.Accent)
-                        state.busy?.let { BusyBanner(it, Modifier.align(Alignment.TopCenter)) }
+                        state.busy?.let { BusyBanner(it, Modifier.align(Alignment.TopCenter), actions.cancelBusy) }
                         if (state.hasClips) {
                             ViewerControls(
                                 muted = state.mainTrack?.muted == true,
@@ -565,7 +590,7 @@ private fun Transport(state: EditorUiState, playbackState: State<PlaybackState>,
 }
 
 /** Panel inferior abierto; reemplaza a la barra de herramientas mientras se edita. */
-enum class EditorPanel { NONE, TRANSITION, TRANSFORM, AUDIO, TEXT, CANVAS, MASK, KEY, SPEED, EFFECTS, MIXER }
+enum class EditorPanel { NONE, TRANSITION, TRANSFORM, AUDIO, TEXT, CANVAS, MASK, KEY, SPEED, EFFECTS, MIXER, AI, PERSON }
 
 /** Barra contextual o el panel abierto. */
 @Composable
@@ -627,6 +652,20 @@ private fun EditorBottom(
         panel == EditorPanel.MIXER -> MixerPanel(project, actions.setTrackMixer, actions.setMaster, close)
         panel == EditorPanel.MASK && selected != null -> MaskPanel(selected, actions.setMatte, close)
         panel == EditorPanel.KEY && selected != null -> KeyPanel(selected, actions.setMatte, close)
+        panel == EditorPanel.PERSON && selected != null -> PersonPanel(selected, actions.setPerson, close)
+        panel == EditorPanel.AI -> AiPanel(
+            canExportSubtitles = project.tracks.any { it.kind == TrackKind.TEXT && it.clips.isNotEmpty() },
+            onSubtitles = { language, karaoke ->
+                close()
+                actions.generateSubtitles(language, karaoke)
+            },
+            onExportSubtitles = actions.exportSubtitles,
+            onReframe = {
+                close()
+                actions.reframe()
+            },
+            onClose = close,
+        )
         panel == EditorPanel.SPEED && selected != null -> SpeedPanel(selected, actions.setSpeed, close)
         panel == EditorPanel.EFFECTS && selected != null -> EffectsPanel(
             clip = selected,
@@ -673,6 +712,7 @@ private fun Toolbar(
             ToolButton(FotogramiaIcons.Music, "Audio", enabled = state.hasClips && !state.importing, onClick = onAddAudio)
             ToolButton(FotogramiaIcons.Mixer, "Mezclador", enabled = project.soundTracks.isNotEmpty()) { onPanel(EditorPanel.MIXER) }
             ToolButton(FotogramiaIcons.AspectRatio, "Lienzo", enabled = true) { onPanel(EditorPanel.CANVAS) }
+            ToolButton(FotogramiaIcons.Sparkle, "IA", enabled = state.hasClips && state.busy == null) { onPanel(EditorPanel.AI) }
             ToolButton(FotogramiaIcons.Split, "Dividir", enabled = state.hasClips, onClick = actions.split)
             val muted = state.mainTrack?.muted == true
             ToolButton(if (muted) FotogramiaIcons.Mute else FotogramiaIcons.Volume, if (muted) "Sin sonido" else "Sonido", enabled = state.hasClips, onClick = actions.toggleMute)
@@ -689,8 +729,20 @@ private fun Toolbar(
                 if (selected.text == null) ToolButton(FotogramiaIcons.Effects, "Efectos", enabled = true, highlighted = styled) { onPanel(EditorPanel.EFFECTS) }
                 ToolButton(FotogramiaIcons.Mask, "Máscara", enabled = true, highlighted = selected.mask != null) { onPanel(EditorPanel.MASK) }
                 ToolButton(FotogramiaIcons.Chroma, "Croma", enabled = true, highlighted = selected.key != null) { onPanel(EditorPanel.KEY) }
+                if (media?.kind == MediaKind.VIDEO) {
+                    ToolButton(FotogramiaIcons.Person, "Fondo IA", enabled = true, highlighted = selected.person != null) { onPanel(EditorPanel.PERSON) }
+                }
+                if (media?.kind == MediaKind.IMAGE && maxOf(media.width, media.height) in 1..MediaIntelligence.MAX_UPSCALE_INPUT) {
+                    ToolButton(FotogramiaIcons.Sparkle, "Mejorar", enabled = state.busy == null, onClick = actions.upscale)
+                }
             }
             if (hasSound) ToolButton(FotogramiaIcons.Volume, "Volumen", enabled = true) { onPanel(EditorPanel.AUDIO) }
+            if (hasSound && !selected.reversed) {
+                ToolButton(FotogramiaIcons.Subtitles, "Subtítulos", enabled = state.busy == null) { onPanel(EditorPanel.AI) }
+            }
+            if (selected.text != null) {
+                ToolButton(FotogramiaIcons.Subtitles, "Exportar", enabled = true) { onPanel(EditorPanel.AI) }
+            }
             val timed = media != null && media.kind != MediaKind.IMAGE && selected.text == null
             if (timed) {
                 ToolButton(FotogramiaIcons.Speed, "Velocidad", enabled = true, highlighted = !selected.isNormalSpeed) { onPanel(EditorPanel.SPEED) }
@@ -732,7 +784,7 @@ private fun ToolButton(icon: ImageVector, label: String, enabled: Boolean, highl
 
 /** Aviso sobre el visor durante una tarea larga, con barra de progreso si se conoce. */
 @Composable
-private fun BusyBanner(task: BusyTask, modifier: Modifier) {
+private fun BusyBanner(task: BusyTask, modifier: Modifier, onCancel: () -> Unit) {
     Column(
         modifier
             .padding(FotogramiaSpacing.sm)
@@ -751,6 +803,9 @@ private fun BusyBanner(task: BusyTask, modifier: Modifier) {
             )
         } else {
             LinearProgressIndicator(Modifier.padding(top = FotogramiaSpacing.xs).width(160.dp), color = FotogramiaColors.Accent)
+        }
+        if (task.cancellable) {
+            TextButton(onClick = onCancel) { Text("Cancelar", color = FotogramiaColors.Accent) }
         }
     }
 }

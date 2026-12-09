@@ -10,7 +10,7 @@ Registro entre sesiones. La entrada más reciente va arriba.
 - Modelos autorizados con tamaño, fuente y SHA-256 en `docs/AI_MODELS.md`: whisper base q5_1,
   Silero VAD 6.2.0, selfie_segmenter cuadrado y horizontal, blaze_face_full_range y Real-ESRGAN
   x4v3; whisper small q5_1 opcional desde archivo. Bibliotecas nativas: whisper.cpp v1.9.6 y
-  LiteRT 2.4.1.
+  LiteRT (luego fijado en 1.4.2, ver la entrada del bloque A).
 - MediaPipe Tasks queda fuera: `tasks-core` 1.3.0 arrastra `transport-backend-cct`, que declara
   `INTERNET`. La visión usa LiteRT directamente.
 - Peso estimado de la app en arm64 con los modelos incluidos: unos 80 MB.

@@ -145,8 +145,9 @@ data class SetText(val clipId: String, val spec: TextSpec) : EditCommand {
     override val label = "Editar texto"
 
     override fun apply(project: Project): Project = project.updateClip(clipId) { clip ->
-        if (clip.text == null) throw EditException("El clip no es de texto")
-        clip.copy(text = spec)
+        val old = clip.text ?: throw EditException("El clip no es de texto")
+        // Los rangos del karaoke apuntan a caracteres del texto: si cambia, ya no valen (ADR-0022).
+        clip.copy(text = if (spec.content != old.content && spec.karaoke != null) spec.copy(karaoke = null) else spec)
     }
 }
 

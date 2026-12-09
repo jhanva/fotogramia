@@ -25,10 +25,10 @@ Estados: Hecha, Parcial (motor sin UI o UI sin todas las opciones), Pendiente, N
 | Transiciones | Fundido con solapamiento real | Hecha | 0-1 | `ExportPocTest.crossfadeSaleEnElExport`; botón en el editor |
 | Transiciones | Catálogo de 21 tipos en cuatro categorías | Hecha | 2 | `TransitionCatalogExportTest` compara cada tipo con `TransitionMath`; `ExportPocTest.cortinillaSaleEnElExport`; panel con pestañas y vistas previas animadas (ADR-0014) |
 | Texto | Texto, estilos, animaciones | Hecha | 2-3 | Texto con fuente, negrita, cursiva, tamaño, alineación, color, contorno, caja y sombra (`LayerExportTest.textoApareceSoloEnSuIntervalo`, `TextFontTest`); nueve animaciones de entrada y salida, tres bucles y seis plantillas de estilo (ADR-0019); `TextAnimationExportTest` mide fundido, deslizamiento, barrido y máquina de escribir en el export y `TextMotionTest` en JVM |
-| Subtítulos | Whisper local, SRT y VTT | Pendiente | 4 | whisper base q5_1 y Silero VAD autorizados (`docs/AI_MODELS.md`); incluye karaoke por palabra |
-| IA | Segmentación, caras y reencuadre | Pendiente | 4 | selfie_segmenter y blaze_face_full_range autorizados; LiteRT sin MediaPipe Tasks (ADR-0021) |
+| Subtítulos | Whisper local, SRT y VTT | Hecha | 4 | whisper base q5_1 (o small importado) con Silero VAD; palabras con tiempo, subtítulos de dos líneas en una pista de texto y exportación SubRip y WebVTT (ADR-0022); karaoke por palabra o relleno (`AiExportTest.karaokeResaltaLaPalabraQueSuena`, `WhisperModelTest`, `SubtitlesTest`) |
+| IA | Segmentación, caras y reencuadre | Hecha | 4 | Quitar o desenfocar el fondo cuadro a cuadro con selfie_segmenter en LiteRT (`AiExportTest`); reencuadre vertical 9:16 que sigue la cara con BlazeFace y keyframes suavizados (`FaceReframeTest`, `VisionMathTest`); ADR-0022 |
 | IA | Silencios y BPM | Descartada | 4 | ADR-0021 |
-| IA | Superresolución | Pendiente | 4 | Real-ESRGAN x4v3 autorizado; se integra solo con medición favorable en el S23 Ultra |
+| IA | Superresolución | Parcial | 4 | Real-ESRGAN x4v3 por teselas en imágenes de hasta 1280 px (`VisionWrappersTest`); en video no se integra por tiempo de proceso (ADR-0022) |
 | IA | Interpolación e inpainting | Descartada | 4 | ADR-0021 |
 | Máscaras | Geométricas, chroma y luma key | Hecha | 2 | `MatteExportTest` (elipse, rectángulo invertido con lineal, croma, luma); paneles Máscara y Croma; falta cuentagotas y edición con gestos |
 | Audio | Multipista con volumen y fundidos | Hecha | 2-3 | `LayerExportTest.pistaDeAudioConVolumenYFundido` (nivel medido en el export); panel Audio del clip con volumen animable |

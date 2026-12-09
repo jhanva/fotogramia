@@ -85,3 +85,34 @@ sealed interface ClipKey {
         const val BLUE = 0xFF0047BB.toInt()
     }
 }
+
+/** Qué se hace con el fondo detrás de la persona (ADR-0022). */
+@Serializable
+enum class PersonMatteMode {
+    /** El fondo se vuelve transparente: deja ver las pistas de debajo o el fondo del proyecto. */
+    REMOVE,
+
+    /** El fondo se desenfoca y la persona queda nítida. */
+    BLUR,
+}
+
+/**
+ * Recorte de la persona de un clip de video con el segmentador de selfies, cuadro a cuadro
+ * (ADR-0022). [blur] es el radio del desenfoque en fracciones del lado corto; [softness] suaviza
+ * el borde de la máscara (0 duro, 1 muy suave).
+ */
+@Serializable
+data class PersonMatte(
+    val mode: PersonMatteMode = PersonMatteMode.REMOVE,
+    val blur: Float = 0.02f,
+    val softness: Float = 0.3f,
+) {
+    init {
+        require(blur in 0f..MAX_BLUR) { "Desenfoque fuera de rango" }
+        require(softness in 0f..1f) { "Suavizado fuera de rango" }
+    }
+
+    companion object {
+        const val MAX_BLUR = 0.05f
+    }
+}

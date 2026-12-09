@@ -21,6 +21,9 @@ internal fun Project.configureAndroidCommon(extension: CommonExtension) {
         defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         compileOptions.sourceCompatibility = JavaVersion.VERSION_17
         compileOptions.targetCompatibility = JavaVersion.VERSION_17
+        // Los modelos de IA (ADR-0021) se leen sin descomprimir desde cualquier APK que los incluya,
+        // también los de prueba de los módulos que dependen de engine:ai.
+        androidResources.noCompress += AndroidModelsConventionPlugin.MODEL_EXTENSIONS
     }
     // Todo módulo instala un APK de prueba en connectedAndroidTest; sin el runner, los que aún no
     // tienen pruebas instrumentadas fallan al arrancar la instrumentación.
