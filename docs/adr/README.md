@@ -13,7 +13,7 @@ sustituya; no se reescribe.
 | [0006](0006-ui-compose-mvi.md) | UI en Compose con MVI y sistema de diseño propio | Aceptada |
 | [0007](0007-niveles-de-api-y-abi.md) | Niveles de API y ABI | Aceptada |
 | [0008](0008-sin-red.md) | Sin acceso a red | Aceptada |
-| [0009](0009-runtimes-de-ia.md) | Runtimes de IA local | Aceptada |
+| [0009](0009-runtimes-de-ia.md) | Runtimes de IA local | Aceptada, modificada por 0021 |
 | [0010](0010-ffmpeg-opcional.md) | FFmpeg solo si una prueba lo justifica | Aceptada, revisable tras la PoC 6 |
 | [0011](0011-build-y-dependencias.md) | Build, inyección de dependencias y concurrencia | Aceptada |
 | [0012](0012-historial-por-instantaneas.md) | Historial por instantáneas inmutables | Aceptada |
@@ -25,3 +25,4 @@ sustituya; no se reescribe.
 | [0018](0018-mezclador-de-audio.md) | Mezclador de audio | Aceptada |
 | [0019](0019-animaciones-de-texto-y-plantillas.md) | Animaciones de texto y plantillas | Aceptada |
 | [0020](0020-export-4k-hevc-y-hdr.md) | Export 4K, HEVC y HDR | Aceptada |
+| [0021](0021-alcance-de-ia-y-litert-sin-mediapipe.md) | Alcance de la IA local y LiteRT sin MediaPipe Tasks | Aceptada |

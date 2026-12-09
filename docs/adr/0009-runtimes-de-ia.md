@@ -1,6 +1,7 @@
 # ADR-0009: Runtimes de IA local
 
-Estado: Aceptada. Fecha: 2026-12-07.
+Estado: Aceptada; ADR-0021 la modifica (visión con LiteRT sin MediaPipe Tasks).
+Fecha: 2026-12-07.
 
 ## Contexto
 

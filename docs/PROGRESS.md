@@ -2,6 +2,21 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-09 - Fase 4: alcance y modelos autorizados
+
+- Alcance decidido (ADR-0021): subtítulos automáticos y karaoke, quitar o cambiar el fondo,
+  reencuadre por caras y superresolución x4 con medición favorable. Se descartan silencios, BPM,
+  escenas, cortes por reglas, estabilización, interpolación e inpainting.
+- Modelos autorizados con tamaño, fuente y SHA-256 en `docs/AI_MODELS.md`: whisper base q5_1,
+  Silero VAD 6.2.0, selfie_segmenter cuadrado y horizontal, blaze_face_full_range y Real-ESRGAN
+  x4v3; whisper small q5_1 opcional desde archivo. Bibliotecas nativas: whisper.cpp v1.9.6 y
+  LiteRT 2.4.1.
+- MediaPipe Tasks queda fuera: `tasks-core` 1.3.0 arrastra `transport-backend-cct`, que declara
+  `INTERNET`. La visión usa LiteRT directamente.
+- Peso estimado de la app en arm64 con los modelos incluidos: unos 80 MB.
+
+Siguiente paso: bloque A de la Fase 4 (gestor de modelos y runtimes).
+
 ## 2026-12-09 - Licencia
 
 - El repositorio adopta la licencia Apache 2.0, la misma de Media3, Compose y Kotlin, con
