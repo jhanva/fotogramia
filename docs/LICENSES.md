@@ -2,7 +2,7 @@
 
 Toda dependencia, modelo, fuente, LUT o recurso de terceros se registra aquí antes de
 integrarse. La licencia se lee del POM publicado en Maven (o de la fuente oficial indicada).
-Última revisión: 2026-12-07.
+Última revisión: 2026-12-09.
 
 ## Dependencias incluidas en la app
 
@@ -54,5 +54,6 @@ Ninguno todavía.
 
 ## Licencia del proyecto
 
-Sin decidir. Mientras no exista `LICENSE`, el código es visible pero no se concede permiso de
-reutilización.
+Apache 2.0, con el texto oficial en `LICENSE` y los avisos en `NOTICE`. Todas las dependencias
+incluidas en la app usan Apache 2.0; JUnit (EPL 1.0) solo se usa en las pruebas y no se
+distribuye.

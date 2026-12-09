@@ -57,5 +57,5 @@ Requisitos: JDK 17 y Android SDK con la plataforma 37.1 (Compose 1.13 la exige) 
 
 ## Licencia
 
-Pendiente de decidir antes de la primera publicación. Las licencias de terceros se registran en
-`docs/LICENSES.md`.
+El código de fotogramia se distribuye bajo la [licencia Apache 2.0](LICENSE); los avisos están
+en [NOTICE](NOTICE). Las licencias de terceros se registran en `docs/LICENSES.md`.

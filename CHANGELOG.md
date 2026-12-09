@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- El código pasa a distribuirse bajo la licencia Apache 2.0 (`LICENSE` y `NOTICE`).
+
 ## 0.3.0 - 2026-12-08
 
 Primera versión publicada en `main`. Reúne las fases 0 a 3: el motor y las pruebas de concepto,
