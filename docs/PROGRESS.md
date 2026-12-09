@@ -2,6 +2,13 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-09 - Cierre de la Fase 4 y versión 0.4.0
+
+- Fase 4 completa (bloques A a F), integrada en `develop` con #16. Versión 0.4.0 (código 4) con
+  las notas en [CHANGELOG.md](../CHANGELOG.md).
+
+Siguiente paso: Fase 5 (producción).
+
 ## 2026-12-09 - Fase 4 completa: bloques A a F
 
 Hecho y verificado en el S23 Ultra (suite instrumentada completa sin fallos):

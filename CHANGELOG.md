@@ -1,6 +1,9 @@
 # Cambios
 
-## Sin publicar
+## 0.4.0 - 2026-12-09
+
+Fase 4: IA local, sin conexión y sin permiso de red. Verificado en un Galaxy S23 Ultra con medios
+sintéticos: suite instrumentada completa sin fallos.
 
 - El código pasa a distribuirse bajo la licencia Apache 2.0 (`LICENSE` y `NOTICE`).
 - Fase 4, IA local sin conexión (ADR-0021 y ADR-0022):
@@ -12,6 +15,11 @@
   - Quitar o desenfocar el fondo detrás de una persona, cuadro a cuadro.
   - Reencuadre vertical 9:16 que sigue la cara con un movimiento suavizado.
   - Mejora de resolución x4 de imágenes pequeñas con Real-ESRGAN.
+- Dependencias nuevas: whisper.cpp v1.9.6 (MIT) y LiteRT 1.4.2 con `litert-gpu` (Apache 2.0).
+  Modelos incluidos: whisper base q5_1, Silero VAD 6.2.0, selfie_segmenter cuadrado y
+  horizontal, blaze_face_full_range y Real-ESRGAN x4v3 (`docs/AI_MODELS.md`).
+- Limitaciones: el recorte de persona va a 10 a 25 cuadros por segundo en la vista previa; la
+  superresolución solo se aplica a imágenes.
 
 ## 0.3.0 - 2026-12-08
 
