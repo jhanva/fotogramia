@@ -208,6 +208,34 @@ object FotogramiaIcons {
         moveTo(6f, 6f); lineTo(6f, 18f)
     }
 
+    /** Rectángulo con dos líneas de texto abajo: subtítulos. */
+    val Subtitles = stroked("subtitles") {
+        moveTo(4f, 5f); lineTo(20f, 5f); lineTo(20f, 19f); lineTo(4f, 19f); close()
+        moveTo(7f, 12f); lineTo(13f, 12f); moveTo(15f, 12f); lineTo(17f, 12f)
+        moveTo(7f, 15.5f); lineTo(10f, 15.5f); moveTo(12f, 15.5f); lineTo(17f, 15.5f)
+    }
+
+    /** Silueta de busto: recorte de persona. */
+    val Person = stroked("person") {
+        circle(12f, 8.5f, 3.5f)
+        moveTo(5f, 20f); curveTo(5f, 15.5f, 8f, 13.5f, 12f, 13.5f); curveTo(16f, 13.5f, 19f, 15.5f, 19f, 20f)
+    }
+
+    /** Marco vertical con esquinas de enfoque: reencuadre. */
+    val Reframe = stroked("reframe") {
+        moveTo(8f, 3f); lineTo(5f, 3f); lineTo(5f, 6f)
+        moveTo(16f, 3f); lineTo(19f, 3f); lineTo(19f, 6f)
+        moveTo(8f, 21f); lineTo(5f, 21f); lineTo(5f, 18f)
+        moveTo(16f, 21f); lineTo(19f, 21f); lineTo(19f, 18f)
+        circle(12f, 12f, 2.5f)
+    }
+
+    /** Destellos: funciones de IA y mejora de imagen. */
+    val Sparkle = stroked("sparkle") {
+        moveTo(10f, 4f); lineTo(11.5f, 8.5f); lineTo(16f, 10f); lineTo(11.5f, 11.5f); lineTo(10f, 16f); lineTo(8.5f, 11.5f); lineTo(4f, 10f); lineTo(8.5f, 8.5f); close()
+        moveTo(17f, 15f); lineTo(17f, 20f); moveTo(14.5f, 17.5f); lineTo(19.5f, 17.5f)
+    }
+
     private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
         moveTo(cx - r, cy)
         arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = cx + r, y1 = cy)

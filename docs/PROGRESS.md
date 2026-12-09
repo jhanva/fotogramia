@@ -2,6 +2,59 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-09 - Cierre de la Fase 4 y versión 0.4.0
+
+- Fase 4 completa (bloques A a F), integrada en `develop` con #16. Versión 0.4.0 (código 4) con
+  las notas en [CHANGELOG.md](../CHANGELOG.md).
+
+Siguiente paso: Fase 5 (producción).
+
+## 2026-12-09 - Fase 4 completa: bloques A a F
+
+Hecho y verificado en el S23 Ultra (suite instrumentada completa sin fallos):
+- Bloque A: gestor de modelos con verificación SHA-256 por versión de la app, descarga en la
+  compilación con caché, whisper.cpp v1.9.6 por JNI (sin OpenMP, arm64 base) y LiteRT 1.4.2 con
+  GPU. Pantalla Modelos con importación de whisper small.
+- Bloque B: subtítulos automáticos con whisper y Silero VAD, palabras con tiempo, pista de texto
+  nueva y exportación SubRip y WebVTT (ADR-0022).
+- Bloque C: karaoke por palabra o relleno (`AiExportTest.karaokeResaltaLaPalabraQueSuena`).
+- Bloque D: quitar o desenfocar el fondo detrás de la persona cuadro a cuadro (`AiExportTest`).
+- Bloque E: reencuadre vertical 9:16 que sigue la cara con BlazeFace; la decodificación detecta
+  una cara dibujada en su sitio (`VisionWrappersTest`).
+- Bloque F: superresolución x4 de imágenes de hasta 1280 px; en video no se integra.
+- APK release: 89,8 MB con arm64 y x86_64 (unos 80 MB solo arm64), sin permiso de red, bibliotecas
+  y modelos alineados a 16 KB. Mediciones en `docs/AI_MODELS.md`.
+- Corregido en la revisión: la pantalla Modelos se cerraba al intentar verificar whisper small
+  como si estuviera empaquetado.
+
+Limitaciones: el recorte de persona va a 10 a 25 cuadros por segundo en la vista previa; los
+flujos del editor (subtítulos, reencuadre, mejorar) se probaron por partes y no de punta a punta
+en la UI, porque requieren medios de la galería.
+
+Siguiente paso: cierre de la Fase 4 y versión 0.4.0, o Fase 5.
+
+## 2026-12-09 - Fase 4: alcance y modelos autorizados
+
+- Alcance decidido (ADR-0021): subtítulos automáticos y karaoke, quitar o cambiar el fondo,
+  reencuadre por caras y superresolución x4 con medición favorable. Se descartan silencios, BPM,
+  escenas, cortes por reglas, estabilización, interpolación e inpainting.
+- Modelos autorizados con tamaño, fuente y SHA-256 en `docs/AI_MODELS.md`: whisper base q5_1,
+  Silero VAD 6.2.0, selfie_segmenter cuadrado y horizontal, blaze_face_full_range y Real-ESRGAN
+  x4v3; whisper small q5_1 opcional desde archivo. Bibliotecas nativas: whisper.cpp v1.9.6 y
+  LiteRT (luego fijado en 1.4.2, ver la entrada del bloque A).
+- MediaPipe Tasks queda fuera: `tasks-core` 1.3.0 arrastra `transport-backend-cct`, que declara
+  `INTERNET`. La visión usa LiteRT directamente.
+- Peso estimado de la app en arm64 con los modelos incluidos: unos 80 MB.
+
+Siguiente paso: bloque A de la Fase 4 (gestor de modelos y runtimes).
+
+## 2026-12-09 - Licencia
+
+- El repositorio adopta la licencia Apache 2.0, la misma de Media3, Compose y Kotlin, con
+  `LICENSE` (texto oficial) y `NOTICE`. Queda resuelto el pendiente del cierre de la Fase 3.
+
+Siguiente paso: Fase 4 (IA local), que requiere autorizar cada modelo.
+
 ## 2026-12-08 - Cierre de la Fase 3 y versión 0.3.0
 
 - Fase 3 completa (bloques A a F). Primera versión publicada en `main`: 0.3.0, con las notas en

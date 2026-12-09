@@ -131,6 +131,12 @@ de versión:
   se verificarán una por una antes de integrarlos.
 - LiteRT 2.3.0 con aceleración CPU, GPU y NPU.
 - ONNX Runtime (MIT): solo si un modelo necesario no existe en formato LiteRT.
+- 2026-12-09: `tasks-core` 1.3.0 de MediaPipe depende de `transport-backend-cct` 3.1.0, que
+  declara `INTERNET`; su `libmediapipe_tasks_jni.so` pesa 16,6 MB en arm64-v8a. `litert` 2.4.1
+  no declara permisos y `libLiteRt.so` pesa 5,9 MB. Decisión: LiteRT sin MediaPipe (ADR-0021).
+- 2026-12-09: desde 2.1.0 `litert` depende de la entrega de IA de Play (licencia propietaria de
+  Play Core y servicios de Google Play). Se fija `litert` y `litert-gpu` 1.4.2 (Apache 2.0, sin
+  dependencias ni permisos, alineados a 16 KB): 4,3 y 2,5 MB en arm64-v8a.
 
 ## 8. Viabilidad en un móvil
 

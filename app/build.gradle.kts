@@ -6,6 +6,8 @@ plugins {
 
 android {
     namespace = "dev.fotogramia.app"
+    // Necesario para quitar los símbolos de depuración de las bibliotecas nativas al empaquetar.
+    ndkVersion = libs.versions.ndk.get()
     defaultConfig {
         applicationId = "dev.fotogramia.editor"
     }
@@ -27,6 +29,8 @@ dependencies {
     implementation(projects.core.storage)
     implementation(projects.engine.export)
     implementation(projects.engine.playback)
+    implementation(projects.engine.ai)
+    implementation(projects.engine.speech)
     implementation(projects.feature.projects)
     implementation(projects.feature.editor)
     implementation(projects.feature.export)

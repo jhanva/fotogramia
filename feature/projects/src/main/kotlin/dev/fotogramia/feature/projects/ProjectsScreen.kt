@@ -79,6 +79,7 @@ fun ProjectsRoute(
     thumbnails: ThumbnailCache,
     onOpenProject: (String) -> Unit,
     onOpenDiagnostics: () -> Unit,
+    onOpenModels: () -> Unit,
     viewModel: ProjectsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -98,6 +99,7 @@ fun ProjectsRoute(
         thumbnails = thumbnails,
         onOpen = onOpenProject,
         onOpenDiagnostics = onOpenDiagnostics,
+        onOpenModels = onOpenModels,
         onCreate = viewModel::create,
         onRename = viewModel::rename,
         onDuplicate = viewModel::duplicate,
@@ -115,6 +117,7 @@ fun ProjectsScreen(
     thumbnails: ThumbnailCache,
     onOpen: (String) -> Unit,
     onOpenDiagnostics: () -> Unit,
+    onOpenModels: () -> Unit,
     onCreate: (String, CanvasPreset) -> Unit,
     onRename: (String, String) -> Unit,
     onDuplicate: (String) -> Unit,
@@ -141,7 +144,10 @@ fun ProjectsScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Proyectos") },
-                actions = { TextButton(onClick = onOpenDiagnostics) { Text("Dispositivo") } },
+                actions = {
+                    TextButton(onClick = onOpenModels) { Text("Modelos") }
+                    TextButton(onClick = onOpenDiagnostics) { Text("Dispositivo") }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = FotogramiaColors.Background),
             )
         },

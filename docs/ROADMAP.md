@@ -68,10 +68,26 @@ plantillas) y F (export 4K, HEVC y HDR según capacidades).
 Incluye las PoC 7 y 8 trasladadas desde la Fase 0 (whisper.cpp y segmentación), que
 requieren autorizar los modelos.
 
-Gestor de modelos (tamaño, versión, licencia, SHA-256, memoria, aceleración); whisper.cpp con
-SRT/VTT y karaoke; segmentación y fondo; detección facial y reencuadre; silencios, escenas, BPM
-y cortes por reglas; estabilización. Superresolución, interpolación e inpainting solo con
-benchmark favorable.
+Gestor de modelos (tamaño, versión, licencia, SHA-256, memoria, aceleración); subtítulos con
+whisper.cpp, SRT/VTT y karaoke; quitar o cambiar el fondo con segmentación; reencuadre por caras;
+superresolución x4 solo con medición favorable en el dispositivo. Visión con LiteRT sin
+MediaPipe Tasks (ADR-0021); modelos en `docs/AI_MODELS.md`.
+
+Bloques:
+
+| Bloque | Contenido |
+|---|---|
+| A | Gestor de modelos y runtimes (whisper.cpp, LiteRT) |
+| B | Subtítulos automáticos: audio a 16 kHz, whisper con VAD, clips de texto, SRT y VTT |
+| C | Subtítulos karaoke: tiempos por palabra y resaltado en vista previa y export |
+| D | Quitar o desenfocar el fondo con segmentación de personas cuadro a cuadro |
+| E | Reencuadre por caras al pasar a 9:16, con suavizado |
+| F | Superresolución x4: medición en el S23 e integración en fotos |
+
+Diseño de los bloques B a F en ADR-0022.
+
+Fuera de alcance por decisión del 2026-12-09: quitar silencios, BPM, escenas, cortes por reglas,
+estabilización, interpolación e inpainting.
 
 ## Fase 5 - Producción
 

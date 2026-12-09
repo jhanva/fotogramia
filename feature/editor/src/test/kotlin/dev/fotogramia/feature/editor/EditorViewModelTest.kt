@@ -108,6 +108,7 @@ class EditorViewModelTest {
         store, templates, UnusedProbe(), access, preview,
         AppDispatchers(dispatcher, dispatcher),
         UnusedDerivatives(),
+        UnusedIntelligence(),
     ) { "n${++counter}" }
 
     @Test
@@ -306,4 +307,28 @@ private class UnusedDerivatives : dev.fotogramia.core.media.MediaDerivatives {
         error("No se usa en estas pruebas")
 
     override suspend fun copyText(uri: String, output: java.io.File): String = error("No se usa en estas pruebas")
+
+    override suspend fun writeText(uri: String, text: String) = error("No se usa en estas pruebas")
+}
+
+private class UnusedIntelligence : dev.fotogramia.core.media.MediaIntelligence {
+    override suspend fun transcribe(
+        media: dev.fotogramia.engine.model.MediaRef,
+        sourceStartUs: Long,
+        sourceEndUs: Long,
+        language: String,
+        onProgress: (Float) -> Unit,
+    ): List<dev.fotogramia.engine.model.SpokenWord> = error("No se usa en estas pruebas")
+
+    override suspend fun faceCenters(
+        media: dev.fotogramia.engine.model.MediaRef,
+        sourceTimesUs: List<Long>,
+        onProgress: (Float) -> Unit,
+    ): List<Float?> = error("No se usa en estas pruebas")
+
+    override suspend fun upscale(
+        media: dev.fotogramia.engine.model.MediaRef,
+        output: java.io.File,
+        onProgress: (Float) -> Unit,
+    ): Pair<Int, Int> = error("No se usa en estas pruebas")
 }

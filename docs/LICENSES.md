@@ -2,7 +2,7 @@
 
 Toda dependencia, modelo, fuente, LUT o recurso de terceros se registra aquí antes de
 integrarse. La licencia se lee del POM publicado en Maven (o de la fuente oficial indicada).
-Última revisión: 2026-12-07.
+Última revisión: 2026-12-09.
 
 ## Dependencias incluidas en la app
 
@@ -23,6 +23,8 @@ integrarse. La licencia se lee del POM publicado en Maven (o de la fuente oficia
 | androidx.navigation:navigation-compose | 2.10.2 | Apache 2.0 | Google Maven |
 | androidx.hilt:hilt-navigation-compose | 1.4.0 | Apache 2.0 | Google Maven |
 | androidx.lifecycle:lifecycle-viewmodel-compose | 2.11.1 | Apache 2.0 | Google Maven |
+| com.google.ai.edge.litert:litert | 1.4.2 | Apache 2.0 | Google Maven (sin dependencias) |
+| com.google.ai.edge.litert:litert-gpu | 1.4.2 | Apache 2.0 | Google Maven (litert-api y litert-gpu-api, sin dependencias) |
 
 Las dependencias transitivas de AndroidX y Media3 son de Google y publican Apache 2.0; se
 generará un inventario transitivo automático antes de la primera publicación (Fase 5).
@@ -47,12 +49,28 @@ generará un inventario transitivo automático antes de la primera publicación 
 | Biblioteca | Origen | Alineación 16 KB |
 |---|---|---|
 | libandroidx.graphics.path.so | androidx.graphics (transitiva de Compose), Apache 2.0 | APK verificado con `zipalign -c -P 16` |
+| libfotogramia_whisper.so | whisper.cpp v1.9.6 (MIT) compilado con el NDK 30 junto con el puente JNI propio; el código fuente se descarga en el build y se verifica por SHA-256 | Enlazada con `-z max-page-size=16384`; segmentos LOAD alineados a 16 KB |
+| libtensorflowlite_jni.so | `com.google.ai.edge.litert:litert:1.4.2`, Apache 2.0 | Segmentos LOAD alineados a 16 KB en el AAR |
+| libtensorflowlite_gpu_jni.so | `com.google.ai.edge.litert:litert-gpu:1.4.2`, Apache 2.0 | Segmentos LOAD alineados a 16 KB en el AAR |
 
 ## Modelos de IA, fuentes, LUT y recursos
 
-Ninguno todavía.
+Modelos autorizados el 2026-12-09, con tamaño, fuente y SHA-256 en `docs/AI_MODELS.md`:
+
+| Modelo | Licencia |
+|---|---|
+| whisper base q5_1 (incluido) y small q5_1 (opcional, desde archivo) | MIT |
+| Silero VAD 6.2.0 | MIT |
+| MediaPipe selfie_segmenter (cuadrado y horizontal) | Apache 2.0 |
+| MediaPipe blaze_face_full_range | Apache 2.0 |
+| Real-ESRGAN general x4v3 (LiteRT) | BSD-3-Clause |
+
+No se usa MediaPipe Tasks: su dependencia `com.google.android.datatransport:transport-backend-cct`
+3.1.0 declara el permiso `INTERNET` (ADR-0021).
 
 ## Licencia del proyecto
 
-Sin decidir. Mientras no exista `LICENSE`, el código es visible pero no se concede permiso de
-reutilización.
+Apache 2.0, con el texto oficial en `LICENSE` y los avisos en `NOTICE`. Las dependencias
+incluidas hoy en la app usan Apache 2.0; los modelos y bibliotecas autorizados para la Fase 4
+usan MIT, Apache 2.0 o BSD-3-Clause, compatibles con ella. JUnit (EPL 1.0) solo se usa en las
+pruebas y no se distribuye.

@@ -19,6 +19,7 @@ private object Routes {
     const val EDITOR = "editor/{${EditorViewModel.ARG_PROJECT_ID}}"
     const val EXPORT = "export/{${ExportViewModel.ARG_PROJECT_ID}}"
     const val DEVICE = "device"
+    const val MODELS = "models"
 
     fun editor(id: String) = "editor/$id"
     fun export(id: String) = "export/$id"
@@ -33,6 +34,7 @@ fun FotogramiaNavHost(thumbnails: ThumbnailCache, waveforms: WaveformCache) {
                 thumbnails = thumbnails,
                 onOpenProject = { navController.navigate(Routes.editor(it)) },
                 onOpenDiagnostics = { navController.navigate(Routes.DEVICE) },
+                onOpenModels = { navController.navigate(Routes.MODELS) },
             )
         }
         composable(Routes.EDITOR, arguments = listOf(navArgument(EditorViewModel.ARG_PROJECT_ID) { type = NavType.StringType })) {
@@ -47,5 +49,6 @@ fun FotogramiaNavHost(thumbnails: ThumbnailCache, waveforms: WaveformCache) {
             ExportRoute(onBack = { navController.popBackStack() })
         }
         composable(Routes.DEVICE) { CapabilitiesScreen() }
+        composable(Routes.MODELS) { ModelsRoute(onBack = { navController.popBackStack() }) }
     }
 }

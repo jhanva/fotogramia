@@ -16,4 +16,7 @@ interface MediaDerivatives {
 
     /** Copia en [output] el archivo de [uri] (por ejemplo, una LUT importada) y devuelve su texto. */
     suspend fun copyText(uri: String, output: File): String
+
+    /** Escribe [text] en UTF-8 en el documento [uri] elegido por el usuario (por ejemplo, subtítulos). */
+    suspend fun writeText(uri: String, text: String)
 }

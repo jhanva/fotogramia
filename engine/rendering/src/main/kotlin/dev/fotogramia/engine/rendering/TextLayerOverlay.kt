@@ -127,6 +127,7 @@ object TextPainter {
                 layout(spec.content, stroke, textWidth, alignment).draw(canvas)
             }
             layout.draw(canvas)
+            drawKaraoke(canvas, spec, layout, clipTimeUs, sizePx, textWidth, alignment)
         }
         canvas.restore()
         canvas.restore()
@@ -147,6 +148,39 @@ object TextPainter {
             path.addRect(outer.left, top, right, bottom, Path.Direction.CW)
         }
         return path
+    }
+
+    /**
+     * Resaltado karaoke (ADR-0022): vuelve a dibujar en el color de resalte solo las palabras
+     * activas, recortando a su zona del layout, para que coincidan letra a letra con el texto.
+     */
+    private fun drawKaraoke(
+        canvas: Canvas,
+        spec: TextSpec,
+        layout: StaticLayout,
+        clipTimeUs: Long,
+        sizePx: Float,
+        textWidth: Int,
+        alignment: Layout.Alignment,
+    ) {
+        val karaoke = spec.karaoke ?: return
+        val ranges = karaoke.highlightedRanges(clipTimeUs, spec.content.length)
+        if (ranges.isEmpty()) return
+        val area = Path()
+        val piece = Path()
+        for (range in ranges) {
+            piece.reset()
+            layout.getSelectionPath(range.first, range.last + 1, piece)
+            area.addPath(piece)
+        }
+        val highlight = paint(spec, sizePx).apply {
+            color = karaoke.highlightColor
+            clearShadowLayer()
+        }
+        canvas.save()
+        canvas.clipPath(area)
+        layout(spec.content, highlight, textWidth, alignment).draw(canvas)
+        canvas.restore()
     }
 
     private fun paint(spec: TextSpec, sizePx: Float) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {

@@ -17,11 +17,14 @@ import dev.fotogramia.core.media.ContentMediaAccess
 import dev.fotogramia.core.media.ContentMediaProbe
 import dev.fotogramia.core.media.MediaAccess
 import dev.fotogramia.core.media.MediaDerivatives
+import dev.fotogramia.core.media.MediaIntelligence
 import dev.fotogramia.core.media.MediaProbe
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.media.WaveformCache
 import dev.fotogramia.core.storage.ProjectStore
 import dev.fotogramia.core.storage.TemplateStore
+import dev.fotogramia.engine.ai.AndroidModelStore
+import dev.fotogramia.engine.ai.ModelStore
 import dev.fotogramia.engine.export.ExportEngine
 import dev.fotogramia.engine.export.Media3ExportEngine
 import dev.fotogramia.engine.playback.CompositionPreviewEngine
@@ -66,6 +69,12 @@ object AppModule {
     @OptIn(UnstableApi::class)
     @Provides @Singleton
     fun exportEngine(@ApplicationContext context: Context): ExportEngine = Media3ExportEngine(context)
+
+    @Provides @Singleton
+    fun modelStore(@ApplicationContext context: Context): ModelStore = AndroidModelStore.create(context)
+
+    @Provides @Singleton
+    fun intelligence(@ApplicationContext context: Context, models: ModelStore): MediaIntelligence = DeviceMediaIntelligence(context, models)
 
     @Provides @Singleton
     fun exportCapabilities(@ApplicationContext context: Context): ExportCapabilities = DeviceExportCapabilities(context)

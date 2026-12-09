@@ -121,6 +121,8 @@ data class TextSpec(
     val animationIn: TextAnimation? = null,
     val animationOut: TextAnimation? = null,
     val loop: TextLoopType? = null,
+    /** Resaltado palabra a palabra de los subtítulos karaoke (ADR-0022); `null` sin resaltado. */
+    val karaoke: Karaoke? = null,
 ) {
     init {
         require(sizeFraction in 0.01f..0.5f) { "Tamaño de texto fuera de rango" }
@@ -157,5 +159,57 @@ sealed interface Background {
 
     companion object {
         val DEFAULT: Background = Solid()
+    }
+}
+
+/**
+ * Palabra de un texto karaoke: se resalta entre [startUs] y [endUs] (tiempo relativo del clip).
+ * [start] y [end] delimitan sus caracteres en el contenido del texto, con [end] excluido.
+ */
+@Serializable
+data class KaraokeWord(val startUs: Long, val endUs: Long, val start: Int, val end: Int) {
+    init {
+        require(endUs >= startUs) { "La palabra termina antes de empezar" }
+        require(start in 0..end) { "Rango de caracteres inválido" }
+    }
+}
+
+/** Cómo se resaltan las palabras de un texto karaoke. */
+@Serializable
+enum class KaraokeStyle {
+    /** Solo la palabra que suena. */
+    WORD,
+
+    /** Las palabras ya dichas quedan resaltadas, como un relleno que avanza. */
+    FILL,
+}
+
+/** Resaltado palabra a palabra de un texto, en el color [highlightColor] (ADR-0022). */
+@Serializable
+data class Karaoke(
+    val words: List<KaraokeWord>,
+    val highlightColor: Int = YELLOW,
+    val style: KaraokeStyle = KaraokeStyle.WORD,
+) {
+    /**
+     * Rangos de caracteres resaltados en [clipTimeUs], ya recortados a [length]. Una palabra sigue
+     * resaltada hasta que empieza la siguiente para que el resaltado no parpadee en las pausas.
+     */
+    fun highlightedRanges(clipTimeUs: Long, length: Int): List<IntRange> {
+        val result = mutableListOf<IntRange>()
+        for ((index, word) in words.withIndex()) {
+            if (clipTimeUs < word.startUs) break
+            val next = words.getOrNull(index + 1)
+            val active = next == null || clipTimeUs < next.startUs
+            if (style == KaraokeStyle.FILL || active) {
+                val end = minOf(word.end, length)
+                if (word.start < end) result += word.start until end
+            }
+        }
+        return result
+    }
+
+    companion object {
+        const val YELLOW = 0xFFFFD54F.toInt()
     }
 }
