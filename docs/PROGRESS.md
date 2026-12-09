@@ -2,6 +2,13 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-09 - Licencia
+
+- El repositorio adopta la licencia Apache 2.0, la misma de Media3, Compose y Kotlin, con
+  `LICENSE` (texto oficial) y `NOTICE`. Queda resuelto el pendiente del cierre de la Fase 3.
+
+Siguiente paso: Fase 4 (IA local), que requiere autorizar cada modelo.
+
 ## 2026-12-08 - Cierre de la Fase 3 y versión 0.3.0
 
 - Fase 3 completa (bloques A a F). Primera versión publicada en `main`: 0.3.0, con las notas en
