@@ -176,7 +176,7 @@ private fun describe(id: String): Pair<String, String> = when (id) {
     ModelIds.SELFIE_SEGMENTER -> "Fondo" to "Separa a la persona del fondo."
     ModelIds.SELFIE_SEGMENTER_LANDSCAPE -> "Fondo en video horizontal" to "Separa a la persona del fondo en tomas horizontales."
     ModelIds.BLAZE_FACE_FULL_RANGE -> "Reencuadre" to "Ubica las caras para encuadrar al cambiar de formato."
-    ModelIds.REAL_ESRGAN_X4 -> "Superresolución" to "Multiplica por 4 la resolución de imágenes y clips."
+    ModelIds.REAL_ESRGAN_X4 -> "Superresolución" to "Multiplica por 4 la resolución de imágenes pequeñas."
     else -> id to ""
 }
 

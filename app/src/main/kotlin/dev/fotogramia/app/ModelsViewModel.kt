@@ -85,7 +85,8 @@ class ModelsViewModel @Inject constructor(
     fun consumeMessage() = _state.update { it.copy(message = null) }
 
     private suspend fun verifyPending() {
-        val pending = _state.value.rows.filter { (it.state as? ModelState.Bundled)?.verified == null }
+        // Solo los empaquetados sin verificar: un importable ausente o importado no se verifica aquí.
+        val pending = _state.value.rows.filter { row -> row.state.let { it is ModelState.Bundled && it.verified == null } }
         for (row in pending) {
             _state.update { s -> s.copy(rows = s.rows.map { if (it.spec.id == row.spec.id) it.copy(verifying = true) else it }) }
             withContext(dispatchers.io) { store.verifyBundled(row.spec) }
