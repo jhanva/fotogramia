@@ -47,13 +47,27 @@ generará un inventario transitivo automático antes de la primera publicación 
 | Biblioteca | Origen | Alineación 16 KB |
 |---|---|---|
 | libandroidx.graphics.path.so | androidx.graphics (transitiva de Compose), Apache 2.0 | APK verificado con `zipalign -c -P 16` |
+| libwhisper (whisper.cpp v1.9.6) | Compilada con el NDK desde `github.com/ggml-org/whisper.cpp`, MIT. Autorizada el 2026-12-09 | Por verificar al integrarla |
+| libLiteRt.so | `com.google.ai.edge.litert:litert:2.4.1`, Apache 2.0. Autorizada el 2026-12-09 | Por verificar al integrarla |
 
 ## Modelos de IA, fuentes, LUT y recursos
 
-Ninguno todavía.
+Modelos autorizados el 2026-12-09, con tamaño, fuente y SHA-256 en `docs/AI_MODELS.md`:
+
+| Modelo | Licencia |
+|---|---|
+| whisper base q5_1 (incluido) y small q5_1 (opcional, desde archivo) | MIT |
+| Silero VAD 6.2.0 | MIT |
+| MediaPipe selfie_segmenter (cuadrado y horizontal) | Apache 2.0 |
+| MediaPipe blaze_face_full_range | Apache 2.0 |
+| Real-ESRGAN general x4v3 (LiteRT) | BSD-3-Clause |
+
+No se usa MediaPipe Tasks: su dependencia `com.google.android.datatransport:transport-backend-cct`
+3.1.0 declara el permiso `INTERNET` (ADR-0021).
 
 ## Licencia del proyecto
 
-Apache 2.0, con el texto oficial en `LICENSE` y los avisos en `NOTICE`. Todas las dependencias
-incluidas en la app usan Apache 2.0; JUnit (EPL 1.0) solo se usa en las pruebas y no se
-distribuye.
+Apache 2.0, con el texto oficial en `LICENSE` y los avisos en `NOTICE`. Las dependencias
+incluidas hoy en la app usan Apache 2.0; los modelos y bibliotecas autorizados para la Fase 4
+usan MIT, Apache 2.0 o BSD-3-Clause, compatibles con ella. JUnit (EPL 1.0) solo se usa en las
+pruebas y no se distribuye.

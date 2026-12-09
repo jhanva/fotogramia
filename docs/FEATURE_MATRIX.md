@@ -5,7 +5,7 @@ export y tiene prueba automatizada. Ningún requisito se elimina: lo no viable s
 su experimento.
 
 Estados: Hecha, Parcial (motor sin UI o UI sin todas las opciones), Pendiente, No viable
-(con evidencia).
+(con evidencia), Descartada (fuera de alcance por decisión registrada en un ADR).
 
 | Área | Requisito | Estado | Fase | Evidencia o nota |
 |---|---|---|---|---|
@@ -25,12 +25,14 @@ Estados: Hecha, Parcial (motor sin UI o UI sin todas las opciones), Pendiente, N
 | Transiciones | Fundido con solapamiento real | Hecha | 0-1 | `ExportPocTest.crossfadeSaleEnElExport`; botón en el editor |
 | Transiciones | Catálogo de 21 tipos en cuatro categorías | Hecha | 2 | `TransitionCatalogExportTest` compara cada tipo con `TransitionMath`; `ExportPocTest.cortinillaSaleEnElExport`; panel con pestañas y vistas previas animadas (ADR-0014) |
 | Texto | Texto, estilos, animaciones | Hecha | 2-3 | Texto con fuente, negrita, cursiva, tamaño, alineación, color, contorno, caja y sombra (`LayerExportTest.textoApareceSoloEnSuIntervalo`, `TextFontTest`); nueve animaciones de entrada y salida, tres bucles y seis plantillas de estilo (ADR-0019); `TextAnimationExportTest` mide fundido, deslizamiento, barrido y máquina de escribir en el export y `TextMotionTest` en JVM |
-| Subtítulos | Whisper local, SRT y VTT | Pendiente | 4 | Requiere autorizar modelo |
-| IA | Segmentación, caras, reencuadre, silencios, BPM | Pendiente | 4 | |
-| IA | Superresolución, interpolación, inpainting | Pendiente | 4 | Solo con benchmark favorable |
+| Subtítulos | Whisper local, SRT y VTT | Pendiente | 4 | whisper base q5_1 y Silero VAD autorizados (`docs/AI_MODELS.md`); incluye karaoke por palabra |
+| IA | Segmentación, caras y reencuadre | Pendiente | 4 | selfie_segmenter y blaze_face_full_range autorizados; LiteRT sin MediaPipe Tasks (ADR-0021) |
+| IA | Silencios y BPM | Descartada | 4 | ADR-0021 |
+| IA | Superresolución | Pendiente | 4 | Real-ESRGAN x4v3 autorizado; se integra solo con medición favorable en el S23 Ultra |
+| IA | Interpolación e inpainting | Descartada | 4 | ADR-0021 |
 | Máscaras | Geométricas, chroma y luma key | Hecha | 2 | `MatteExportTest` (elipse, rectángulo invertido con lineal, croma, luma); paneles Máscara y Croma; falta cuentagotas y edición con gestos |
 | Audio | Multipista con volumen y fundidos | Hecha | 2-3 | `LayerExportTest.pistaDeAudioConVolumenYFundido` (nivel medido en el export); panel Audio del clip con volumen animable |
-| Audio | EQ, compresor, ducking, BPM | Parcial | 3 | Mezclador por pista con ganancia, balance, EQ de tres bandas, compresor y atenuación automática, y maestro con limitador (ADR-0018); `MixerExportTest` mide cada uno en el export y `MixerDspTest` y `AudioMixTest` en JVM; falta la detección de BPM |
+| Audio | EQ, compresor, ducking, BPM | Hecha | 3 | Mezclador por pista con ganancia, balance, EQ de tres bandas, compresor y atenuación automática, y maestro con limitador (ADR-0018); `MixerExportTest` mide cada uno en el export y `MixerDspTest` y `AudioMixTest` en JVM; la detección de BPM se descarta (ADR-0021) |
 | Plantillas | Plantillas locales | Hecha | 3 | Guardar el proyecto como plantilla (lienzo, fondo, mezcla y textos, sin medios) y crear proyectos desde ella en la pantalla de proyectos (ADR-0019); `TemplateStoreTest`, `ProjectsViewModelTest` y `EditorViewModelTest` |
 | Export | H.264 y HEVC por hardware | Hecha | 0-3 | Resoluciones de 720p a 4K según el codificador, calidad Normal o Alta con tasa de bits explícita (ADR-0020); `ExportResolutionTest` exporta 4K HEVC y 720p H.264 y comprueba la composición, `ExportFormatTest` y `ExportPlanningTest` en JVM |
 | Export | Progreso y cancelación | Hecha | 0-1 | `ExportPocTest` y flujo en la app con servicio en primer plano |
