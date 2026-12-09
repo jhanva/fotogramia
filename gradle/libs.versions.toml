@@ -28,6 +28,11 @@ androidxTestRunner = "1.7.0"
 hilt = "2.61"
 hiltNavigationCompose = "1.4.0"
 navigationCompose = "2.10.2"
+# Fase 4 (ADR-0021): LiteRT 1.4.2 no arrastra dependencias de Google Play ni permisos.
+litert = "1.4.2"
+# NDK y CMake instalados en el SDK; whisper.cpp se compila con ellos.
+ndk = "30.0.16248370"
+cmake = "4.1.2"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -62,6 +67,8 @@ androidx-navigation-compose = { module = "androidx.navigation:navigation-compose
 androidx-hilt-navigation-compose = { module = "androidx.hilt:hilt-navigation-compose", version.ref = "hiltNavigationCompose" }
 hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
 hilt-compiler = { module = "com.google.dagger:hilt-compiler", version.ref = "hilt" }
+litert = { module = "com.google.ai.edge.litert:litert", version.ref = "litert" }
+litert-gpu = { module = "com.google.ai.edge.litert:litert-gpu", version.ref = "litert" }
 # Hilt 2.61 trae kotlin-metadata-jvm 2.3 y no lee metadatos de Kotlin 2.5: se alinea con el compilador.
 kotlin-metadata-jvm = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", version.ref = "kotlin" }
 
@@ -87,3 +94,4 @@ fotogramia-android-compose = { id = "fotogramia.android.compose" }
 fotogramia-jvm-library = { id = "fotogramia.jvm.library" }
 fotogramia-android-hilt = { id = "fotogramia.android.hilt" }
 fotogramia-android-feature = { id = "fotogramia.android.feature" }
+fotogramia-android-models = { id = "fotogramia.android.models" }

@@ -42,6 +42,7 @@ import dev.fotogramia.engine.rendering.LutEffect
 import dev.fotogramia.engine.rendering.LayerTransformation
 import dev.fotogramia.engine.rendering.MatteEffect
 import dev.fotogramia.engine.rendering.OpacityEffect
+import dev.fotogramia.engine.rendering.PersonMatteEffect
 import dev.fotogramia.engine.rendering.TextLayer
 import dev.fotogramia.engine.rendering.TextLayerOverlay
 import dev.fotogramia.engine.rendering.TransitionEffect
@@ -247,6 +248,7 @@ object CompositionCompiler {
         addAll(colorEffects(project, clip))
         addAll(sourceGeometry(clip))
         if (clip.mask != null || clip.key != null) add(MatteEffect(clip.mask, clip.key))
+        clip.person?.let { add(PersonMatteEffect(it)) }
         add(Presentation.createForWidthAndHeight(project.canvas.width, project.canvas.height, Presentation.LAYOUT_SCALE_TO_FIT))
         if (!clip.transform.isIdentity) {
             add(LayerTransformation(clip.transform, base))

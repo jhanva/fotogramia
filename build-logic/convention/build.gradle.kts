@@ -40,6 +40,10 @@ gradlePlugin {
             id = "fotogramia.android.feature"
             implementationClass = "AndroidFeatureConventionPlugin"
         }
+        register("androidModels") {
+            id = "fotogramia.android.models"
+            implementationClass = "AndroidModelsConventionPlugin"
+        }
         register("jvmLibrary") {
             id = "fotogramia.jvm.library"
             implementationClass = "JvmLibraryConventionPlugin"

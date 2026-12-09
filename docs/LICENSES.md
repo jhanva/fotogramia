@@ -23,6 +23,8 @@ integrarse. La licencia se lee del POM publicado en Maven (o de la fuente oficia
 | androidx.navigation:navigation-compose | 2.10.2 | Apache 2.0 | Google Maven |
 | androidx.hilt:hilt-navigation-compose | 1.4.0 | Apache 2.0 | Google Maven |
 | androidx.lifecycle:lifecycle-viewmodel-compose | 2.11.1 | Apache 2.0 | Google Maven |
+| com.google.ai.edge.litert:litert | 1.4.2 | Apache 2.0 | Google Maven (sin dependencias) |
+| com.google.ai.edge.litert:litert-gpu | 1.4.2 | Apache 2.0 | Google Maven (litert-api y litert-gpu-api, sin dependencias) |
 
 Las dependencias transitivas de AndroidX y Media3 son de Google y publican Apache 2.0; se
 generará un inventario transitivo automático antes de la primera publicación (Fase 5).
@@ -47,8 +49,9 @@ generará un inventario transitivo automático antes de la primera publicación 
 | Biblioteca | Origen | Alineación 16 KB |
 |---|---|---|
 | libandroidx.graphics.path.so | androidx.graphics (transitiva de Compose), Apache 2.0 | APK verificado con `zipalign -c -P 16` |
-| libwhisper (whisper.cpp v1.9.6) | Compilada con el NDK desde `github.com/ggml-org/whisper.cpp`, MIT. Autorizada el 2026-12-09 | Por verificar al integrarla |
-| libLiteRt.so | `com.google.ai.edge.litert:litert:2.4.1`, Apache 2.0. Autorizada el 2026-12-09 | Por verificar al integrarla |
+| libfotogramia_whisper.so | whisper.cpp v1.9.6 (MIT) compilado con el NDK 30 junto con el puente JNI propio; el código fuente se descarga en el build y se verifica por SHA-256 | Enlazada con `-z max-page-size=16384`; segmentos LOAD alineados a 16 KB |
+| libtensorflowlite_jni.so | `com.google.ai.edge.litert:litert:1.4.2`, Apache 2.0 | Segmentos LOAD alineados a 16 KB en el AAR |
+| libtensorflowlite_gpu_jni.so | `com.google.ai.edge.litert:litert-gpu:1.4.2`, Apache 2.0 | Segmentos LOAD alineados a 16 KB en el AAR |
 
 ## Modelos de IA, fuentes, LUT y recursos
 

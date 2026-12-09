@@ -30,8 +30,11 @@ Alcance de la Fase 4:
 Fuera de alcance: quitar silencios, detección de BPM, detección de escenas, cortes por reglas,
 estabilización, interpolación e inpainting.
 
-Runtime de visión: LiteRT (`com.google.ai.edge.litert:litert:2.4.1`, Apache 2.0) directamente,
-sin MediaPipe Tasks. Su AAR no declara permisos y su biblioteca nativa pesa 5,9 MB en arm64-v8a.
+Runtime de visión: LiteRT 1.4.2 (`com.google.ai.edge.litert:litert` y `litert-gpu`, Apache 2.0)
+directamente, sin MediaPipe Tasks. Ninguno de los dos tiene dependencias ni declara permisos, y
+sus bibliotecas nativas ya vienen alineadas a 16 KB (4,3 y 2,5 MB en arm64-v8a). Se descartó
+LiteRT 2.x: desde la 2.1.0, `litert-api` arrastra `com.google.android.play:ai-delivery`, con
+licencia propietaria de Play Core, Play Services y un servicio en primer plano.
 Los modelos de MediaPipe (`.tflite`) se ejecutan igual; el preprocesado (redimensionar y
 normalizar) y el posprocesado (máscara del segmentador, decodificación de anclas y supresión de
 no máximos de BlazeFace) son código propio con pruebas JVM.

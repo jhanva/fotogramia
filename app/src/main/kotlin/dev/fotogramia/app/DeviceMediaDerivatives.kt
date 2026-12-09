@@ -40,6 +40,11 @@ class DeviceMediaDerivatives(private val context: Context) : MediaDerivatives {
         ReverseProxyBuilder(context).build(Uri.parse(media.uri), output, onProgress)
     }
 
+    override suspend fun writeText(uri: String, text: String) = withContext(Dispatchers.IO) {
+        val stream = context.contentResolver.openOutputStream(Uri.parse(uri), "wt") ?: throw MediaProbeException("No se pudo abrir el archivo")
+        stream.use { it.write(text.encodeToByteArray()) }
+    }
+
     override suspend fun copyText(uri: String, output: File): String = withContext(Dispatchers.IO) {
         // Las LUT son texto pequeño; más de 8 MB no es una tabla razonable.
         val bytes = context.contentResolver.openInputStream(Uri.parse(uri))?.use { input ->

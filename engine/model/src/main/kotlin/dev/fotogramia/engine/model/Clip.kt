@@ -31,6 +31,8 @@ data class Clip(
     /** Máscara geométrica y clave de color; solo en pistas de video (ADR-0014). */
     val mask: ClipMask? = null,
     val key: ClipKey? = null,
+    /** Recorte de la persona con IA; solo en pistas de video (ADR-0022). */
+    val person: PersonMatte? = null,
     /** Curva de velocidad; si existe, sustituye a [speed] (ADR-0015). */
     val speedRamp: SpeedRamp? = null,
     /** Conservar el tono del audio al cambiar la velocidad. */
@@ -89,7 +91,17 @@ data class Clip(
         )
 
     /** Corre toda la animación [deltaUs] en tiempo de clip. */
-    fun animationShifted(deltaUs: Long): Clip = if (deltaUs == 0L) this else mapAnimation { it.shifted(deltaUs) }
+    fun animationShifted(deltaUs: Long): Clip {
+        if (deltaUs == 0L) return this
+        val shifted = mapAnimation { it.shifted(deltaUs) }
+        // El karaoke también va en tiempo de clip; las palabras que quedan antes de cero se descartan.
+        val spec = text ?: return shifted
+        val karaoke = spec.karaoke ?: return shifted
+        val words = karaoke.words.mapNotNull { w ->
+            if (w.endUs + deltaUs < 0) null else w.copy(startUs = maxOf(0, w.startUs + deltaUs), endUs = w.endUs + deltaUs)
+        }
+        return shifted.copy(text = spec.copy(karaoke = karaoke.copy(words = words)))
+    }
 
     /** Tiempos de clip con keyframe en la transformación, algún efecto o el volumen, ordenados. */
     val keyframeTimes: List<Long>

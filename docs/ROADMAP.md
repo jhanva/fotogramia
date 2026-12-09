@@ -73,6 +73,19 @@ whisper.cpp, SRT/VTT y karaoke; quitar o cambiar el fondo con segmentación; ree
 superresolución x4 solo con medición favorable en el dispositivo. Visión con LiteRT sin
 MediaPipe Tasks (ADR-0021); modelos en `docs/AI_MODELS.md`.
 
+Bloques:
+
+| Bloque | Contenido |
+|---|---|
+| A | Gestor de modelos y runtimes (whisper.cpp, LiteRT) |
+| B | Subtítulos automáticos: audio a 16 kHz, whisper con VAD, clips de texto, SRT y VTT |
+| C | Subtítulos karaoke: tiempos por palabra y resaltado en vista previa y export |
+| D | Quitar o desenfocar el fondo con segmentación de personas cuadro a cuadro |
+| E | Reencuadre por caras al pasar a 9:16, con suavizado |
+| F | Superresolución x4: medición en el S23 e integración en fotos |
+
+Diseño de los bloques B a F en ADR-0022.
+
 Fuera de alcance por decisión del 2026-12-09: quitar silencios, BPM, escenas, cortes por reglas,
 estabilización, interpolación e inpainting.
 

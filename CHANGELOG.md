@@ -3,6 +3,15 @@
 ## Sin publicar
 
 - El código pasa a distribuirse bajo la licencia Apache 2.0 (`LICENSE` y `NOTICE`).
+- Fase 4, IA local sin conexión (ADR-0021 y ADR-0022):
+  - Pantalla de modelos con versión, tamaño, licencia y verificación SHA-256; whisper small se
+    importa desde un archivo.
+  - Subtítulos automáticos con whisper.cpp y Silero VAD, en una pista de texto editable, y
+    exportación a SRT y VTT.
+  - Subtítulos karaoke que resaltan cada palabra, o el texto ya dicho, en vista previa y export.
+  - Quitar o desenfocar el fondo detrás de una persona, cuadro a cuadro.
+  - Reencuadre vertical 9:16 que sigue la cara con un movimiento suavizado.
+  - Mejora de resolución x4 de imágenes pequeñas con Real-ESRGAN.
 
 ## 0.3.0 - 2026-12-08
 
