@@ -38,6 +38,8 @@ sealed interface ExportJobState {
         val displayName: String,
         val sizeBytes: Long,
         val encoderName: String?,
+        /** Tipo MIME del archivo guardado: `video/mp4` o `audio/mp4`. */
+        val mimeType: String = MIME_VIDEO,
     ) : ExportJobState
     data class Failed(val projectId: String, val message: String) : ExportJobState
     data class Cancelled(val projectId: String) : ExportJobState
@@ -81,7 +83,7 @@ class ExportController @Inject constructor(
     }
 
     private suspend fun run(projectId: String, settings: ExportSettings) {
-        val temp = File(context.cacheDir, "exports/$projectId.mp4")
+        val temp = File(context.cacheDir, "exports/$projectId." + if (settings.audioOnly) "m4a" else "mp4")
         try {
             val project = withContext(dispatchers.io) { store.load(projectId).project }
             _state.value = ExportJobState.Running(projectId, project.name, 0)
@@ -102,15 +104,16 @@ class ExportController @Inject constructor(
             val outcome = engine.export(project, temp, settings) { progress ->
                 _state.value = ExportJobState.Running(projectId, project.name, progress)
             }
-            val name = ExportPlanning.displayName(LocalDateTime.now())
-            val uri = withContext(dispatchers.io) { saveToGallery(temp, name) }
-            _state.value = ExportJobState.Succeeded(projectId, uri, name, outcome.fileSizeBytes, outcome.videoEncoderName)
+            val name = ExportPlanning.displayName(LocalDateTime.now(), settings.audioOnly)
+            val uri = withContext(dispatchers.io) { if (settings.audioOnly) saveAudio(temp, name) else saveToGallery(temp, name) }
+            val mime = if (settings.audioOnly) MIME_AUDIO else MIME_VIDEO
+            _state.value = ExportJobState.Succeeded(projectId, uri, name, outcome.fileSizeBytes, outcome.videoEncoderName, mime)
         } catch (e: CancellationException) {
             _state.value = ExportJobState.Cancelled(projectId)
         } catch (e: ExportFailedException) {
             _state.value = ExportJobState.Failed(projectId, e.message ?: "La exportación falló")
         } catch (e: IOException) {
-            _state.value = ExportJobState.Failed(projectId, "No se pudo guardar el video en la galería")
+            _state.value = ExportJobState.Failed(projectId, "No se pudo guardar el archivo exportado")
         } catch (e: Exception) {
             _state.value = ExportJobState.Failed(projectId, "No se pudo exportar el proyecto")
         } finally {
@@ -126,6 +129,19 @@ class ExportController @Inject constructor(
         -1L
     }
 
+    /** Audio exportado en `Music/fotogramia`, en la colección de audio de MediaStore. */
+    private fun saveAudio(source: File, displayName: String): Uri {
+        val resolver = context.contentResolver
+        val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val values = ContentValues().apply {
+            put(MediaStore.Audio.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Audio.Media.MIME_TYPE, MIME_AUDIO)
+            put(MediaStore.Audio.Media.RELATIVE_PATH, ExportPlanning.RELATIVE_AUDIO_DIRECTORY)
+            put(MediaStore.Audio.Media.IS_PENDING, 1)
+        }
+        return write(source, collection, values)
+    }
+
     private fun saveToGallery(source: File, displayName: String): Uri {
         val resolver = context.contentResolver
         val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -135,11 +151,16 @@ class ExportController @Inject constructor(
             put(MediaStore.Video.Media.RELATIVE_PATH, ExportPlanning.RELATIVE_DIRECTORY)
             put(MediaStore.Video.Media.IS_PENDING, 1)
         }
+        return write(source, collection, values)
+    }
+
+    private fun write(source: File, collection: Uri, values: ContentValues): Uri {
+        val resolver = context.contentResolver
         val uri = resolver.insert(collection, values) ?: throw IOException("MediaStore rechazó el archivo")
         try {
             val output = resolver.openOutputStream(uri) ?: throw IOException("No se pudo abrir el destino")
             output.use { out -> source.inputStream().use { it.copyTo(out) } }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             return uri
         } catch (e: IOException) {
             resolver.delete(uri, null, null)
@@ -147,3 +168,6 @@ class ExportController @Inject constructor(
         }
     }
 }
+
+const val MIME_VIDEO = "video/mp4"
+const val MIME_AUDIO = "audio/mp4"

@@ -7,6 +7,8 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -61,6 +63,8 @@ fun ExportRoute(onBack: () -> Unit, viewModel: ExportViewModel = hiltViewModel()
         onSelectResolution = viewModel::selectResolution,
         onSelectQuality = viewModel::selectQuality,
         onKeepHdr = viewModel::setKeepHdr,
+        onAudioOnly = viewModel::setAudioOnly,
+        onPreset = viewModel::selectPreset,
         onStart = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -71,13 +75,13 @@ fun ExportRoute(onBack: () -> Unit, viewModel: ExportViewModel = hiltViewModel()
         onCancel = viewModel::cancel,
         onShare = { job ->
             val send = Intent(Intent.ACTION_SEND)
-                .setType("video/mp4")
+                .setType(job.mimeType)
                 .putExtra(Intent.EXTRA_STREAM, job.uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            context.startActivity(Intent.createChooser(send, "Compartir video"))
+            context.startActivity(Intent.createChooser(send, if (job.mimeType == MIME_AUDIO) "Compartir audio" else "Compartir video"))
         },
         onOpen = { job ->
-            val view = Intent(Intent.ACTION_VIEW).setDataAndType(job.uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val view = Intent(Intent.ACTION_VIEW).setDataAndType(job.uri, job.mimeType).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             try {
                 context.startActivity(view)
             } catch (e: ActivityNotFoundException) {
@@ -100,6 +104,8 @@ fun ExportScreen(
     onSelectResolution: (Int) -> Unit,
     onSelectQuality: (ExportQuality) -> Unit,
     onKeepHdr: (Boolean) -> Unit,
+    onAudioOnly: (Boolean) -> Unit,
+    onPreset: (ExportPreset) -> Unit,
     onStart: () -> Unit,
     onCancel: () -> Unit,
     onShare: (ExportJobState.Succeeded) -> Unit,
@@ -114,7 +120,7 @@ fun ExportScreen(
             Text("Exportar", style = MaterialTheme.typography.titleMedium)
         }
         Column(
-            Modifier.fillMaxWidth().padding(FotogramiaSpacing.lg),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(FotogramiaSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.lg),
         ) {
             state.loadError?.let { Text(it, color = FotogramiaColors.Negative) }
@@ -126,15 +132,15 @@ fun ExportScreen(
                 Text(summary.name, style = MaterialTheme.typography.titleMedium)
                 val (outWidth, outHeight) = state.outputSize ?: (summary.width to summary.height)
                 Text(
-                    "${TimeFormat.duration(summary.durationUs)} · ${outWidth}×${outHeight} · ${String.format(Locale.ROOT, "%.0f", summary.frameRate)} fps${if (state.keepHdr) " · HDR" else ""}",
+                    if (state.audioOnly) "${TimeFormat.duration(summary.durationUs)} · solo sonido" else "${TimeFormat.duration(summary.durationUs)} · ${outWidth}×${outHeight} · ${String.format(Locale.ROOT, "%.0f", summary.frameRate)} fps${if (state.keepHdr) " · HDR" else ""}",
                     color = FotogramiaColors.TextSecondary,
                 )
-                Text("${if (summary.hasAudio) "MP4 con audio AAC" else "MP4 sin audio"} · tamaño estimado hasta ${ExportPlanning.formatBytes(state.estimatedBytes)}", color = FotogramiaColors.TextSecondary)
+                Text("${if (state.audioOnly) "M4A con audio AAC" else if (summary.hasAudio) "MP4 con audio AAC" else "MP4 sin audio"} · tamaño estimado hasta ${ExportPlanning.formatBytes(state.estimatedBytes)}", color = FotogramiaColors.TextSecondary)
             }
 
             when (val job = state.job) {
                 ExportJobState.Idle -> {
-                    ExportOptions(state, onSelectCodec, onSelectResolution, onSelectQuality, onKeepHdr)
+                    ExportOptions(state, onSelectCodec, onSelectResolution, onSelectQuality, onKeepHdr, onAudioOnly, onPreset)
                     if (otherExportRunning) {
                         Text("Ya hay otra exportación en curso. Espera a que termine.", color = FotogramiaColors.TextSecondary)
                     }
@@ -143,7 +149,7 @@ fun ExportScreen(
                         enabled = !otherExportRunning && summary.durationUs > 0,
                         colors = ButtonDefaults.buttonColors(containerColor = FotogramiaColors.Accent, contentColor = FotogramiaColors.OnAccent),
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Exportar video") }
+                    ) { Text(if (state.audioOnly) "Exportar audio" else "Exportar video") }
                 }
                 is ExportJobState.Running -> {
                     Text("Exportando… ${job.progress} %", style = MaterialTheme.typography.titleSmall)
@@ -159,7 +165,7 @@ fun ExportScreen(
                     OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancelar") }
                 }
                 is ExportJobState.Succeeded -> {
-                    Text("Video guardado en Películas/fotogramia", style = MaterialTheme.typography.titleSmall, color = FotogramiaColors.Positive)
+                    Text(if (job.mimeType == MIME_AUDIO) "Audio guardado en Música/fotogramia" else "Video guardado en Películas/fotogramia", style = MaterialTheme.typography.titleSmall, color = FotogramiaColors.Positive)
                     Text("${job.displayName} · ${ExportPlanning.formatBytes(job.sizeBytes)}", color = FotogramiaColors.TextSecondary)
                     Row(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
                         Button(
@@ -193,8 +199,34 @@ private fun ExportOptions(
     onSelectResolution: (Int) -> Unit,
     onSelectQuality: (ExportQuality) -> Unit,
     onKeepHdr: (Boolean) -> Unit,
+    onAudioOnly: (Boolean) -> Unit,
+    onPreset: (ExportPreset) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.xs)) {
+        val summary = state.summary
+        if (summary?.hasAudio == true) {
+            Text("Qué exportar", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
+                FilterChip(selected = !state.audioOnly, onClick = { onAudioOnly(false) }, label = { Text("Video") })
+                FilterChip(selected = state.audioOnly, onClick = { onAudioOnly(true) }, label = { Text("Solo audio") })
+            }
+        }
+        if (state.audioOnly) {
+            Text("AAC estéreo en un archivo M4A, con la mezcla y el bus maestro del proyecto.", style = MaterialTheme.typography.bodySmall, color = FotogramiaColors.TextSecondary)
+            return@Column
+        }
+        Text("Formatos rápidos", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
+            ExportPlanning.PRESETS.forEach { preset ->
+                FilterChip(selected = preset == state.preset, onClick = { onPreset(preset) }, label = { Text(preset.label) })
+            }
+        }
+        state.preset?.let { preset ->
+            Text(preset.description, style = MaterialTheme.typography.bodySmall, color = FotogramiaColors.TextSecondary)
+            summary?.let { ExportPlanning.presetMismatch(preset, it.width, it.height) }?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = FotogramiaColors.Accent)
+            }
+        }
         if (state.resolutions.size > 1) {
             Text("Resolución", style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {

@@ -122,6 +122,60 @@ object CompositionCompiler {
         return CompiledComposition(builder.build(), videoCount, project.hasAudibleAudio)
     }
 
+    /**
+     * Solo el sonido del proyecto, para exportar audio (Fase 5): las mismas cadenas de clip, pista
+     * y bus maestro que [compile], sin video. Las partes sin sonido de las pistas de video
+     * (imágenes, videos mudos o silenciados) quedan como silencio.
+     */
+    fun compileAudio(project: Project): CompiledComposition {
+        val errors = ProjectValidator.validate(project)
+        if (errors.isNotEmpty()) throw CompilationException("Proyecto inválido: $errors")
+        if (!project.hasAudibleAudio) throw CompilationException("El proyecto no tiene sonido")
+        val total = project.durationUs
+        val sequences = mutableListOf<EditedMediaItemSequence>()
+        for (track in project.tracks.filter { it.kind == TrackKind.VIDEO && project.trackHasAudibleAudio(it) }) {
+            val clips = track.clips.filter { it.blendMode == BlendMode.NORMAL }
+            if (clips.isEmpty()) continue
+            val layout = LaneLayout.of(clips, total)
+            audioLane(project, track, layout.top, layout)?.let { sequences += it }
+            if (layout.needsSecondLane) audioLane(project, track, layout.bottom, layout)?.let { sequences += it }
+        }
+        for (track in project.tracks.filter { it.kind == TrackKind.AUDIO && it.clips.isNotEmpty() }) {
+            if (project.trackHasAudibleAudio(track)) sequences += audioSequence(project, track, total)
+        }
+        if (sequences.isEmpty()) throw CompilationException("El proyecto no tiene sonido")
+        val builder = Composition.Builder(sequences)
+        builder.setEffects(Effects(masterProcessors(project), emptyList()))
+        return CompiledComposition(builder.build(), videoSequenceCount = 0, hasAudio = true)
+    }
+
+    /** Carril de una pista de video convertido en solo audio; `null` si no suena en ningún tramo. */
+    private fun audioLane(project: Project, track: Track, segments: List<LaneSegment>, layout: LaneLayout): EditedMediaItemSequence? {
+        val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
+        var items = 0
+        for (segment in segments) {
+            when (segment) {
+                is LaneSegment.Gap -> builder.addGap(segment.durationUs)
+                is LaneSegment.Part -> {
+                    val clip = segment.clip
+                    val media = project.mediaById(clip.mediaId) ?: throw CompilationException("Medio faltante: ${clip.mediaId}")
+                    if (media.kind != MediaKind.VIDEO || !media.hasAudio || clip.volume.isZero) {
+                        builder.addGap(segment.durationUs)
+                    } else {
+                        builder.addItem(
+                            timedItem(media, clip, segment.offsetInClipUs, segment.durationUs)
+                                .setRemoveVideo(true)
+                                .setEffects(Effects(audioProcessors(project, track, clip, layout, segment.offsetInClipUs), emptyList()))
+                                .build(),
+                        )
+                        items++
+                    }
+                }
+            }
+        }
+        return if (items == 0) null else builder.build()
+    }
+
     /** Perfil de efectos de una pista de video: normal, o fondo desenfocado de la principal. */
     private sealed interface Profile {
         data object FOREGROUND : Profile

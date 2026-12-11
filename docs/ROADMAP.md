@@ -94,3 +94,18 @@ estabilización, interpolación e inpainting.
 Rendimiento (Macrobenchmark, Perfetto), seguridad (archivos malformados, zips, URIs),
 accesibilidad, compatibilidad, regresión visual, APK y AAB firmados, auditoría de 16 KB y de
 licencias, documentación completa y matriz de funciones.
+
+Bloques:
+
+| Bloque | Contenido |
+|---|---|
+| A | Funciones pendientes: export solo audio, presets para redes y lienzo de tamaño libre |
+| B | Robustez y seguridad: archivos malformados, proyectos dañados, URIs revocadas |
+| C | Rendimiento: Macrobenchmark, perfil de referencia, Perfetto y recorte de persona más rápido |
+| D | Accesibilidad: lector de pantalla, tamaños de letra, contraste y áreas táctiles |
+| E | Regresión visual de pantallas y export en el S23 Ultra |
+| F | Distribución: AAB, configuración de firma, auditoría de 16 KB y de licencias, documentación |
+
+Decisiones del 2026-12-11: la compatibilidad se verifica solo en el S23 Ultra; la firma con
+clave de subida queda para después (se prepara la configuración y se sigue firmando con la de
+depuración).

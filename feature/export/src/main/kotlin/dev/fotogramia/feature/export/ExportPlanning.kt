@@ -1,7 +1,9 @@
 package dev.fotogramia.feature.export
 
 import dev.fotogramia.engine.export.ExportFormat
+import dev.fotogramia.engine.export.ExportQuality
 import dev.fotogramia.engine.export.ExportSettings
+import dev.fotogramia.engine.export.VideoCodec
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -18,9 +20,10 @@ object ExportPlanning {
      * audio AAC.
      */
     fun estimatedBytes(durationUs: Long, width: Int, height: Int, frameRate: Double, settings: ExportSettings): Long {
+        val seconds = durationUs / 1_000_000.0
+        if (settings.audioOnly) return (AUDIO_BITS_PER_SECOND * seconds / 8).toLong()
         val (outWidth, outHeight) = ExportFormat.outputSize(width, height, settings.shortSide)
         val video = ExportFormat.videoBitrate(outWidth, outHeight, frameRate, settings.videoCodec, settings.quality) * 1.25
-        val seconds = durationUs / 1_000_000.0
         return ((video + AUDIO_BITS_PER_SECOND) * seconds / 8).toLong()
     }
 
@@ -53,8 +56,8 @@ object ExportPlanning {
      */
     fun requiredBytes(estimatedBytes: Long): Long = estimatedBytes * 2 + MARGIN_BYTES
 
-    fun displayName(now: LocalDateTime): String =
-        "fotogramia_" + now.format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT)) + ".mp4"
+    fun displayName(now: LocalDateTime, audioOnly: Boolean = false): String =
+        "fotogramia_" + now.format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT)) + if (audioOnly) ".m4a" else ".mp4"
 
     fun formatBytes(bytes: Long): String {
         val mb = bytes / (1024.0 * 1024.0)
@@ -63,4 +66,43 @@ object ExportPlanning {
     }
 
     const val RELATIVE_DIRECTORY = "Movies/fotogramia"
+    const val RELATIVE_AUDIO_DIRECTORY = "Music/fotogramia"
+
+    /**
+     * Ajustes de export pensados para publicar (Fase 5). No fijan el lienzo: si su proporción no
+     * coincide, [presetMismatch] lo avisa para cambiarlo en el editor.
+     */
+    val PRESETS = listOf(
+        ExportPreset("Vertical para redes", "9:16, 1080p, H.264, calidad alta", 9, 16, 1080, VideoCodec.H264, ExportQuality.HIGH),
+        ExportPreset("Horizontal 1080p", "16:9, H.264, calidad alta", 16, 9, 1080, VideoCodec.H264, ExportQuality.HIGH),
+        ExportPreset("Publicación 4:5", "4:5, 1080p, H.264, calidad alta", 4, 5, 1080, VideoCodec.H264, ExportQuality.HIGH),
+        ExportPreset("Cuadrado", "1:1, 1080p, H.264, calidad alta", 1, 1, 1080, VideoCodec.H264, ExportQuality.HIGH),
+        ExportPreset("Archivo 4K", "Cualquier formato, 4K, HEVC, calidad alta", 0, 0, 2160, VideoCodec.HEVC, ExportQuality.HIGH),
+        ExportPreset("Ligero para enviar", "Cualquier formato, 720p, H.264, normal", 0, 0, 720, VideoCodec.H264, ExportQuality.STANDARD),
+    )
+
+    /** Aviso si el lienzo de [width] x [height] no tiene la proporción de [preset]; `null` si encaja. */
+    fun presetMismatch(preset: ExportPreset, width: Int, height: Int): String? {
+        if (preset.aspectWidth == 0) return null
+        if (width.toLong() * preset.aspectHeight == height.toLong() * preset.aspectWidth) return null
+        return "El lienzo es ${aspectLabel(width, height)} y este formato es ${preset.aspectWidth}:${preset.aspectHeight}: cámbialo en Lienzo para que no queden bandas"
+    }
+
+    /** Proporción reducida, por ejemplo 1080x1920 da "9:16". */
+    fun aspectLabel(width: Int, height: Int): String {
+        tailrec fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
+        val d = gcd(width, height).coerceAtLeast(1)
+        return "${width / d}:${height / d}"
+    }
 }
+
+/** Ajustes de export con nombre; [aspectWidth] y [aspectHeight] en cero valen para cualquier lienzo. */
+data class ExportPreset(
+    val label: String,
+    val description: String,
+    val aspectWidth: Int,
+    val aspectHeight: Int,
+    val shortSide: Int,
+    val codec: VideoCodec,
+    val quality: ExportQuality,
+)

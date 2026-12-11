@@ -1,5 +1,7 @@
 package dev.fotogramia.feature.editor
 
+import dev.fotogramia.engine.model.CanvasLimits
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -454,18 +456,22 @@ fun CanvasPanel(
     canvas: Canvas,
     background: Background,
     onPreset: (CanvasPreset) -> Unit,
+    onCustomSize: (Int, Int) -> Unit,
     onBackground: (Background) -> Unit,
     projectName: String,
     onSaveTemplate: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     Panel("Lienzo", onClose) {
+        var custom by rememberSaveable { mutableStateOf(false) }
         var naming by rememberSaveable { mutableStateOf(false) }
         SectionLabel("Formato")
         ChipRow {
             CanvasPreset.entries.forEach { preset ->
                 Chip(preset.label, canvas.width == preset.width && canvas.height == preset.height) { onPreset(preset) }
             }
+            val isPreset = CanvasPreset.entries.any { canvas.width == it.width && canvas.height == it.height }
+            Chip(if (isPreset) "Libre" else "Libre ${canvas.width}x${canvas.height}", !isPreset) { custom = true }
         }
         SectionLabel("Fondo")
         ChipRow {
@@ -492,6 +498,9 @@ fun CanvasPanel(
         }
         SectionLabel("Plantilla")
         ChipRow { Chip("Guardar como plantilla", false) { naming = true } }
+        if (custom) {
+            CanvasSizeDialog(canvas, onDismiss = { custom = false }) { w, h -> onCustomSize(w, h); custom = false }
+        }
         if (naming) {
             TemplateNameDialog(projectName, onDismiss = { naming = false }) { onSaveTemplate(it); naming = false }
         }
@@ -592,3 +601,36 @@ private fun hueOf(color: Int): Float {
 
 /** Color clave saturado con el tono dado; la clave trabaja en CbCr, así que el brillo no importa. */
 private fun keyColorForHue(hue: Float): Int = android.graphics.Color.HSVToColor(floatArrayOf(hue, 1f, 0.8f))
+
+/** Ancho y alto libres del lienzo, en píxeles pares entre 240 y 4096. */
+@Composable
+private fun CanvasSizeDialog(canvas: Canvas, onDismiss: () -> Unit, onSave: (Int, Int) -> Unit) {
+    var width by rememberSaveable { mutableStateOf(canvas.width.toString()) }
+    var height by rememberSaveable { mutableStateOf(canvas.height.toString()) }
+    val parsed = CanvasLimits.parse(width, height)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Tamaño libre") },
+        text = {
+            Column {
+                Text(
+                    "Lados entre ${CanvasLimits.MIN_SIDE} y ${CanvasLimits.MAX_SIDE} píxeles; los impares se redondean a par.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                listOf("Ancho" to width, "Alto" to height).forEachIndexed { index, (label, value) ->
+                    OutlinedTextField(
+                        value = value,
+                        onValueChange = { text -> if (text.length <= 4 && text.all(Char::isDigit)) { if (index == 0) width = text else height = text } },
+                        singleLine = true,
+                        label = { Text(label) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FotogramiaColors.Accent, cursorColor = FotogramiaColors.Accent),
+                        modifier = Modifier.fillMaxWidth().padding(top = FotogramiaSpacing.sm),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { parsed?.let { (w, h) -> onSave(w, h) } }, enabled = parsed != null) { Text("Aplicar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}

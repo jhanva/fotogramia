@@ -17,13 +17,15 @@ enum class ExportQuality(val label: String, val bitsPerPixel: Double) {
 
 /**
  * Ajustes de una exportación. [shortSide] es el lado corto de salida en píxeles (`null` usa el
- * lienzo); [keepHdr] conserva el HDR de los medios, si no se convierte a SDR.
+ * lienzo); [keepHdr] conserva el HDR de los medios, si no se convierte a SDR. Con [audioOnly] solo
+ * se exporta el sonido, en AAC dentro de un MP4 (M4A), y los ajustes de video no cuentan.
  */
 data class ExportSettings(
     val videoCodec: VideoCodec = VideoCodec.H264,
     val shortSide: Int? = null,
     val quality: ExportQuality = ExportQuality.STANDARD,
     val keepHdr: Boolean = false,
+    val audioOnly: Boolean = false,
 )
 
 data class ExportOutcome(

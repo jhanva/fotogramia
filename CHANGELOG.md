@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- Exportar solo el audio (M4A), formatos rápidos de export para publicar y lienzo de tamaño libre.
+
 ## 0.4.0 - 2026-12-09
 
 Fase 4: IA local, sin conexión y sin permiso de red. Verificado en un Galaxy S23 Ultra con medios

@@ -2,6 +2,23 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-11 - Fase 5, bloque A: funciones pendientes
+
+- Bloques de la Fase 5 en el ROADMAP. Decisiones: compatibilidad solo en el S23 Ultra; la firma
+  con clave de subida queda para después.
+- Export de solo audio: la mezcla del proyecto con su bus maestro en AAC dentro de un M4A, en
+  `Music/fotogramia` (`CompositionCompiler.compileAudio`, `AudioOnlyExportTest`).
+- Seis formatos rápidos de export (vertical para redes, horizontal 1080p, 4:5, cuadrado, archivo
+  4K y ligero para enviar) que eligen códec, resolución y calidad según lo que codifica el
+  dispositivo y avisan si el lienzo no tiene su proporción.
+- Lienzo de tamaño libre en el panel Lienzo: lados pares de 240 a 4096 px.
+
+Verificado en el S23 Ultra: `AudioOnlyExportTest` y `MixerExportTest` sin fallos; tamaño libre
+1001x1500 aplicado como 1000x1500 desde el panel Lienzo. Pendiente: la pantalla de export no
+se vio en el dispositivo (necesita medios; se cubre en el bloque E).
+
+Siguiente paso: bloque B (robustez y seguridad).
+
 ## 2026-12-09 - Cierre de la Fase 4 y versión 0.4.0
 
 - Fase 4 completa (bloques A a F), integrada en `develop` con #16. Versión 0.4.0 (código 4) con
