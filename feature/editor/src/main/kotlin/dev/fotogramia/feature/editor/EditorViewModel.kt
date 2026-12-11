@@ -686,6 +686,12 @@ class EditorViewModel @Inject constructor(
         if (background != _state.value.project?.background) execute(SetBackground(background))
     }
 
+    /** Lienzo de tamaño libre, ya validado con `CanvasLimits`. */
+    fun setCanvasSize(width: Int, height: Int) {
+        val canvas = _state.value.project?.canvas ?: return
+        if (canvas.width != width || canvas.height != height) execute(SetCanvasSize(width, height))
+    }
+
     fun setCanvas(preset: CanvasPreset) {
         val canvas = _state.value.project?.canvas ?: return
         if (canvas.width != preset.width || canvas.height != preset.height) execute(SetCanvasSize(preset.width, preset.height))

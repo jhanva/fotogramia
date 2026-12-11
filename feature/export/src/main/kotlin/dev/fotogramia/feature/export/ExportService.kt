@@ -56,7 +56,7 @@ class ExportService : Service() {
         controller.state.collect { state ->
             when (state) {
                 is ExportJobState.Running -> notifyIfAllowed(PROGRESS_ID, progressNotification(state.projectName, state.progress))
-                is ExportJobState.Succeeded -> finish(resultNotification("Video exportado", state.displayName, viewIntent(state)))
+                is ExportJobState.Succeeded -> finish(resultNotification(if (state.mimeType == MIME_AUDIO) "Audio exportado" else "Video exportado", state.displayName, viewIntent(state)))
                 is ExportJobState.Failed -> finish(resultNotification("La exportación falló", state.message, null))
                 is ExportJobState.Cancelled -> finish(null)
                 ExportJobState.Idle -> finish(null)
@@ -123,7 +123,7 @@ class ExportService : Service() {
 
     private fun viewIntent(state: ExportJobState.Succeeded): PendingIntent {
         val view = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(state.uri, "video/mp4")
+            .setDataAndType(state.uri, state.mimeType)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         return PendingIntent.getActivity(this, 1, view, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }

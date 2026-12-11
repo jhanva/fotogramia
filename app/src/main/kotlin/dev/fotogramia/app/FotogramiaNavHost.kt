@@ -20,6 +20,7 @@ private object Routes {
     const val EXPORT = "export/{${ExportViewModel.ARG_PROJECT_ID}}"
     const val DEVICE = "device"
     const val MODELS = "models"
+    const val LICENSES = "licenses"
 
     fun editor(id: String) = "editor/$id"
     fun export(id: String) = "export/$id"
@@ -48,7 +49,8 @@ fun FotogramiaNavHost(thumbnails: ThumbnailCache, waveforms: WaveformCache) {
         composable(Routes.EXPORT, arguments = listOf(navArgument(ExportViewModel.ARG_PROJECT_ID) { type = NavType.StringType })) {
             ExportRoute(onBack = { navController.popBackStack() })
         }
-        composable(Routes.DEVICE) { CapabilitiesScreen() }
+        composable(Routes.DEVICE) { CapabilitiesScreen(onOpenLicenses = { navController.navigate(Routes.LICENSES) }) }
+        composable(Routes.LICENSES) { LicensesScreen(onBack = { navController.popBackStack() }) }
         composable(Routes.MODELS) { ModelsRoute(onBack = { navController.popBackStack() }) }
     }
 }

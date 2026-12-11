@@ -49,4 +49,21 @@ class ExportPlanningTest {
         assertThat(ExportPlanning.formatBytes(400_000)).isEqualTo("menos de 1 MB")
         assertThat(ExportPlanning.formatBytes(3L * 1024 * 1024 * 1024)).isEqualTo("3.0 GB")
     }
+
+    @Test
+    fun `solo audio estima la tasa de AAC y se guarda como m4a`() {
+        val bytes = ExportPlanning.estimatedBytes(10_000_000, 1920, 1080, 30.0, ExportSettings(audioOnly = true))
+        assertThat(bytes).isEqualTo(240_000L)
+        assertThat(ExportPlanning.displayName(java.time.LocalDateTime.of(2026, 12, 11, 9, 5, 7), audioOnly = true)).isEqualTo("fotogramia_20261211_090507.m4a")
+    }
+
+    @Test
+    fun `los formatos rapidos avisan si el lienzo no encaja`() {
+        val vertical = ExportPlanning.PRESETS.first { it.aspectWidth == 9 }
+        assertThat(ExportPlanning.presetMismatch(vertical, 1080, 1920)).isNull()
+        assertThat(ExportPlanning.presetMismatch(vertical, 1920, 1080)).contains("16:9")
+        val any = ExportPlanning.PRESETS.first { it.aspectWidth == 0 }
+        assertThat(ExportPlanning.presetMismatch(any, 1000, 333)).isNull()
+        assertThat(ExportPlanning.aspectLabel(2520, 1080)).isEqualTo("7:3")
+    }
 }

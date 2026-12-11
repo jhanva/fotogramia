@@ -46,6 +46,7 @@ class CubeLut(val size: Int, val data: FloatArray, val title: String = "") {
     companion object {
         const val MIN_SIZE = 2
         const val MAX_SIZE = 65
+        private const val MAX_VALUES = MAX_SIZE * MAX_SIZE * MAX_SIZE * 3
 
         /**
          * Lee el texto de un `.cube` 3D. Admite `TITLE`, `LUT_3D_SIZE`, `DOMAIN_MIN` y `DOMAIN_MAX`
@@ -71,13 +72,15 @@ class CubeLut(val size: Int, val data: FloatArray, val title: String = "") {
                     "LUT_3D_INPUT_RANGE", "LUT_1D_INPUT_RANGE" -> Unit
                     else -> {
                         if (parts.size != 3) throw CubeLutException("Línea ${index + 1} inesperada")
+                        if (values.size >= MAX_VALUES) throw CubeLutException("La tabla tiene más entradas de las admitidas")
                         for (c in 0..2) {
-                            val value = parts[c].toFloatOrNull() ?: throw CubeLutException("Número inválido en la línea ${index + 1}")
+                            val value = parts[c].toFloatOrNull()?.takeIf { it.isFinite() } ?: throw CubeLutException("Número inválido en la línea ${index + 1}")
                             values += (value - domainMin[c]) / (domainMax[c] - domainMin[c])
                         }
                     }
                 }
             }
+            if ((0..2).any { domainMax[it] <= domainMin[it] }) throw CubeLutException("El dominio de la tabla está vacío")
             if (size !in MIN_SIZE..MAX_SIZE) throw CubeLutException("Falta LUT_3D_SIZE o está fuera de rango ($MIN_SIZE a $MAX_SIZE)")
             if (values.size != size * size * size * 3) {
                 throw CubeLutException("Se esperaban ${size * size * size} entradas y hay ${values.size / 3}")
@@ -87,7 +90,7 @@ class CubeLut(val size: Int, val data: FloatArray, val title: String = "") {
 
         private fun triple(parts: List<String>, index: Int): FloatArray {
             if (parts.size != 4) throw CubeLutException("Dominio inválido en la línea ${index + 1}")
-            return FloatArray(3) { parts[it + 1].toFloatOrNull() ?: throw CubeLutException("Dominio inválido en la línea ${index + 1}") }
+            return FloatArray(3) { parts[it + 1].toFloatOrNull()?.takeIf { v -> v.isFinite() } ?: throw CubeLutException("Dominio inválido en la línea ${index + 1}") }
         }
     }
 }

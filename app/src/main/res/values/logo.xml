@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="logo_orange">#FFE89B35</color>
+    <color name="logo_gray">#FFE0E0E2</color>
+    <color name="logo_background">#FFFFFFFF</color>
+</resources>

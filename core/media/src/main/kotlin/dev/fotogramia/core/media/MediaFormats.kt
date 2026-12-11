@@ -46,6 +46,12 @@ object MediaFormats {
     }
 
     const val HEAD_BYTES = 1 shl 20
+
+    /**
+     * Píxeles máximos de una imagen importada: 200 MP cubre las cámaras de móvil de mayor
+     * resolución; más que eso suele ser una imagen hecha para agotar la memoria al decodificarla.
+     */
+    const val MAX_IMAGE_PIXELS = 210_000_000L
 }
 
 /** Grados de rotación del tag de orientación EXIF (1, 3, 6, 8; los espejados se tratan igual). */

@@ -19,6 +19,7 @@ rootProject.name = "fotogramia"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 include(":app")
+include(":benchmark")
 include(":core:common")
 include(":core:designsystem")
 include(":core:storage")

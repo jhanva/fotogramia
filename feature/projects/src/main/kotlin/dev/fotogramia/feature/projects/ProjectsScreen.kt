@@ -1,5 +1,7 @@
 package dev.fotogramia.feature.projects
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -197,7 +199,7 @@ fun ProjectsScreen(
                     ProjectRow(
                         project = project,
                         thumbnails = thumbnails,
-                        onOpen = { onOpen(project.id) },
+                        onOpen = { if (project.damaged) deleting = project else onOpen(project.id) },
                         onRename = { renaming = project },
                         onDuplicate = { onDuplicate(project.id) },
                         onDelete = { deleting = project },
@@ -231,7 +233,15 @@ fun ProjectsScreen(
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Eliminar proyecto") },
-            text = { Text("Se eliminará \"${project.name}\". Los videos y fotos originales no se borran.") },
+            text = {
+                Text(
+                    if (project.damaged) {
+                        "Este proyecto está dañado y no se puede abrir. Eliminarlo borra su carpeta; los videos y fotos originales no se borran."
+                    } else {
+                        "Se eliminará \"${project.name}\". Los videos y fotos originales no se borran."
+                    },
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null
@@ -379,6 +389,10 @@ private fun ProjectRow(
         Spacer(Modifier.width(FotogramiaSpacing.md))
         Column(Modifier.weight(1f)) {
             Text(project.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (project.damaged) {
+                Text("No se puede abrir. Toca para eliminarlo.", style = MaterialTheme.typography.bodySmall, color = FotogramiaColors.Negative)
+                return@Column
+            }
             Text(
                 "${project.canvasWidth}×${project.canvasHeight} · ${formatFps(project.frameRate)} fps",
                 style = MaterialTheme.typography.bodySmall,
@@ -395,8 +409,10 @@ private fun ProjectRow(
         Box {
             IconButton(onClick = { menu = true }) { Icon(FotogramiaIcons.More, contentDescription = "Opciones de ${project.name}") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Renombrar") }, onClick = { menu = false; onRename() })
-                DropdownMenuItem(text = { Text("Duplicar") }, onClick = { menu = false; onDuplicate() })
+                if (!project.damaged) {
+                    DropdownMenuItem(text = { Text("Renombrar") }, onClick = { menu = false; onRename() })
+                    DropdownMenuItem(text = { Text("Duplicar") }, onClick = { menu = false; onDuplicate() })
+                }
                 DropdownMenuItem(text = { Text("Eliminar") }, onClick = { menu = false; onDelete() })
             }
         }
@@ -422,7 +438,9 @@ private fun CoverThumbnail(project: ProjectSummary, thumbnails: ThumbnailCache) 
         contentAlignment = Alignment.Center,
     ) {
         val image = bitmap
-        if (image != null) {
+        if (project.damaged || project.canvasWidth <= 0 || project.canvasHeight <= 0) {
+            Icon(FotogramiaIcons.Warning, contentDescription = null, tint = FotogramiaColors.Negative)
+        } else if (image != null) {
             Image(image.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
             AspectOutline(project.canvasWidth.toFloat() / project.canvasHeight, 36.dp)
@@ -433,6 +451,7 @@ private fun CoverThumbnail(project: ProjectSummary, thumbnails: ThumbnailCache) 
 private fun formatFps(fps: Double): String =
     if (fps % 1.0 == 0.0) fps.toInt().toString() else String.format(Locale.ROOT, "%.2f", fps)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NewProjectDialog(suggestedName: String, onDismiss: () -> Unit, onConfirm: (String, CanvasPreset) -> Unit) {
     var name by rememberSaveable { mutableStateOf(suggestedName) }
@@ -444,7 +463,8 @@ private fun NewProjectDialog(suggestedName: String, onDismiss: () -> Unit, onCon
             Column(verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.md)) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nombre") }, singleLine = true)
                 Text("Formato", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
+                // Seis formatos no caben en una fila del diálogo: sin pasar a la siguiente, el último se aplastaba.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
                     CanvasPreset.entries.forEach { option ->
                         FilterChip(selected = option == preset, onClick = { preset = option }, label = { Text(option.label) })
                     }

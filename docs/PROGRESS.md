@@ -2,6 +2,109 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-11 - Cierre de la Fase 5 y versión 0.5.0
+
+- Fase 5 completa (bloques A a F), integrada en `develop` con #19, #20 y #22 a #25. Versión
+  0.5.0 (código 5) con las notas en [CHANGELOG.md](../CHANGELOG.md).
+- Suite instrumentada completa en el S23: 115 pruebas, sin fallos.
+
+Siguiente paso: clave de subida cuando se decida publicar en una tienda.
+
+## 2026-12-11 - Fase 5, bloque F: distribución
+
+- Firma de publicación por variables de entorno (`FOTOGRAMIA_KEYSTORE` y otras tres), con la
+  clave de depuración como respaldo; ambos caminos comprobados con un keystore desechable que se
+  borró después. AAB de 84 MB y APK de 90 MB; la comprobación de permisos también corre al
+  generar el AAB.
+- 16 KB: zip y segmentos LOAD de las ocho bibliotecas nativas alineados a 16 KB.
+- Licencias: 149 dependencias auditadas desde sus POM (148 Apache 2.0, checker-qual MIT); los
+  avisos que exigen MIT y BSD-3 no estaban dentro de la app. Ahora van en
+  `THIRD_PARTY_NOTICES.txt` y en la pantalla Licencias de terceros, probada en el S23.
+- Documentación: docs/RELEASE.md, LICENSES.md, README y matriz.
+
+La Fase 5 queda completa. Pendiente por decisión: clave de subida.
+
+## 2026-12-11 - Fase 5, bloque E: regresión visual
+
+- `Golden` (core/testing) compara capturas con referencias en `assets/golden/`, enmascarando
+  barras del sistema y bordes; graba con `goldenRecord=true` (docs/TESTING.md).
+- 20 capturas de pantallas (proyectos, editor con paneles, export en cada estado) y 5 cuadros de
+  un export de muestra. Al repetir las comparaciones en el S23, ningún píxel cambió.
+- Defectos encontrados y corregidos:
+  - el tema dejaba sin fijar roles de Material 3: diálogos, menús y chips elegidos salían con los
+    grises violáceos del tema base. Se fijaron todos con tokens propios (`AccentContainer`,
+    `SurfaceHigh`), y el rojo de error cumple AA también sobre diálogos;
+  - las pruebas de UI no tenían la `Surface` de la actividad y el texto sin color salía negro.
+    `FotogramiaRoot` es ahora la raíz común de la app y de las pruebas.
+
+Siguiente paso: bloque F (distribución).
+
+## 2026-12-11 - Fase 5, bloque D: accesibilidad
+
+- Pruebas de UI con los chequeos automáticos de accesibilidad (Accessibility Test Framework) en
+  la lista de proyectos, el editor (sin selección, con un clip y con cada panel) y el export, más
+  letra al doble en proyectos y export. Encontraron y se corrigieron:
+  - el diálogo de proyecto nuevo aplastaba el chip 21:9 a 16 dp (ahora los formatos pasan de línea);
+  - los chips de los paneles del editor y las pestañas de transiciones tenían áreas táctiles de
+    38 a 44 dp (ahora 48 dp, el dibujo no cambia).
+- Contraste WCAG AA (4,5:1) de todos los colores de texto sobre los fondos (`ContrastTest`).
+- En la app real (S23), ningún elemento tocable queda sin etiqueta para el lector de pantalla.
+  No se activó TalkBack: cambia ajustes del teléfono y requiere permiso.
+- Incidente: las ejecuciones de `:benchmark` del bloque C desinstalaron la app al terminar y se
+  borró el proyecto que había en el teléfono (los medios originales siguen en la galería). Se
+  corrigió con `leaveApksInstalledAfterRun` y se comprobó que los proyectos sobreviven.
+
+Siguiente paso: bloque E (regresión visual).
+
+## 2026-12-11 - Fase 5, bloque C: rendimiento
+
+- Recorte de persona: el segmentador corre en su propio hilo. Al exportar cada cuadro espera su
+  máscara; en la vista previa el hilo de GL dibuja con la última máscara terminada y solo se
+  segmenta un cuadro nuevo cuando acabó el anterior (tras un salto sí espera). En el S23, video
+  vertical 1080x1920: de 18 a 23 cuadros/s a 30, con 15 máscaras/s.
+- GPU para el segmentador descartada: el delegado de LiteRT 1.4.2 no admite
+  `Convolution2DTransposeBias`. Cambiar de versión de LiteRT requiere permiso.
+- Fotos de 200 MP: se exportan en 1,2 s sin problemas de memoria (`HugeImageExportTest`).
+- Módulo `:benchmark` con Macrobenchmark 1.5.0: arranque en frío sin compilar y con perfil, y
+  generador del perfil de referencia (arranque y lista de proyectos). Perfil incluido en el
+  release mediante `profileinstaller` 1.4.1. Arranque: mediana de 264 ms a 247 ms.
+
+Siguiente paso: bloque D (accesibilidad).
+
+## 2026-12-11 - Fase 5, bloque B: robustez y seguridad
+
+- Documentos de proyecto: máximo 16 MB, valores razonables (`ProjectSanity`: lienzo, cuadros por
+  segundo, duraciones, cantidades y URI solo `content` o `file`) y el id de su carpeta, para que
+  un documento copiado no se guarde encima de otro. Si no se leen ni el documento ni el respaldo,
+  el proyecto aparece como dañado en la lista y solo se puede eliminar.
+- Importar medios: toda excepción del sistema se convierte en un mensaje; se rechazan otros
+  orígenes, imágenes de más de 210 MP, medios de más de 24 h y archivos truncados (el índice
+  anuncia muestras que no se pueden leer).
+- LUT `.cube`: dominio vacío, números no finitos y tablas con demasiadas entradas.
+- Export: avisa de los medios faltantes antes de llamar a Media3.
+- Verificado en el S23 Ultra: `MalformedMediaTest` y `MediaProbeTest` sin fallos; un proyecto
+  dañado a propósito se mostró y se eliminó desde la lista (antes cerraba la app).
+
+Pendiente para el bloque C: medir fotos de 200 MP en vista previa y export; Media3 no limita
+el tamaño al decodificar imágenes.
+
+## 2026-12-11 - Fase 5, bloque A: funciones pendientes
+
+- Bloques de la Fase 5 en el ROADMAP. Decisiones: compatibilidad solo en el S23 Ultra; la firma
+  con clave de subida queda para después.
+- Export de solo audio: la mezcla del proyecto con su bus maestro en AAC dentro de un M4A, en
+  `Music/fotogramia` (`CompositionCompiler.compileAudio`, `AudioOnlyExportTest`).
+- Seis formatos rápidos de export (vertical para redes, horizontal 1080p, 4:5, cuadrado, archivo
+  4K y ligero para enviar) que eligen códec, resolución y calidad según lo que codifica el
+  dispositivo y avisan si el lienzo no tiene su proporción.
+- Lienzo de tamaño libre en el panel Lienzo: lados pares de 240 a 4096 px.
+
+Verificado en el S23 Ultra: `AudioOnlyExportTest` y `MixerExportTest` sin fallos; tamaño libre
+1001x1500 aplicado como 1000x1500 desde el panel Lienzo. Pendiente: la pantalla de export no
+se vio en el dispositivo (necesita medios; se cubre en el bloque E).
+
+Siguiente paso: bloque B (robustez y seguridad).
+
 ## 2026-12-09 - Cierre de la Fase 4 y versión 0.4.0
 
 - Fase 4 completa (bloques A a F), integrada en `develop` con #16. Versión 0.4.0 (código 4) con

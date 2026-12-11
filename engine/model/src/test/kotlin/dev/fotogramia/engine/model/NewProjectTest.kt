@@ -21,3 +21,13 @@ class NewProjectTest {
         assertThat(NewProject.create("p2", " ", CanvasPreset.SQUARE).name).isEqualTo("Proyecto sin título")
     }
 }
+
+class CanvasLimitsTest {
+    @org.junit.Test
+    fun `un tamano libre se valida y se redondea a par`() {
+        com.google.common.truth.Truth.assertThat(CanvasLimits.parse(" 1001 ", "1500")).isEqualTo(1000 to 1500)
+        com.google.common.truth.Truth.assertThat(CanvasLimits.parse("100", "1500")).isNull()
+        com.google.common.truth.Truth.assertThat(CanvasLimits.parse("5000", "1500")).isNull()
+        com.google.common.truth.Truth.assertThat(CanvasLimits.parse("abc", "1500")).isNull()
+    }
+}

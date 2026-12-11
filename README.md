@@ -4,8 +4,8 @@ Editor de video profesional para Android que funciona 100 % sin conexión: sin s
 cuentas, sin publicidad, sin marcas de agua y sin telemetría. Todo el procesamiento, incluida la
 IA, ocurre en el dispositivo y nunca se modifican los archivos originales.
 
-Estado: **versión 0.4.0, Fase 4 cerrada** (IA local sin conexión); la siguiente es la Fase 5
-(producción). Cambios por versión en [CHANGELOG.md](CHANGELOG.md); ver también
+Estado: **versión 0.5.0, Fase 5 cerrada** (producción: robustez, rendimiento, accesibilidad,
+regresión visual y distribución). Cambios por versión en [CHANGELOG.md](CHANGELOG.md); ver también
 [docs/ROADMAP.md](docs/ROADMAP.md) y [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Objetivo
@@ -30,6 +30,8 @@ LiteRT para IA local. Detalle y versiones verificadas en [docs/RESEARCH.md](docs
 - [docs/adr/](docs/adr/): decisiones de arquitectura.
 - [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md): estado de cada requisito.
 - [docs/PERFORMANCE.md](docs/PERFORMANCE.md): mediciones en dispositivo.
+- [docs/TESTING.md](docs/TESTING.md): tipos de prueba y regresión visual.
+- [docs/RELEASE.md](docs/RELEASE.md): firma, AAB y comprobaciones antes de publicar.
 - [docs/LICENSES.md](docs/LICENSES.md): inventario de licencias.
 - [docs/PROGRESS.md](docs/PROGRESS.md): registro de progreso entre sesiones.
 
@@ -54,6 +56,7 @@ Requisitos: JDK 17 y Android SDK con la plataforma 37.1 (Compose 1.13 la exige) 
    ```
 
 4. Instalar la app de depuración: `.\gradlew.bat :app:installDebug`.
+5. Versión de publicación (APK y AAB): ver [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Licencia
 

@@ -59,13 +59,15 @@ Galaxy S23 Ultra, 2026-12-09, compilación de depuración (whisper en Release):
 | Modelo | Uso | Tiempo |
 |---|---|---|
 | whisper base q5_1 con Silero VAD, 4 hilos | 3,5 s de voz sintética en español | 3,4 s (factor 1,0) |
-| selfie_segmenter 256x256, CPU | un cuadro | 75 ms |
-| selfie_segmenter 256x144, CPU | un cuadro | 42 ms |
+| selfie_segmenter 256x256, CPU | un cuadro | 75 ms en el hilo de GL; mediana de 44 ms en hilo propio (2026-12-11) |
+| selfie_segmenter 256x144, CPU | un cuadro | 42 ms en el hilo de GL; mediana de 25 ms en hilo propio (2026-12-11) |
 | Recorte de persona en el export, CPU | por cuadro, lectura y subida incluidas | 40 a 118 ms |
 | blaze_face_full_range, CPU | un cuadro | 35 ms |
 | Real-ESRGAN x4v3, GPU | una tesela de 128 a 512 | 73 ms |
 | Real-ESRGAN x4v3, GPU | imagen de 300x200 a 1200x800 (6 teselas) | 620 ms |
 
 Consecuencias: whisper base transcribe en tiempo real, aproximadamente; el recorte de persona
-no llega a 30 cuadros por segundo en la vista previa; la superresolución de una imagen de 1280 px
+mantiene 30 cuadros por segundo en la vista previa porque el segmentador va en su hilo y la
+máscara se actualiza unas 15 veces por segundo (Fase 5; el delegado de GPU no admite
+`Convolution2DTransposeBias`, así que el segmentador sigue en CPU); la superresolución de una imagen de 1280 px
 (unas 130 teselas) tarda unos 10 s, aceptable para fotos y no para video (ADR-0022).

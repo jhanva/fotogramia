@@ -20,6 +20,19 @@ Nada se declara cumplido sin medición. Cada fila indica dispositivo, fecha y c�
 | 2026-12-07 | S23 Ultra | Mismo caso en debug | 28 % cuadros lentos; p50 10 ms | `dumpsys gfxinfo` |
 | 2026-12-07 | S23 Ultra | Salto con dos carriles (reproductor nuevo) | 20 a 27 ms | `SystemClock.elapsedRealtime`, log `FotogramiaPreview` |
 | 2026-12-07 | S23 Ultra | Export desde la app, 12,5 s, 1080x1920, 30 fps, H.264, 8 imágenes con fundidos | Archivo de 1 MB en `Movies/fotogramia`, menos de 10 s | Flujo manual en la app |
+| 2026-12-11 | S23 Ultra | Segmentador de selfies en CPU (XNNPACK, 4 hilos), hilo propio | 256x256: mediana 44 ms; 256x144: mediana 25 ms. La GPU no es posible: el delegado de LiteRT 1.4.2 no admite la operación `Convolution2DTransposeBias` del modelo | `SegmenterTimingTest`, 30 repeticiones |
+| 2026-12-11 | S23 Ultra | Vista previa con recorte de persona, video vertical 1080x1920 a 30 fps | Antes (espera la máscara en cada cuadro): 18 a 23 cuadros/s. Ahora (segmentador en su hilo): 30 cuadros/s con 15 máscaras/s | `PersonPreviewFpsTest`, diagnóstico del efecto cada 2 s |
+| 2026-12-11 | S23 Ultra | Export de una foto de 16320x12240 (200 MP) a 1080x1920, 2 s | 1201 ms, sin agotar la memoria (Media3 reduce la imagen al decodificar) | `HugeImageExportTest` |
+| 2026-12-11 | S23 Ultra | Arranque en frío hasta la lista de proyectos, release, 10 iteraciones | Sin compilar: mediana 264 ms (230 a 282). Con perfil de referencia: mediana 247 ms (227 a 256) | `StartupBenchmark` (Macrobenchmark 1.5.0, `timeToInitialDisplayMs`), con traza de Perfetto por iteración |
+
+Aviso: las pruebas conectadas de `:benchmark` instalan la app real. Hasta el 2026-12-11 Gradle
+la desinstalaba al terminar y con ella se borraban los proyectos del teléfono;
+`gradle.properties` fija `android.injected.androidTest.leaveApksInstalledAfterRun=true` para
+evitarlo (comprobado: el proyecto de prueba sigue tras una ejecución).
+
+Cómo repetir las mediciones del bloque C: `./gradlew :app:generateBaselineProfile` regenera el perfil
+de referencia (arranque y lista de proyectos) y `./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest`
+mide el arranque; las trazas de Perfetto quedan en `benchmark/build/outputs/connected_android_test_additional_output`.
 
 Limitaciones de estas cifras: la fuente es una imagen fija, sin decodificación de video ni
 varias capas; sirven para confirmar que la cadena 4K60 funciona por hardware, no como objetivo
