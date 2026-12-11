@@ -21,3 +21,20 @@ object NewProject {
         tracks = listOf(Track(MAIN_TRACK_ID, TrackKind.VIDEO)),
     )
 }
+
+/** Límites de un lienzo de tamaño libre (Fase 5): lados pares entre [MIN_SIDE] y [MAX_SIDE]. */
+object CanvasLimits {
+    const val MIN_SIDE = 240
+    const val MAX_SIDE = 4096
+
+    /**
+     * Tamaño válido a partir de lo que escribió el usuario: números enteros dentro de los límites,
+     * redondeados hacia abajo a par como piden los codificadores. `null` si no es válido.
+     */
+    fun parse(width: String, height: String): Pair<Int, Int>? {
+        val w = width.trim().toIntOrNull() ?: return null
+        val h = height.trim().toIntOrNull() ?: return null
+        if (w !in MIN_SIDE..MAX_SIDE || h !in MIN_SIDE..MAX_SIDE) return null
+        return (w - w % 2) to (h - h % 2)
+    }
+}

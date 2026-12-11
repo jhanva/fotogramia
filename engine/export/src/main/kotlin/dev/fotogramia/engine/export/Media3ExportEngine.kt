@@ -36,7 +36,7 @@ class Media3ExportEngine(private val context: Context) : ExportEngine {
         settings: ExportSettings,
         onProgress: (Int) -> Unit,
     ): ExportOutcome = withContext(Dispatchers.Main) {
-        if (settings.keepHdr) {
+        if (!settings.audioOnly && settings.keepHdr) {
             if (settings.videoCodec != VideoCodec.HEVC) throw ExportFailedException("El HDR necesita HEVC")
             // Resguardo: algunos casos no compatibles cierran el proceso dentro de Media3 (HdrPolicy).
             val hdrIds = withContext(Dispatchers.IO) { MediaColor.hdrMediaIds(context, project) }
@@ -48,7 +48,7 @@ class Media3ExportEngine(private val context: Context) : ExportEngine {
         // texto, desenfoque y máscaras se dibujan a esa resolución en vez de escalarse al final.
         val sized = project.copy(canvas = canvas.copy(width = width, height = height))
         val hdrMode = if (settings.keepHdr) Composition.HDR_MODE_KEEP_HDR else Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL
-        val compiled = CompositionCompiler.compile(sized, hdrMode)
+        val compiled = if (settings.audioOnly) CompositionCompiler.compileAudio(project) else CompositionCompiler.compile(sized, hdrMode)
         val frameRate = canvas.frameRateNum.toDouble() / canvas.frameRateDen
         val bitrate = ExportFormat.videoBitrate(width, height, frameRate, settings.videoCodec, settings.quality)
         val encoders = DefaultEncoderFactory.Builder(context)
@@ -71,9 +71,9 @@ class Media3ExportEngine(private val context: Context) : ExportEngine {
             }
             try {
                 val result = suspendCancellableCoroutine { continuation ->
-                    val instance = Transformer.Builder(context)
-                        .setVideoMimeType(settings.videoCodec.mimeType)
-                        .setEncoderFactory(encoders)
+                    val builder = Transformer.Builder(context).setEncoderFactory(encoders)
+                    if (!settings.audioOnly) builder.setVideoMimeType(settings.videoCodec.mimeType)
+                    val instance = builder
                         .addListener(object : Transformer.Listener {
                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                                 continuation.resume(exportResult)

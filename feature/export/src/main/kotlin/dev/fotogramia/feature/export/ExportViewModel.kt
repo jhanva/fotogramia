@@ -45,9 +45,13 @@ data class ExportUiState(
     /** `null` si el proyecto no tiene videos HDR. */
     val hdr: HdrOption? = null,
     val keepHdr: Boolean = false,
+    /** Exportar solo el sonido (M4A). */
+    val audioOnly: Boolean = false,
+    /** Formato rápido aplicado; se olvida al cambiar un ajuste a mano. */
+    val preset: ExportPreset? = null,
     val job: ExportJobState = ExportJobState.Idle,
 ) {
-    val settings: ExportSettings get() = ExportSettings(codec, shortSide, quality, keepHdr)
+    val settings: ExportSettings get() = ExportSettings(codec, shortSide, quality, keepHdr && !audioOnly, audioOnly)
 
     val outputSize: Pair<Int, Int>?
         get() = summary?.let { ExportFormat.outputSize(it.width, it.height, shortSide) }
@@ -130,15 +134,29 @@ class ExportViewModel @Inject constructor(
     }
 
     /** Con HDR solo se puede HEVC. */
-    fun selectCodec(codec: VideoCodec) = local.update { if (it.keepHdr && codec != VideoCodec.HEVC) it else withResolutions(it.copy(codec = codec)) }
+    fun selectCodec(codec: VideoCodec) = local.update { if (it.keepHdr && codec != VideoCodec.HEVC) it else withResolutions(it.copy(codec = codec, preset = null)) }
 
-    fun selectResolution(shortSide: Int) = local.update { if (shortSide in it.resolutions) it.copy(shortSide = shortSide) else it }
+    fun selectResolution(shortSide: Int) = local.update { if (shortSide in it.resolutions) it.copy(shortSide = shortSide, preset = null) else it }
 
-    fun selectQuality(quality: ExportQuality) = local.update { it.copy(quality = quality) }
+    fun selectQuality(quality: ExportQuality) = local.update { it.copy(quality = quality, preset = null) }
+
+    /** Solo sonido; se ignora si el proyecto no suena. */
+    fun setAudioOnly(audioOnly: Boolean) = local.update { if (audioOnly && it.summary?.hasAudio != true) it else it.copy(audioOnly = audioOnly) }
+
+    /**
+     * Aplica un formato rápido con lo que el dispositivo admite: el códec si lo codifica (si no,
+     * el primero disponible) y la resolución pedida o la mayor por debajo. Quita el HDR.
+     */
+    fun selectPreset(preset: ExportPreset) = local.update { state ->
+        val codec = preset.codec.takeIf { it in state.codecs } ?: state.codecs.first()
+        val available = resolutionsBy[codec to false].orEmpty()
+        val side = available.lastOrNull { it <= preset.shortSide } ?: available.firstOrNull()
+        state.copy(codec = codec, keepHdr = false, audioOnly = false, resolutions = available, shortSide = side, quality = preset.quality, preset = preset)
+    }
 
     fun setKeepHdr(keep: Boolean) = local.update { state ->
         if (keep && state.hdr?.blocker != null) return@update state
-        withResolutions(state.copy(keepHdr = keep, codec = if (keep) VideoCodec.HEVC else state.codec))
+        withResolutions(state.copy(keepHdr = keep, codec = if (keep) VideoCodec.HEVC else state.codec, preset = null))
     }
 
     fun start() {
