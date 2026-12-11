@@ -12,13 +12,26 @@ android {
     defaultConfig {
         applicationId = "dev.fotogramia.editor"
     }
+    // Firma de publicación (Fase 5, bloque F). Los datos llegan solo por variables de entorno; nunca
+    // se escriben en el repositorio ni en gradle.properties. Sin ellas, la versión de publicación se
+    // firma con la clave de depuración, como hasta ahora (ver docs/RELEASE.md).
+    val uploadKeystore = providers.environmentVariable("FOTOGRAMIA_KEYSTORE").orNull
+    signingConfigs {
+        if (uploadKeystore != null) {
+            create("upload") {
+                storeFile = file(uploadKeystore)
+                storePassword = providers.environmentVariable("FOTOGRAMIA_KEYSTORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("FOTOGRAMIA_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("FOTOGRAMIA_KEY_PASSWORD").get()
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Firma de depuración mientras no exista keystore de publicación (Fase 5).
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
         }
     }
 }
@@ -43,4 +56,6 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.profileinstaller)
     baselineProfile(projects.benchmark)
+    testImplementation(libs.junit4)
+    testImplementation(libs.truth)
 }

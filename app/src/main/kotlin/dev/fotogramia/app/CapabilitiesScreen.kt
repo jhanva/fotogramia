@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,7 +37,7 @@ import kotlinx.coroutines.withContext
  * Se abre desde la lista de proyectos.
  */
 @Composable
-fun CapabilitiesScreen() {
+fun CapabilitiesScreen(onOpenLicenses: () -> Unit) {
     var report by remember { mutableStateOf<DeviceCodecReport?>(null) }
     LaunchedEffect(Unit) {
         report = withContext(Dispatchers.Default) { DeviceCodecs.report() }
@@ -56,6 +57,9 @@ fun CapabilitiesScreen() {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            TextButton(onClick = onOpenLicenses, modifier = Modifier.padding(top = FotogramiaSpacing.sm)) {
+                Text("Licencias de terceros")
+            }
         }
         val current = report ?: return@LazyColumn
         section(R.string.encoders, current.encoders)

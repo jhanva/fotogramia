@@ -109,3 +109,5 @@ Bloques:
 Decisiones del 2026-12-11: la compatibilidad se verifica solo en el S23 Ultra; la firma con
 clave de subida queda para después (se prepara la configuración y se sigue firmando con la de
 depuración).
+
+Estado al 2026-12-11: bloques A a F completos (A #19, B #20, C #22, D #23, E #24 y F en su PR).

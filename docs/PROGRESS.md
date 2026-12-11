@@ -2,6 +2,20 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-11 - Fase 5, bloque F: distribución
+
+- Firma de publicación por variables de entorno (`FOTOGRAMIA_KEYSTORE` y otras tres), con la
+  clave de depuración como respaldo; ambos caminos comprobados con un keystore desechable que se
+  borró después. AAB de 84 MB y APK de 90 MB; la comprobación de permisos también corre al
+  generar el AAB.
+- 16 KB: zip y segmentos LOAD de las ocho bibliotecas nativas alineados a 16 KB.
+- Licencias: 149 dependencias auditadas desde sus POM (148 Apache 2.0, checker-qual MIT); los
+  avisos que exigen MIT y BSD-3 no estaban dentro de la app. Ahora van en
+  `THIRD_PARTY_NOTICES.txt` y en la pantalla Licencias de terceros, probada en el S23.
+- Documentación: docs/RELEASE.md, LICENSES.md, README y matriz.
+
+La Fase 5 queda completa. Pendiente por decisión: clave de subida.
+
 ## 2026-12-11 - Fase 5, bloque E: regresión visual
 
 - `Golden` (core/testing) compara capturas con referencias en `assets/golden/`, enmascarando
