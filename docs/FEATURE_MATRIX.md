@@ -41,4 +41,4 @@ Estados: Hecha, Parcial (motor sin UI o UI sin todas las opciones), Pendiente, N
 | Seguridad | Sin permisos de red | Hecha | 0 | `verify*ManifestPermissions` en cada build |
 | Seguridad | Bibliotecas nativas a 16 KB | Parcial | 0-5 | APK verificado; auditoría por biblioteca en Fase 5 |
 | Seguridad | Entradas dañadas o manipuladas | Hecha | 5 | Proyectos con límites, id de su carpeta y lista de dañados (`ProjectStoreTest`, `RobustnessTest`); medios vacíos, basura, truncados, enormes u otros orígenes (`MalformedMediaTest`); LUT con dominio vacío o no finitas; export avisa de medios faltantes |
-| Rendimiento | Mediciones en dispositivo | Parcial | 0-5 | `docs/PERFORMANCE.md` |
+| Rendimiento | Mediciones en dispositivo | Hecha | 0-5 | `docs/PERFORMANCE.md`: Macrobenchmark de arranque con trazas de Perfetto, perfil de referencia en el release, vista previa del recorte de persona a 30 cuadros/s, fotos de 200 MP; falta un dispositivo de gama media (decisión: solo S23) |

@@ -2,6 +2,21 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-11 - Fase 5, bloque C: rendimiento
+
+- Recorte de persona: el segmentador corre en su propio hilo. Al exportar cada cuadro espera su
+  máscara; en la vista previa el hilo de GL dibuja con la última máscara terminada y solo se
+  segmenta un cuadro nuevo cuando acabó el anterior (tras un salto sí espera). En el S23, video
+  vertical 1080x1920: de 18 a 23 cuadros/s a 30, con 15 máscaras/s.
+- GPU para el segmentador descartada: el delegado de LiteRT 1.4.2 no admite
+  `Convolution2DTransposeBias`. Cambiar de versión de LiteRT requiere permiso.
+- Fotos de 200 MP: se exportan en 1,2 s sin problemas de memoria (`HugeImageExportTest`).
+- Módulo `:benchmark` con Macrobenchmark 1.5.0: arranque en frío sin compilar y con perfil, y
+  generador del perfil de referencia (arranque y lista de proyectos). Perfil incluido en el
+  release mediante `profileinstaller` 1.4.1. Arranque: mediana de 264 ms a 247 ms.
+
+Siguiente paso: bloque D (accesibilidad).
+
 ## 2026-12-11 - Fase 5, bloque B: robustez y seguridad
 
 - Documentos de proyecto: máximo 16 MB, valores razonables (`ProjectSanity`: lienzo, cuadros por

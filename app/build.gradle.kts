@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.fotogramia.android.application)
     alias(libs.plugins.fotogramia.android.compose)
     alias(libs.plugins.fotogramia.android.hilt)
+    alias(libs.plugins.baselineprofile)
 }
 
 android {
@@ -40,4 +41,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(projects.benchmark)
 }

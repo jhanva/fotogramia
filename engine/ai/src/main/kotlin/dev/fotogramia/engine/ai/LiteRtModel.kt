@@ -1,5 +1,6 @@
 package dev.fotogramia.engine.ai
 
+import android.util.Log
 import android.content.res.AssetManager
 import org.tensorflow.lite.Interpreter
 import org.tensorflow.lite.gpu.CompatibilityList
@@ -40,6 +41,8 @@ class LiteRtModel private constructor(
     }
 
     companion object {
+        private const val TAG = "FotogramiaIA"
+
 
         fun fromAsset(assets: AssetManager, spec: ModelSpec, preferGpu: Boolean = true, threads: Int = 4): LiteRtModel {
             require(spec.delivery == ModelDelivery.BUNDLED) { "${spec.id} no está empaquetado" }
@@ -53,8 +56,10 @@ class LiteRtModel private constructor(
                             val options = Interpreter.Options().addDelegate(delegate)
                             return LiteRtModel(Interpreter(buffer, options), delegate, Accelerator.GPU)
                         } catch (e: Exception) {
+                            Log.w(TAG, "GPU no disponible para ${spec.id}, se usa la CPU", e)
                             delegate.close()
                         } catch (e: UnsatisfiedLinkError) {
+                            Log.w(TAG, "GPU no disponible para ${spec.id}, se usa la CPU", e)
                             delegate.close()
                         }
                     }

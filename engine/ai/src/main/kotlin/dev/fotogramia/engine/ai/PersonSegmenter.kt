@@ -13,6 +13,9 @@ class PersonSegmenter(private val model: LiteRtModel) : Closeable {
     val height: Int = model.inputShape()[1]
     val width: Int = model.inputShape()[2]
 
+    /** Acelerador con el que se cargó el modelo. */
+    val accelerator: Accelerator get() = model.accelerator
+
     private val input = ByteBuffer.allocateDirect(4 * width * height * 3).order(ByteOrder.nativeOrder())
     private val output = ByteBuffer.allocateDirect(4 * width * height).order(ByteOrder.nativeOrder())
 
