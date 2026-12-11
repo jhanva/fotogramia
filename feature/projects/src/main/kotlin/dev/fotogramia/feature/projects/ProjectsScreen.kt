@@ -1,5 +1,7 @@
 package dev.fotogramia.feature.projects
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -449,6 +451,7 @@ private fun CoverThumbnail(project: ProjectSummary, thumbnails: ThumbnailCache) 
 private fun formatFps(fps: Double): String =
     if (fps % 1.0 == 0.0) fps.toInt().toString() else String.format(Locale.ROOT, "%.2f", fps)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NewProjectDialog(suggestedName: String, onDismiss: () -> Unit, onConfirm: (String, CanvasPreset) -> Unit) {
     var name by rememberSaveable { mutableStateOf(suggestedName) }
@@ -460,7 +463,8 @@ private fun NewProjectDialog(suggestedName: String, onDismiss: () -> Unit, onCon
             Column(verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.md)) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nombre") }, singleLine = true)
                 Text("Formato", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
+                // Seis formatos no caben en una fila del diálogo: sin pasar a la siguiente, el último se aplastaba.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
                     CanvasPreset.entries.forEach { option ->
                         FilterChip(selected = option == preset, onClick = { preset = option }, label = { Text(option.label) })
                     }

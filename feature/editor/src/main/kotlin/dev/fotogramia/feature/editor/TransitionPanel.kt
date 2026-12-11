@@ -1,5 +1,6 @@
 package dev.fotogramia.feature.editor
 
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -183,6 +184,7 @@ private fun TransitionOption(type: TransitionType?, label: String, selected: Boo
 private fun CategoryTab(label: String, selected: Boolean, onClick: () -> Unit) {
     Column(
         Modifier
+            .minimumInteractiveComponentSize()
             .semantics { this.selected = selected }
             .clickable(role = Role.Tab, onClick = onClick)
             .padding(horizontal = FotogramiaSpacing.sm, vertical = FotogramiaSpacing.xs),
