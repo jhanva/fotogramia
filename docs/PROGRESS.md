@@ -2,6 +2,14 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-11 - Cierre de la Fase 5 y versión 0.5.0
+
+- Fase 5 completa (bloques A a F), integrada en `develop` con #19, #20 y #22 a #25. Versión
+  0.5.0 (código 5) con las notas en [CHANGELOG.md](../CHANGELOG.md).
+- Suite instrumentada completa en el S23: 115 pruebas, sin fallos.
+
+Siguiente paso: clave de subida cuando se decida publicar en una tienda.
+
 ## 2026-12-11 - Fase 5, bloque F: distribución
 
 - Firma de publicación por variables de entorno (`FOTOGRAMIA_KEYSTORE` y otras tres), con la

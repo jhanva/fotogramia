@@ -1,6 +1,10 @@
 # Cambios
 
-## Sin publicar
+## 0.5.0 - 2026-12-11
+
+Fase 5: producción. Verificado en un Galaxy S23 Ultra con medios sintéticos: suite instrumentada
+completa sin fallos (115 pruebas en 8 módulos), regresión visual sin píxeles distintos y
+`gradlew build` correcto.
 
 - Pantalla Licencias de terceros (desde Capacidades del dispositivo) con los avisos y textos de licencia de los componentes incluidos.
 - Firma de publicación configurable por variables de entorno; AAB de publicación.
@@ -10,6 +14,11 @@
 - Icono de la app con el logo: icono adaptable vectorial y versión monocroma para iconos temáticos.
 - Proyectos dañados visibles en la lista para eliminarlos; importación y LUT resistentes a archivos malformados; aviso de medios faltantes al exportar.
 - Exportar solo el audio (M4A), formatos rápidos de export para publicar y lienzo de tamaño libre.
+- Dependencia nueva en la app: `androidx.profileinstaller` 1.4.1 (Apache 2.0); solo para pruebas,
+  benchmark 1.5.0, uiautomator 2.4.1 y las pruebas de UI de Compose. Sin cambios de modelos de IA
+  ni de bibliotecas nativas.
+- Limitaciones: firma con la clave de depuración hasta que exista la de subida; 16 KB comprobado
+  en los binarios, no en un dispositivo con páginas de 16 KB.
 
 ## 0.4.0 - 2026-12-09
 
