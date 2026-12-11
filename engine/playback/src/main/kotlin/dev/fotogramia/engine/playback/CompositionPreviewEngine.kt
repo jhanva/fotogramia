@@ -119,7 +119,7 @@ class CompositionPreviewEngine(private val context: Context) : PreviewEngine {
             return
         }
         val compiled = try {
-            CompositionCompiler.compile(project)
+            CompositionCompiler.compile(project, realtime = true)
         } catch (e: CompilationException) {
             _state.update { it.copy(error = e.message) }
             return

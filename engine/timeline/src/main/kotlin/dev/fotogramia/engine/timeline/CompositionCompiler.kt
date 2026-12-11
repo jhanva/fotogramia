@@ -83,7 +83,23 @@ object CompositionCompiler {
      * [hdrMode] es un `Composition.HDR_MODE_*`: el export lo elige según los ajustes (ADR-0020); la
      * vista previa usa el valor por defecto de Media3.
      */
-    fun compile(project: Project, hdrMode: Int = Composition.HDR_MODE_KEEP_HDR): CompiledComposition {
+    /**
+     * [realtime] es para la vista previa: los efectos caros (recorte de persona) pueden ir un cuadro
+     * por detrás en vez de frenar la reproducción. Al exportar se deja en `false`.
+     */
+    fun compile(project: Project, hdrMode: Int = Composition.HDR_MODE_KEEP_HDR, realtime: Boolean = false): CompiledComposition {
+        realtimeEffects.set(realtime)
+        try {
+            return compileVideo(project, hdrMode)
+        } finally {
+            realtimeEffects.remove()
+        }
+    }
+
+    /** Se lee al crear los efectos de cada clip durante [compile], que es síncrono. */
+    private val realtimeEffects = ThreadLocal<Boolean>()
+
+    private fun compileVideo(project: Project, hdrMode: Int): CompiledComposition {
         val errors = ProjectValidator.validate(project)
         if (errors.isNotEmpty()) throw CompilationException("Proyecto inválido: $errors")
         project.tracks.flatMap { it.clips }.firstOrNull { it.reversed && project.mediaById(it.mediaId)?.reversedUri.isNullOrEmpty() }?.let {
@@ -302,7 +318,7 @@ object CompositionCompiler {
         addAll(colorEffects(project, clip))
         addAll(sourceGeometry(clip))
         if (clip.mask != null || clip.key != null) add(MatteEffect(clip.mask, clip.key))
-        clip.person?.let { add(PersonMatteEffect(it)) }
+        clip.person?.let { add(PersonMatteEffect(it, realtime = realtimeEffects.get() == true)) }
         add(Presentation.createForWidthAndHeight(project.canvas.width, project.canvas.height, Presentation.LAYOUT_SCALE_TO_FIT))
         if (!clip.transform.isIdentity) {
             add(LayerTransformation(clip.transform, base))
