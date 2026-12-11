@@ -27,7 +27,7 @@ class TemplateStore(root: File) {
 
     fun load(id: String): Project = store.load(id).project
 
-    fun list(): List<TemplateSummary> = store.list().map { summary ->
+    fun list(): List<TemplateSummary> = store.list().filterNot { it.damaged }.map { summary ->
         TemplateSummary(summary.id, summary.name, summary.canvasWidth, summary.canvasHeight, summary.clipCount)
     }
 

@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Proyectos dañados visibles en la lista para eliminarlos; importación y LUT resistentes a archivos malformados; aviso de medios faltantes al exportar.
 - Exportar solo el audio (M4A), formatos rápidos de export para publicar y lienzo de tamaño libre.
 
 ## 0.4.0 - 2026-12-09

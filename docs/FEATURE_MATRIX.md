@@ -40,4 +40,5 @@ Estados: Hecha, Parcial (motor sin UI o UI sin todas las opciones), Pendiente, N
 | Persistencia | Autoguardado atómico, migraciones, relocalización | Hecha | 1-2 | Autoguardado atómico, relocalización y migración del esquema 1 al 2 con pruebas JVM |
 | Seguridad | Sin permisos de red | Hecha | 0 | `verify*ManifestPermissions` en cada build |
 | Seguridad | Bibliotecas nativas a 16 KB | Parcial | 0-5 | APK verificado; auditoría por biblioteca en Fase 5 |
+| Seguridad | Entradas dañadas o manipuladas | Hecha | 5 | Proyectos con límites, id de su carpeta y lista de dañados (`ProjectStoreTest`, `RobustnessTest`); medios vacíos, basura, truncados, enormes u otros orígenes (`MalformedMediaTest`); LUT con dominio vacío o no finitas; export avisa de medios faltantes |
 | Rendimiento | Mediciones en dispositivo | Parcial | 0-5 | `docs/PERFORMANCE.md` |
