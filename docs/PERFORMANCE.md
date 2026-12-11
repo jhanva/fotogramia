@@ -25,6 +25,11 @@ Nada se declara cumplido sin medición. Cada fila indica dispositivo, fecha y c�
 | 2026-12-11 | S23 Ultra | Export de una foto de 16320x12240 (200 MP) a 1080x1920, 2 s | 1201 ms, sin agotar la memoria (Media3 reduce la imagen al decodificar) | `HugeImageExportTest` |
 | 2026-12-11 | S23 Ultra | Arranque en frío hasta la lista de proyectos, release, 10 iteraciones | Sin compilar: mediana 264 ms (230 a 282). Con perfil de referencia: mediana 247 ms (227 a 256) | `StartupBenchmark` (Macrobenchmark 1.5.0, `timeToInitialDisplayMs`), con traza de Perfetto por iteración |
 
+Aviso: las pruebas conectadas de `:benchmark` instalan la app real. Hasta el 2026-12-11 Gradle
+la desinstalaba al terminar y con ella se borraban los proyectos del teléfono;
+`gradle.properties` fija `android.injected.androidTest.leaveApksInstalledAfterRun=true` para
+evitarlo (comprobado: el proyecto de prueba sigue tras una ejecución).
+
 Cómo repetir las mediciones del bloque C: `./gradlew :app:generateBaselineProfile` regenera el perfil
 de referencia (arranque y lista de proyectos) y `./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest`
 mide el arranque; las trazas de Perfetto quedan en `benchmark/build/outputs/connected_android_test_additional_output`.

@@ -1,5 +1,6 @@
 package dev.fotogramia.feature.editor
 
+import androidx.compose.material3.minimumInteractiveComponentSize
 import dev.fotogramia.engine.model.CanvasLimits
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.background
@@ -151,7 +152,9 @@ internal fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
         label,
         style = MaterialTheme.typography.labelLarge,
         color = if (selected) FotogramiaColors.OnAccent else FotogramiaColors.TextPrimary,
+        // Área táctil de 48 dp aunque el chip dibujado sea más bajo (Fase 5, bloque D).
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .semantics { this.selected = selected }
             .clip(RoundedCornerShape(16.dp))
             .background(if (selected) FotogramiaColors.Accent else FotogramiaColors.SurfaceRaised)

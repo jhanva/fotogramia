@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Accesibilidad: áreas táctiles de 48 dp en chips y pestañas del editor, formatos de proyecto nuevo que pasan de línea y contraste AA verificado.
 - Vista previa fluida (30 cuadros/s) con recorte de persona; perfil de referencia para un arranque más rápido.
 - Icono de la app con el logo: icono adaptable vectorial y versión monocroma para iconos temáticos.
 - Proyectos dañados visibles en la lista para eliminarlos; importación y LUT resistentes a archivos malformados; aviso de medios faltantes al exportar.

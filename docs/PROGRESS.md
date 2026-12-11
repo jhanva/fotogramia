@@ -2,6 +2,23 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-11 - Fase 5, bloque D: accesibilidad
+
+- Pruebas de UI con los chequeos automáticos de accesibilidad (Accessibility Test Framework) en
+  la lista de proyectos, el editor (sin selección, con un clip y con cada panel) y el export, más
+  letra al doble en proyectos y export. Encontraron y se corrigieron:
+  - el diálogo de proyecto nuevo aplastaba el chip 21:9 a 16 dp (ahora los formatos pasan de línea);
+  - los chips de los paneles del editor y las pestañas de transiciones tenían áreas táctiles de
+    38 a 44 dp (ahora 48 dp, el dibujo no cambia).
+- Contraste WCAG AA (4,5:1) de todos los colores de texto sobre los fondos (`ContrastTest`).
+- En la app real (S23), ningún elemento tocable queda sin etiqueta para el lector de pantalla.
+  No se activó TalkBack: cambia ajustes del teléfono y requiere permiso.
+- Incidente: las ejecuciones de `:benchmark` del bloque C desinstalaron la app al terminar y se
+  borró el proyecto que había en el teléfono (los medios originales siguen en la galería). Se
+  corrigió con `leaveApksInstalledAfterRun` y se comprobó que los proyectos sobreviven.
+
+Siguiente paso: bloque E (regresión visual).
+
 ## 2026-12-11 - Fase 5, bloque C: rendimiento
 
 - Recorte de persona: el segmentador corre en su propio hilo. Al exportar cada cuadro espera su
