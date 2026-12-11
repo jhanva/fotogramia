@@ -28,7 +28,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                     report.set(layout.buildDirectory.file("reports/permissions/${variant.name}.txt"))
                 }
                 tasks.named("check") { dependsOn(verify) }
-                tasks.matching { it.name == "assemble$name" }.configureEach { dependsOn(verify) }
+                tasks.matching { it.name == "assemble$name" || it.name == "bundle$name" }.configureEach { dependsOn(verify) }
             }
         }
     }

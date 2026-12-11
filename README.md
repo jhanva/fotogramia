@@ -31,6 +31,7 @@ LiteRT para IA local. Detalle y versiones verificadas en [docs/RESEARCH.md](docs
 - [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md): estado de cada requisito.
 - [docs/PERFORMANCE.md](docs/PERFORMANCE.md): mediciones en dispositivo.
 - [docs/TESTING.md](docs/TESTING.md): tipos de prueba y regresión visual.
+- [docs/RELEASE.md](docs/RELEASE.md): firma, AAB y comprobaciones antes de publicar.
 - [docs/LICENSES.md](docs/LICENSES.md): inventario de licencias.
 - [docs/PROGRESS.md](docs/PROGRESS.md): registro de progreso entre sesiones.
 
@@ -55,6 +56,7 @@ Requisitos: JDK 17 y Android SDK con la plataforma 37.1 (Compose 1.13 la exige) 
    ```
 
 4. Instalar la app de depuración: `.\gradlew.bat :app:installDebug`.
+5. Versión de publicación (APK y AAB): ver [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Licencia
 

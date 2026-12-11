@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- Pantalla Licencias de terceros (desde Capacidades del dispositivo) con los avisos y textos de licencia de los componentes incluidos.
+- Firma de publicación configurable por variables de entorno; AAB de publicación.
 - Paleta completa en el tema: diálogos, menús y chips elegidos ya no usan los grises violáceos de Material, sino los de la app y un ámbar oscuro.
 - Accesibilidad: áreas táctiles de 48 dp en chips y pestañas del editor, formatos de proyecto nuevo que pasan de línea y contraste AA verificado.
 - Vista previa fluida (30 cuadros/s) con recorte de persona; perfil de referencia para un arranque más rápido.
