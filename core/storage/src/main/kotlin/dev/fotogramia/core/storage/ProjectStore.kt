@@ -3,6 +3,7 @@ package dev.fotogramia.core.storage
 import dev.fotogramia.engine.model.Cover
 import dev.fotogramia.engine.model.Project
 import dev.fotogramia.engine.model.ProjectCodec
+import dev.fotogramia.engine.model.ProjectSanity
 import java.io.File
 
 /** Resumen para la lista de proyectos, sin cargar el documento entero en la UI. */
@@ -16,6 +17,8 @@ data class ProjectSummary(
     val canvasHeight: Int,
     val frameRate: Double = 30.0,
     val cover: Cover? = null,
+    /** El documento y su respaldo no se pueden leer: solo se puede eliminar. */
+    val damaged: Boolean = false,
 )
 
 /** Resultado de abrir un proyecto: indica si hubo que recurrir al respaldo. */
@@ -53,9 +56,9 @@ class ProjectStore(private val root: File) {
         val document = documentOf(id)
         val backup = backupOf(id)
         if (!document.exists() && !backup.exists()) throw ProjectNotFoundException(id)
-        val primary = runCatching { decode(document) }
+        val primary = runCatching { decode(document, id) }
         primary.getOrNull()?.let { return LoadedProject(it, recoveredFromBackup = false) }
-        val fallback = runCatching { decode(backup) }
+        val fallback = runCatching { decode(backup, id) }
         fallback.getOrNull()?.let { return LoadedProject(it, recoveredFromBackup = true) }
         throw ProjectCorruptedException(id, primary.exceptionOrNull() ?: fallback.exceptionOrNull()!!)
     }
@@ -63,7 +66,13 @@ class ProjectStore(private val root: File) {
     fun list(): List<ProjectSummary> {
         val dirs = root.listFiles { file -> file.isDirectory && ID_PATTERN.matches(file.name) } ?: return emptyList()
         return dirs.mapNotNull { folder ->
-            val loaded = runCatching { load(folder.name) }.getOrNull() ?: return@mapNotNull null
+            val loaded = try {
+                load(folder.name)
+            } catch (e: ProjectNotFoundException) {
+                return@mapNotNull null
+            } catch (e: Exception) {
+                return@mapNotNull damagedSummary(folder)
+            }
             val project = loaded.project
             ProjectSummary(
                 id = project.id,
@@ -89,11 +98,36 @@ class ProjectStore(private val root: File) {
         return copy
     }
 
-    private fun decode(file: File): Project = ProjectCodec.decode(file.readText(Charsets.UTF_8))
+    /**
+     * Lee un documento con límites (Fase 5): tamaño máximo, valores razonables ([ProjectSanity]) y
+     * el identificador de su carpeta, para que un documento copiado o manipulado nunca se guarde
+     * encima de otro proyecto.
+     */
+    private fun decode(file: File, id: String): Project {
+        if (file.length() > MAX_DOCUMENT_BYTES) throw IllegalArgumentException("El documento es demasiado grande")
+        val project = ProjectCodec.decode(file.readText(Charsets.UTF_8))
+        val problems = ProjectSanity.problems(project)
+        if (problems.isNotEmpty()) throw IllegalArgumentException("Documento inválido: $problems")
+        return if (project.id == id) project else project.copy(id = id)
+    }
+
+    private fun damagedSummary(folder: File) = ProjectSummary(
+        id = folder.name,
+        name = "Proyecto dañado",
+        durationUs = 0,
+        clipCount = 0,
+        modifiedAtMs = maxOf(File(folder, DOCUMENT).lastModified(), folder.lastModified()),
+        canvasWidth = 0,
+        canvasHeight = 0,
+        damaged = true,
+    )
 
     private companion object {
         const val DOCUMENT = "project.json"
         const val BACKUP = "project.json.bak"
+
+        /** Un proyecto real ocupa decenas de KB; 16 MB ya no es un documento razonable. */
+        const val MAX_DOCUMENT_BYTES = 16L * 1024 * 1024
 
         /** Evita rutas con separadores o `..` (path traversal) en los identificadores. */
         val ID_PATTERN = Regex("^[A-Za-z0-9_-]{1,64}$")

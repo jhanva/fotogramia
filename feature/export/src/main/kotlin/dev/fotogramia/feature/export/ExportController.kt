@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.fotogramia.core.common.AppDispatchers
+import dev.fotogramia.core.media.MediaAccess
 import dev.fotogramia.core.storage.ProjectStore
 import dev.fotogramia.engine.export.ExportEngine
 import dev.fotogramia.engine.export.ExportFailedException
@@ -55,6 +56,7 @@ class ExportController @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val store: ProjectStore,
     private val engine: ExportEngine,
+    private val access: MediaAccess,
     private val dispatchers: AppDispatchers,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -87,6 +89,14 @@ class ExportController @Inject constructor(
         try {
             val project = withContext(dispatchers.io) { store.load(projectId).project }
             _state.value = ExportJobState.Running(projectId, project.name, 0)
+            // Un medio borrado o con el permiso revocado haría fallar a Media3 con un error genérico.
+            val used = project.tracks.flatMap { track -> track.clips.map { it.mediaId } }.toSet()
+            val missing = withContext(dispatchers.io) { access.missing(project.media.filter { it.id in used }) }
+            if (missing.isNotEmpty()) {
+                val count = if (missing.size == 1) "Falta 1 medio" else "Faltan ${missing.size} medios"
+                _state.value = ExportJobState.Failed(projectId, "$count del proyecto: vuelve a enlazarlos en el editor")
+                return
+            }
             val canvas = project.canvas
             val estimate = ExportPlanning.estimatedBytes(
                 project.durationUs, canvas.width, canvas.height, canvas.frameRateNum.toDouble() / canvas.frameRateDen, settings,

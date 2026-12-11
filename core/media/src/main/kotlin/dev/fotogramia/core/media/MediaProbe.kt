@@ -11,9 +11,11 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import dev.fotogramia.engine.model.MediaKind
 import dev.fotogramia.engine.model.MediaRef
+import dev.fotogramia.engine.model.ProjectSanity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.nio.ByteBuffer
 
 class MediaProbeException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
@@ -29,9 +31,32 @@ interface MediaProbe {
 /** Implementación con el ContentResolver; toda la E/S ocurre en [Dispatchers.IO]. */
 class ContentMediaProbe(private val context: Context) : MediaProbe {
 
+    private companion object {
+        const val END_WINDOW_US = 1_000_000L
+        const val MAX_END_SAMPLES = 4000
+        const val MAX_SAMPLE_BYTES = 16 * 1024 * 1024
+    }
+
     private val resolver: ContentResolver get() = context.contentResolver
 
     override suspend fun probe(uri: Uri, id: String): ProbedMedia = withContext(Dispatchers.IO) {
+        if (uri.scheme?.lowercase() !in ProjectSanity.ALLOWED_SCHEMES) throw MediaProbeException("Origen del medio no admitido")
+        try {
+            probeChecked(uri, id)
+        } catch (e: MediaProbeException) {
+            throw e
+        } catch (e: SecurityException) {
+            throw MediaProbeException("Sin permiso para leer el medio", e)
+        } catch (e: IOException) {
+            throw MediaProbeException("No se pudo leer el medio", e)
+        } catch (e: RuntimeException) {
+            // Los extractores y decodificadores del sistema lanzan IllegalArgumentException o
+            // IllegalStateException con archivos malformados.
+            throw MediaProbeException("El archivo está dañado o no es un medio admitido", e)
+        }
+    }
+
+    private fun probeChecked(uri: Uri, id: String): ProbedMedia {
         val (displayName, querySize) = queryNameAndSize(uri)
         val kind = MediaFormats.kindOf(resolver.getType(uri), displayName ?: uri.lastPathSegment)
             ?: throw MediaProbeException("Formato no reconocido")
@@ -40,7 +65,7 @@ class ContentMediaProbe(private val context: Context) : MediaProbe {
             MediaKind.IMAGE -> probeImage(uri, id, fingerprint)
             MediaKind.VIDEO, MediaKind.AUDIO -> probeTimed(uri, id, kind, fingerprint)
         }
-        ProbedMedia(ref, displayName)
+        return ProbedMedia(ref, displayName)
     }
 
     private fun queryNameAndSize(uri: Uri): Pair<String?, Long?> {
@@ -82,12 +107,37 @@ class ContentMediaProbe(private val context: Context) : MediaProbe {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
         if (options.outWidth <= 0 || options.outHeight <= 0) throw MediaProbeException("La imagen no se puede decodificar")
+        if (options.outWidth.toLong() * options.outHeight > MediaFormats.MAX_IMAGE_PIXELS) throw MediaProbeException("La imagen es demasiado grande")
         val rotation = runCatching {
             resolver.openInputStream(uri)?.use { ExifInterface(it).rotationDegreesCompat() } ?: 0
         }.getOrDefault(0)
         val (width, height) = MediaFormats.displaySize(options.outWidth, options.outHeight, rotation)
         // Las imágenes no tienen duración propia: la fija el clip al insertarlas.
         return MediaRef(id, uri.toString(), MediaKind.IMAGE, durationUs = 0, width = width, height = height, fingerprint = fingerprint)
+    }
+
+    /**
+     * Lee las muestras del último segundo de la pista principal: un archivo copiado a medias
+     * conserva el índice de muestras completo, pero le faltan los datos del final.
+     */
+    private fun reachesEnd(extractor: MediaExtractor, durationUs: Long): Boolean {
+        val formats = (0 until extractor.trackCount).map { extractor.getTrackFormat(it) }
+        val track = formats.indexOfFirst { it.getString(MediaFormat.KEY_MIME).orEmpty().startsWith("video/") }
+            .takeIf { it >= 0 } ?: formats.indexOfFirst { it.getString(MediaFormat.KEY_MIME).orEmpty().startsWith("audio/") }
+        if (track < 0) return true
+        val format = formats[track]
+        val trackDurationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else durationUs
+        val maxInput = if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) else 0
+        val buffer = ByteBuffer.allocate(maxInput.takeIf { it in 1..MAX_SAMPLE_BYTES } ?: MAX_SAMPLE_BYTES)
+        extractor.selectTrack(track)
+        extractor.seekTo(maxOf(0L, trackDurationUs - END_WINDOW_US), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        // Tras buscar, el extractor apunta a una muestra que el índice del contenedor dice que existe:
+        // si no se puede leer, o falla una de las siguientes antes del final, faltan datos.
+        repeat(MAX_END_SAMPLES) {
+            if (extractor.readSampleData(buffer, 0) < 0) return false
+            if (!extractor.advance()) return true
+        }
+        return true
     }
 
     private fun probeTimed(uri: Uri, id: String, kind: MediaKind, fingerprint: String): MediaRef {
@@ -104,6 +154,7 @@ class ContentMediaProbe(private val context: Context) : MediaProbe {
                 if (mime.startsWith("video/")) hasVideo = true
                 if (format.containsKey(MediaFormat.KEY_DURATION)) durationUs = maxOf(durationUs, format.getLong(MediaFormat.KEY_DURATION))
             }
+            if (durationUs > 0 && !reachesEnd(extractor, durationUs)) throw MediaProbeException("El archivo está incompleto o dañado")
         } catch (e: IOException) {
             throw MediaProbeException("El contenedor no se puede leer", e)
         } finally {
@@ -134,6 +185,8 @@ class ContentMediaProbe(private val context: Context) : MediaProbe {
 
         if (kind == MediaKind.VIDEO && !hasVideo) throw MediaProbeException("El archivo no contiene pista de video")
         if (durationUs <= 0) throw MediaProbeException("El medio no tiene duración válida")
+        if (durationUs > ProjectSanity.MAX_DURATION_US) throw MediaProbeException("El medio dura demasiado")
+        if (width > ProjectSanity.MAX_MEDIA_SIDE || height > ProjectSanity.MAX_MEDIA_SIDE) throw MediaProbeException("El video es demasiado grande")
         val effectiveKind = if (hasVideo) MediaKind.VIDEO else MediaKind.AUDIO
         return MediaRef(id, uri.toString(), effectiveKind, durationUs, width, height, hasAudio, fingerprint)
     }

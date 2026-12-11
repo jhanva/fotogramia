@@ -2,6 +2,23 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-11 - Fase 5, bloque B: robustez y seguridad
+
+- Documentos de proyecto: máximo 16 MB, valores razonables (`ProjectSanity`: lienzo, cuadros por
+  segundo, duraciones, cantidades y URI solo `content` o `file`) y el id de su carpeta, para que
+  un documento copiado no se guarde encima de otro. Si no se leen ni el documento ni el respaldo,
+  el proyecto aparece como dañado en la lista y solo se puede eliminar.
+- Importar medios: toda excepción del sistema se convierte en un mensaje; se rechazan otros
+  orígenes, imágenes de más de 210 MP, medios de más de 24 h y archivos truncados (el índice
+  anuncia muestras que no se pueden leer).
+- LUT `.cube`: dominio vacío, números no finitos y tablas con demasiadas entradas.
+- Export: avisa de los medios faltantes antes de llamar a Media3.
+- Verificado en el S23 Ultra: `MalformedMediaTest` y `MediaProbeTest` sin fallos; un proyecto
+  dañado a propósito se mostró y se eliminó desde la lista (antes cerraba la app).
+
+Pendiente para el bloque C: medir fotos de 200 MP en vista previa y export; Media3 no limita
+el tamaño al decodificar imágenes.
+
 ## 2026-12-11 - Fase 5, bloque A: funciones pendientes
 
 - Bloques de la Fase 5 en el ROADMAP. Decisiones: compatibilidad solo en el S23 Ultra; la firma
