@@ -15,7 +15,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.fotogramia.core.designsystem.FotogramiaTheme
+import dev.fotogramia.core.designsystem.FotogramiaRoot
 import dev.fotogramia.engine.export.ExportQuality
 import dev.fotogramia.engine.export.VideoCodec
 import org.junit.Rule
@@ -42,7 +42,7 @@ class ExportAccessibilityTest {
             ),
         )
         rule.setContent {
-            FotogramiaTheme {
+            FotogramiaRoot {
                 ExportScreen(
                     state = state, otherExportRunning = false, onBack = {},
                     onSelectCodec = { state = state.copy(codec = it) },
@@ -72,7 +72,7 @@ class ExportAccessibilityTest {
             ),
         )
         rule.setContent {
-            FotogramiaTheme {
+            FotogramiaRoot {
                 ExportScreen(
                     state = state, otherExportRunning = false, onBack = {},
                     onSelectCodec = {}, onSelectResolution = {}, onSelectQuality = {}, onKeepHdr = {},
@@ -94,7 +94,7 @@ class ExportAccessibilityTest {
         rule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
-                FotogramiaTheme {
+                FotogramiaRoot {
                     ExportScreen(
                         state = ExportUiState(
                             summary = ExportSummary("Viaje", 12_000_000, 1080, 1920, 30.0, hasAudio = true),

@@ -16,6 +16,12 @@ object FotogramiaColors {
     val TextSecondary = Color(0xFF9EA3AA)
     val Accent = Color(0xFFF2A93B)
     val OnAccent = Color(0xFF1B1203)
+
+    /** Fondo de elementos elegidos (chips): ámbar oscuro, con el acento o texto claro encima. */
+    val AccentContainer = Color(0xFF3D2E15)
+
+    /** Superficie de diálogos y menús, un escalón sobre [SurfaceRaised]. */
+    val SurfaceHigh = Color(0xFF25282C)
     val Positive = Color(0xFF5FC88F)
     val Negative = Color(0xFFE5675C)
 

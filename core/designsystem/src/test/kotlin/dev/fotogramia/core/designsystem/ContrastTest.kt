@@ -30,7 +30,9 @@ class ContrastTest {
     @Test
     fun textoSobreFondosCumpleAA() {
         val c = FotogramiaColors
-        val backgrounds = mapOf("Background" to c.Background, "Surface" to c.Surface, "SurfaceRaised" to c.SurfaceRaised)
+        val backgrounds = mapOf(
+            "Background" to c.Background, "Surface" to c.Surface, "SurfaceRaised" to c.SurfaceRaised, "SurfaceHigh" to c.SurfaceHigh,
+        )
         val texts = mapOf(
             "TextPrimary" to c.TextPrimary, "TextSecondary" to c.TextSecondary, "Accent" to c.Accent,
             "Negative" to c.Negative, "Positive" to c.Positive,
@@ -41,6 +43,9 @@ class ContrastTest {
             }
         }
         assertWithMessage("OnAccent sobre Accent").that(ratio(c.OnAccent, c.Accent)).isAtLeast(AA)
+        for ((name, text) in mapOf("TextPrimary" to c.TextPrimary, "Accent" to c.Accent)) {
+            assertWithMessage("$name sobre AccentContainer").that(ratio(text, c.AccentContainer)).isAtLeast(AA)
+        }
     }
 
     @Test

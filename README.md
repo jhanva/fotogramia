@@ -30,6 +30,7 @@ LiteRT para IA local. Detalle y versiones verificadas en [docs/RESEARCH.md](docs
 - [docs/adr/](docs/adr/): decisiones de arquitectura.
 - [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md): estado de cada requisito.
 - [docs/PERFORMANCE.md](docs/PERFORMANCE.md): mediciones en dispositivo.
+- [docs/TESTING.md](docs/TESTING.md): tipos de prueba y regresión visual.
 - [docs/LICENSES.md](docs/LICENSES.md): inventario de licencias.
 - [docs/PROGRESS.md](docs/PROGRESS.md): registro de progreso entre sesiones.
 

@@ -10,4 +10,5 @@ android {
 
 dependencies {
     api(projects.engine.export)
+    implementation(libs.androidx.test.runner)
 }

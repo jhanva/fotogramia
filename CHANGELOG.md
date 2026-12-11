@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Paleta completa en el tema: diálogos, menús y chips elegidos ya no usan los grises violáceos de Material, sino los de la app y un ámbar oscuro.
 - Accesibilidad: áreas táctiles de 48 dp en chips y pestañas del editor, formatos de proyecto nuevo que pasan de línea y contraste AA verificado.
 - Vista previa fluida (30 cuadros/s) con recorte de persona; perfil de referencia para un arranque más rápido.
 - Icono de la app con el logo: icono adaptable vectorial y versión monocroma para iconos temáticos.
