@@ -13,7 +13,7 @@ import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.fotogramia.core.designsystem.FotogramiaTheme
+import dev.fotogramia.core.designsystem.FotogramiaRoot
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.storage.ProjectSummary
 import dev.fotogramia.core.storage.TemplateSummary
@@ -46,7 +46,7 @@ class ProjectsAccessibilityTest {
         rule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
-                FotogramiaTheme {
+                FotogramiaRoot {
                     ProjectsScreen(
                         state = state, thumbnails = ThumbnailCache(context),
                         onOpen = {}, onOpenDiagnostics = {}, onOpenModels = {}, onCreate = { _, _ -> },

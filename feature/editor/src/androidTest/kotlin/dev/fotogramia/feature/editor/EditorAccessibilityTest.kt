@@ -13,7 +13,7 @@ import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.fotogramia.core.designsystem.FotogramiaTheme
+import dev.fotogramia.core.designsystem.FotogramiaRoot
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.media.WaveformCache
 import dev.fotogramia.engine.model.Canvas
@@ -83,7 +83,7 @@ class EditorAccessibilityTest {
         var state by mutableStateOf(EditorUiState(project = project, selectedClipId = selected, canUndo = true))
         val playback = mutableStateOf(PlaybackState(durationUs = 6_000_000, isReady = true))
         rule.setContent {
-            FotogramiaTheme {
+            FotogramiaRoot {
                 EditorScreen(
                     state = state,
                     playback = playback,

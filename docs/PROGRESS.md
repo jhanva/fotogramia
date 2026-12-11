@@ -2,6 +2,21 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-11 - Fase 5, bloque E: regresión visual
+
+- `Golden` (core/testing) compara capturas con referencias en `assets/golden/`, enmascarando
+  barras del sistema y bordes; graba con `goldenRecord=true` (docs/TESTING.md).
+- 20 capturas de pantallas (proyectos, editor con paneles, export en cada estado) y 5 cuadros de
+  un export de muestra. Al repetir las comparaciones en el S23, ningún píxel cambió.
+- Defectos encontrados y corregidos:
+  - el tema dejaba sin fijar roles de Material 3: diálogos, menús y chips elegidos salían con los
+    grises violáceos del tema base. Se fijaron todos con tokens propios (`AccentContainer`,
+    `SurfaceHigh`), y el rojo de error cumple AA también sobre diálogos;
+  - las pruebas de UI no tenían la `Surface` de la actividad y el texto sin color salía negro.
+    `FotogramiaRoot` es ahora la raíz común de la app y de las pruebas.
+
+Siguiente paso: bloque F (distribución).
+
 ## 2026-12-11 - Fase 5, bloque D: accesibilidad
 
 - Pruebas de UI con los chequeos automáticos de accesibilidad (Accessibility Test Framework) en
