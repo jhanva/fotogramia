@@ -17,6 +17,9 @@ Fase 6: experiencia de usuario.
 - Export más claro: formatos rápidos en tarjetas, el resultado en una línea, los ajustes técnicos
   plegados, progreso ondulado y, si algo falla, una explicación y un reintento con ajustes
   compatibles.
+- Editor con cromo más limpio: lectura del formato junto a Exportar, fila de reproducción con el
+  tiempo grande y deshacer y rehacer agrupados, y un divisor para ampliar la línea de tiempo cuando
+  hay muchas pistas.
 
 ## 0.5.0 - 2026-12-11
 
