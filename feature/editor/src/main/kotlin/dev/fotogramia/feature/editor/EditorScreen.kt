@@ -580,7 +580,7 @@ private fun TrackHeaders(main: Track, layers: List<Track>, actions: EditorAction
             Modifier.align(Alignment.TopCenter).padding(top = MAIN_TRACK_CENTER - 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(FotogramiaIcons.Video, contentDescription = "Pista principal", tint = FotogramiaColors.TextSecondary, modifier = Modifier.size(22.dp))
+            Icon(FotogramiaIcons.Video, contentDescription = "Pista principal", tint = FotogramiaColors.TrackVideo, modifier = Modifier.size(22.dp))
             if (main.muted) Icon(FotogramiaIcons.Mute, contentDescription = "Pista silenciada", tint = FotogramiaColors.Negative, modifier = Modifier.size(16.dp))
             else Text("Video", style = MaterialTheme.typography.labelSmall, color = FotogramiaColors.TextSecondary)
         }
@@ -596,12 +596,19 @@ private fun TrackHeaders(main: Track, layers: List<Track>, actions: EditorAction
             }
             IconButton(
                 onClick = { if (audio) actions.toggleTrackMuted(layer.id) else actions.toggleTrackHidden(layer.id) },
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = laneCenter(index) - 18.dp).size(36.dp),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = laneCenter(index) - 20.dp).size(40.dp),
             ) {
-                Icon(icon, contentDescription = description, tint = if (off) FotogramiaColors.Negative else FotogramiaColors.TextSecondary, modifier = Modifier.size(18.dp))
+                Icon(icon, contentDescription = description, tint = if (off) FotogramiaColors.Negative else trackColor(layer.kind), modifier = Modifier.size(18.dp))
             }
         }
     }
+}
+
+/** Color de cada tipo de pista, el mismo de sus clips. */
+private fun trackColor(kind: TrackKind) = when (kind) {
+    TrackKind.VIDEO -> FotogramiaColors.TrackVideo
+    TrackKind.TEXT -> FotogramiaColors.TrackText
+    TrackKind.AUDIO -> FotogramiaColors.TrackAudio
 }
 
 @Composable

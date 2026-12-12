@@ -2,6 +2,26 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-12 - Fase 6, bloque E: línea de tiempo
+
+- Asas de recorte con área táctil de 48 dp (24 dp hacia fuera y hasta 24 dp hacia dentro, sin pasar
+  de un tercio del clip); se siguen viendo finas.
+- Encaje magnético (`TimelineSnap`): al recortar o mover un clip libre, el borde se pega al cabezal,
+  al inicio o al borde de otro clip si queda a menos de 10 dp, solo con puntos visibles, y emite un
+  háptico de encaje.
+- Lectura flotante en la regla durante el recorte con la duración del clip, sobre el borde que se
+  arrastra.
+- Pulsación larga para mover: háptico de "levantar", y el clip se ve un 3 % más grande y con sombra
+  en vez de atenuarse.
+- Regla con una marca por cuadro cuando el zoom las separa al menos 6 dp.
+- Cabeceras de pista con el color de su tipo y botones de 40 dp con área táctil de 48 dp.
+- Pruebas: `TimelineSnapTest`; captura nueva `editor-recorte` (recorte a medio arrastre) y capturas
+  del editor regrabadas y comparadas en el S23.
+- No incluido: plegar pistas sin selección (lo cubre el divisor del bloque D) y la franja de aviso
+  sobre el clip con medio faltante (el clip ya se tiñe y dice "Falta el medio").
+
+Siguiente paso: bloque F (barras y paneles).
+
 ## 2026-12-12 - Fase 6, bloque D: cromo del editor
 
 - Barra superior: nombre con elipsis, una sola lectura del lienzo ("1080p30", con descripción

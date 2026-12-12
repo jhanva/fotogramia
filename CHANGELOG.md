@@ -20,6 +20,8 @@ Fase 6: experiencia de usuario.
 - Editor con cromo más limpio: lectura del formato junto a Exportar, fila de reproducción con el
   tiempo grande y deshacer y rehacer agrupados, y un divisor para ampliar la línea de tiempo cuando
   hay muchas pistas.
+- Línea de tiempo más precisa: asas más fáciles de tocar, encaje magnético con vibración, duración
+  visible al recortar, clips que se levantan al moverlos y marcas por cuadro con zoom profundo.
 
 ## 0.5.0 - 2026-12-11
 
