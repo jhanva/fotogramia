@@ -111,3 +111,27 @@ clave de subida queda para después (se prepara la configuración y se sigue fir
 depuración).
 
 Estado al 2026-12-11: bloques A a F completos (A #19, B #20, C #22, D #23, E #24 y F en su PR).
+
+## Fase 6 - Experiencia de usuario
+
+Rediseño de la interfaz sin funciones nuevas, a partir de un estudio de la experiencia de los
+editores móviles actuales (CapCut, Edits, YouTube Create, VN, InShot, KineMaster, PowerDirector,
+Premiere móvil, LumaFusion, iMovie y Google Fotos). La disposición vertical (vista previa, línea de
+tiempo y barra inferior contextual) ya es la de la categoría y se conserva; lo que cambia es el
+acabado: tipografía, uso del color, movimiento, hápticos, precisión táctil y jerarquía. Diseño y
+principios en ADR-0023.
+
+Bloques:
+
+| Bloque | Contenido |
+|---|---|
+| A | Fundamentos del tema: roles de color, Inter con cifras tabulares, formas, movimiento con muelles, mapa háptico y licencias |
+| B | Inicio y Ajustes: modelos, dispositivo y licencias pasan a Ajustes; entrada única por formato; tarjetas de recientes; estado vacío |
+| C | Export: formatos rápidos primero, ajustes avanzados plegados, progreso ondulado y estados de fin y fallo |
+| D | Cromo del editor: barra superior, controles sobre la vista previa, fila de reproducción como panel de lecturas y divisor arrastrable |
+| E | Línea de tiempo: áreas táctiles de 48 dp, mover con pulsación larga, encaje con háptica, lectura del recorte y pistas plegadas |
+| F | Barras y paneles: orden fijo, etiqueta de lo seleccionado, grupos de botones y deslizadores con restablecer y pasos finos |
+| G | Cierre: sugerencia de primer uso, aviso de cambios, accesibilidad, rendimiento del scrubbing y capturas de referencia |
+
+Decisión del 2026-12-12: no se agregan funciones durante esta fase; las de la Fase 6 propuesta
+antes (voz, stickers, filtros de un toque, seguimiento) quedan pendientes.
