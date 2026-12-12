@@ -54,6 +54,8 @@ import dev.fotogramia.core.designsystem.FotogramiaColors
 import dev.fotogramia.core.designsystem.FotogramiaIcons
 import dev.fotogramia.core.designsystem.FotogramiaShapes
 import dev.fotogramia.core.designsystem.FotogramiaSpacing
+import dev.fotogramia.core.designsystem.HapticEvent
+import dev.fotogramia.core.designsystem.rememberHaptics
 import dev.fotogramia.engine.model.Transition
 import dev.fotogramia.engine.model.TransitionCategory
 import dev.fotogramia.engine.model.TransitionType
@@ -77,6 +79,7 @@ fun TransitionPanel(
     onApplyToAll: (TransitionType?, Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptics = rememberHaptics()
     var type by remember(current) { mutableStateOf(current?.type) }
     val upper = maxDurationUs ?: EditorViewModel.DEFAULT_TRANSITION_US
     var durationUs by remember(current, upper) {
@@ -86,7 +89,7 @@ fun TransitionPanel(
         Row(Modifier.fillMaxWidth().padding(horizontal = FotogramiaSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onCancel) { Icon(FotogramiaIcons.Close, contentDescription = "Cancelar") }
             Text("Transición", style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-            IconButton(onClick = { onConfirm(type, durationUs) }, enabled = maxDurationUs != null || type == null) {
+            IconButton(onClick = { haptics.perform(HapticEvent.Confirm); onConfirm(type, durationUs) }, enabled = maxDurationUs != null || type == null) {
                 Icon(FotogramiaIcons.Check, contentDescription = "Aplicar", tint = FotogramiaColors.Accent)
             }
         }
@@ -145,7 +148,7 @@ fun TransitionPanel(
                 )
             }
         }
-        TextButton(onClick = { onApplyToAll(type, durationUs) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+        TextButton(onClick = { haptics.perform(HapticEvent.Confirm); onApplyToAll(type, durationUs) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text(if (type == null) "Quitar en todos" else "Aplicar a todos")
         }
     }

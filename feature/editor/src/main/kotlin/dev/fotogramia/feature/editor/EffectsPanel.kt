@@ -143,7 +143,7 @@ private fun EffectEditor(
     }
     for (param in manifest.params) {
         val value = effect.params[param.id] ?: AnimatedValue.of(param.default)
-        ValueSlider(param.label, value.valueAt(t), param.min..param.max, { format(param, it) }) { picked ->
+        ValueSlider(param.label, value.valueAt(t), param.min..param.max, { format(param, it) }, neutral = param.default) { picked ->
             val next = if (param.animatable) value.withValueAt(t, picked) else AnimatedValue.of(picked)
             onChange(effect.copy(params = effect.params + (param.id to next)))
         }

@@ -41,12 +41,13 @@ Solo `jakarta.inject:jakarta.inject-api:2.0.1` trae archivo NOTICE; se reproduce
 
 ### Avisos dentro de la app
 
-MIT y BSD-3 exigen incluir el aviso de copyright y el texto en cada copia; Apache 2.0, su texto y
-los NOTICE. Todo va en `app/src/main/assets/licenses/THIRD_PARTY_NOTICES.txt` y se muestra en
-Capacidades del dispositivo, Licencias de terceros. Textos tomados de su fuente: whisper.cpp del
-código descargado en el build; OpenAI Whisper, Silero VAD y Real-ESRGAN del archivo `LICENSE` de
-sus repositorios oficiales en GitHub; checker-qual de su jar. `ThirdPartyNoticesTest` comprueba
-que el aviso de cada componente MIT y BSD siga en el archivo.
+MIT, BSD-3 y la OFL de la fuente Inter exigen incluir el aviso de copyright y el texto en cada
+copia; Apache 2.0, su texto y los NOTICE. Todo va en
+`app/src/main/assets/licenses/THIRD_PARTY_NOTICES.txt` y se muestra en Capacidades del
+dispositivo, Licencias de terceros. Textos tomados de su fuente: whisper.cpp del código descargado
+en el build; OpenAI Whisper, Silero VAD y Real-ESRGAN del archivo `LICENSE` de sus repositorios
+oficiales en GitHub; checker-qual de su jar; Inter del `LICENSE.txt` de su repositorio.
+`ThirdPartyNoticesTest` comprueba que el aviso de cada componente MIT, BSD y OFL siga en el archivo.
 
 ## Solo para compilar o probar (no se distribuyen)
 
@@ -90,6 +91,15 @@ Modelos autorizados el 2026-12-09, con tamaño, fuente y SHA-256 en `docs/AI_MOD
 
 No se usa MediaPipe Tasks: su dependencia `com.google.android.datatransport:transport-backend-cct`
 3.1.0 declara el permiso `INTERNET` (ADR-0021).
+
+Fuentes incluidas (ADR-0023):
+
+| Fuente | Archivo | Licencia | Origen | SHA-256 |
+|---|---|---|---|---|
+| Inter 4.1 variable | `core/designsystem/src/main/res/font/inter_variable.ttf` (879708 bytes) | SIL OFL 1.1 | `github.com/rsms/inter`, etiqueta v4.1, `docs/font-files/InterVariable.ttf` | `4989b125924991b90d05b2d16e0e388c48f7d5bb8b30539bbf9c755278d0ccaf` |
+
+La OFL permite incluir la fuente en una app siempre que vaya con su aviso de copyright y el
+texto de la licencia (en los avisos de la app) y no se venda por separado. No se modifica.
 
 ## Licencia del proyecto
 

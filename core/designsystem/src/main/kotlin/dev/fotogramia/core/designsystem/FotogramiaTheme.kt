@@ -2,15 +2,12 @@ package dev.fotogramia.core.designsystem
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 
 private val colorScheme = darkColorScheme(
     // Se fijan todos los roles que usa Material 3: los que quedan sin fijar traen los grises
@@ -53,22 +50,27 @@ private val colorScheme = darkColorScheme(
     scrim = Color.Black,
 )
 
-private val typography = Typography(
-    headlineSmall = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
-    titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-    labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp),
-)
-
 private val shapes = Shapes(
+    extraSmall = RoundedCornerShape(FotogramiaShapes.cornerExtraSmall),
     small = RoundedCornerShape(FotogramiaShapes.cornerSmall),
     medium = RoundedCornerShape(FotogramiaShapes.cornerMedium),
+    large = RoundedCornerShape(FotogramiaShapes.cornerLarge),
+    extraLarge = RoundedCornerShape(FotogramiaShapes.cornerExtraLarge),
 )
 
-/** Tema de la app. Solo existe modo oscuro: es el estándar de las herramientas de edición. */
+/**
+ * Tema de la app. Solo existe modo oscuro: es el estándar de las herramientas de edición. El
+ * movimiento usa el esquema expresivo de Material 3 (muelles) en hojas, barras y transiciones.
+ */
 @Composable
 fun FotogramiaTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = colorScheme, typography = typography, shapes = shapes, content = content)
+    MaterialTheme(
+        colorScheme = colorScheme,
+        motionScheme = MotionScheme.expressive(),
+        shapes = shapes,
+        typography = FotogramiaTypography,
+        content = content,
+    )
 }
 
 /**

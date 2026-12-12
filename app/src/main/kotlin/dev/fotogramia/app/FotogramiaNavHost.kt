@@ -1,6 +1,12 @@
 package dev.fotogramia.app
 
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.IntOffset
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -29,7 +35,19 @@ private object Routes {
 @Composable
 fun FotogramiaNavHost(thumbnails: ThumbnailCache, waveforms: WaveformCache) {
     val navController = rememberNavController()
-    NavHost(navController, startDestination = Routes.PROJECTS) {
+    // Entrar a una pantalla la desliza desde la derecha con un muelle; volver la saca hacia la
+    // derecha. El atrás predictivo usa estas mismas transiciones.
+    val motion = MaterialTheme.motionScheme
+    val slide = motion.defaultSpatialSpec<IntOffset>()
+    val fade = motion.defaultEffectsSpec<Float>()
+    NavHost(
+        navController,
+        startDestination = Routes.PROJECTS,
+        enterTransition = { slideInHorizontally(slide) { it / 4 } + fadeIn(fade) },
+        exitTransition = { slideOutHorizontally(slide) { -it / 8 } + fadeOut(fade) },
+        popEnterTransition = { slideInHorizontally(slide) { -it / 8 } + fadeIn(fade) },
+        popExitTransition = { slideOutHorizontally(slide) { it / 4 } + fadeOut(fade) },
+    ) {
         composable(Routes.PROJECTS) {
             ProjectsRoute(
                 thumbnails = thumbnails,
