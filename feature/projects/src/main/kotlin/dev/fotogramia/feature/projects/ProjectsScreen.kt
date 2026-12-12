@@ -2,7 +2,6 @@ package dev.fotogramia.feature.projects
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -62,11 +61,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.fotogramia.core.designsystem.AspectOutline
 import dev.fotogramia.core.designsystem.FotogramiaColors
 import dev.fotogramia.core.designsystem.FotogramiaIcons
 import dev.fotogramia.core.designsystem.FotogramiaShapes
@@ -315,17 +314,6 @@ private fun presetName(preset: CanvasPreset): String = when (preset) {
     CanvasPreset.PORTRAIT -> "Retrato"
     CanvasPreset.CLASSIC -> "Clásico"
     CanvasPreset.CINEMA -> "Cine"
-}
-
-/** Rectángulo con la proporción del lienzo, inscrito en un cuadrado de lado [box]. */
-@Composable
-private fun AspectOutline(ratio: Float, box: Dp, color: Color) {
-    Box(
-        Modifier
-            .then(if (ratio >= 1f) Modifier.width(box) else Modifier.size(width = box * ratio, height = box))
-            .aspectRatio(ratio)
-            .border(2.dp, color, RoundedCornerShape(FotogramiaShapes.cornerSmall)),
-    )
 }
 
 /** Plantillas guardadas (ADR-0019): tocar una crea un proyecto nuevo con su estructura y lo abre. */

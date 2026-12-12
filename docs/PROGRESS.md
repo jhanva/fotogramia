@@ -2,6 +2,22 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-12 - Fase 6, bloque C: Export
+
+- Formatos rápidos como tarjetas con su proporción dibujada; "Video / Solo audio" en un selector
+  segmentado; el resultado en una línea (`ExportPlanning.settingsLine`).
+- Resolución, códec, calidad y HDR plegados en "Ajustes avanzados", con selectores segmentados y
+  un interruptor para HDR. Frase bajo el botón: sin marca de agua, todo en el teléfono.
+- Progreso con `LinearWavyProgressIndicator` y porcentaje grande en cifras tabulares.
+- Fin y fallo con icono, título y acciones. El fallo explica qué hacer (`failureHint`) y ofrece
+  "Reintentar con 1080p y H.264" cuando se exportaba con algo más exigente
+  (`ExportPlanning.safeFallback`, `ExportViewModel.retryCompatible`).
+- `AspectOutline` pasa al sistema de diseño, compartido por inicio y export.
+- Pruebas: `ExportFallbackTest`; capturas de export regrabadas (nueva `export-avanzado`) y
+  comparadas en el S23 junto con las de accesibilidad.
+
+Siguiente paso: bloque D (cromo del editor).
+
 ## 2026-12-12 - Fase 6, bloque B: Inicio y Ajustes
 
 - Inicio sin enlaces técnicos: la barra superior solo tiene Ajustes; un toque en un formato (9:16,

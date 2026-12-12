@@ -14,6 +14,9 @@ Fase 6: experiencia de usuario.
   portada y fecha relativa, y el estado vacío explica cómo empezar.
 - Nueva pantalla de Ajustes con Modelos de IA, Capacidades del dispositivo (con un resumen de lo que
   exporta el teléfono), Licencias y versión.
+- Export más claro: formatos rápidos en tarjetas, el resultado en una línea, los ajustes técnicos
+  plegados, progreso ondulado y, si algo falla, una explicación y un reintento con ajustes
+  compatibles.
 
 ## 0.5.0 - 2026-12-11
 
