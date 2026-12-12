@@ -2,6 +2,13 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-12 - Plan de la Fase 6: experiencia de usuario
+
+- Estudio de la experiencia de los editores móviles actuales y propuesta de rediseño sin
+  funciones nuevas: siete bloques en `docs/ROADMAP.md`, principios e identidad en ADR-0023.
+
+Siguiente paso: bloque A (fundamentos del tema).
+
 ## 2026-12-11 - Cierre de la Fase 5 y versión 0.5.0
 
 - Fase 5 completa (bloques A a F), integrada en `develop` con #19, #20 y #22 a #25. Versión
