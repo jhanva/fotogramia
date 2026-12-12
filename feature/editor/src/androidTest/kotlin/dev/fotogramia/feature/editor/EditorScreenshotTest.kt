@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -63,9 +64,18 @@ class EditorScreenshotTest {
         ),
     )
 
-    private fun show(selected: String?) {
+    /** Cinco pistas libres: no caben en compacto y aparece el divisor. */
+    private val crowded = project.copy(
+        tracks = project.tracks + listOf(
+            Track("txt2", TrackKind.TEXT, listOf(Clip("t2", "", 3_000_000, 0, 2_000_000, text = TextSpec("Fin")))),
+            Track("music2", TrackKind.AUDIO, listOf(Clip("m2", "a", 2_000_000, 0, 3_000_000))),
+            Track("txt3", TrackKind.TEXT, listOf(Clip("t3", "", 0, 0, 1_000_000, text = TextSpec("Inicio")))),
+        ),
+    )
+
+    private fun show(selected: String?, shown: Project = project) {
         var state by mutableStateOf(
-            EditorUiState(project = project, selectedClipId = selected, canUndo = true, missingMediaIds = setOf("v", "a")),
+            EditorUiState(project = shown, selectedClipId = selected, canUndo = true, missingMediaIds = setOf("v", "a")),
         )
         val playback = mutableStateOf(PlaybackState(positionUs = 1_500_000, durationUs = 6_000_000, isReady = true))
         rule.setContent {
@@ -110,6 +120,14 @@ class EditorScreenshotTest {
     fun textoSeleccionado() {
         show("t1")
         capture("editor-texto")
+    }
+
+    @Test
+    fun muchasPistas() {
+        show(null, crowded)
+        capture("editor-pistas-compacto")
+        rule.onNodeWithContentDescription("Divisor entre vista previa y línea de tiempo").performClick()
+        capture("editor-pistas-ampliado")
     }
 
     @Test

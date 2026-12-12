@@ -4,11 +4,6 @@ import android.net.Uri
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import java.util.Locale
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,6 +15,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import dev.fotogramia.core.designsystem.rememberHaptics
+import dev.fotogramia.core.designsystem.HapticEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -302,9 +310,17 @@ fun EditorScreen(
     LaunchedEffect(selectedId) { if (panel != EditorPanel.CANVAS && panel != EditorPanel.MIXER) panel = EditorPanel.NONE }
     BackHandler(enabled = fullscreen) { fullscreen = false }
     BackHandler(enabled = panel != EditorPanel.NONE && !fullscreen) { panel = EditorPanel.NONE }
+    var timelineSize by rememberSaveable { mutableStateOf(TimelineSize.COMPACT) }
+    val timelineScroll = rememberScrollState()
+    // Alto que se reparten vista previa y línea de tiempo: el de la columna del editor.
+    var sharedHeight by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
 
     Box(Modifier.fillMaxSize().background(FotogramiaColors.Background)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                .onSizeChanged { sharedHeight = with(density) { it.height.toDp() } },
+        ) {
             if (!fullscreen) TopBar(state, onBack, onExport)
             when {
                 state.loadError != null -> CenterMessage(state.loadError)
@@ -369,7 +385,18 @@ fun EditorScreen(
                         val track = state.mainTrack
                         if (track != null && track.clips.isNotEmpty()) {
                             val layers = state.layerTracks
-                            Row(Modifier.fillMaxWidth()) {
+                            val content = timelineHeight(layers.size)
+                            val compactCap = timelineHeight(EditorLayout.COMPACT_LANES)
+                            val expandable = EditorLayout.canExpand(content.value, compactCap.value)
+                            val region = EditorLayout.regionHeight(content.value, compactCap.value, sharedHeight.value, timelineSize).dp
+                            val animatedRegion by animateDpAsState(region, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "timeline")
+                            if (expandable) {
+                                SplitHandle(timelineSize, onSize = { timelineSize = it })
+                            }
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .then(if (expandable) Modifier.height(animatedRegion).verticalScroll(timelineScroll) else Modifier),
+                            ) {
                                 TrackHeaders(track, layers, actions)
                                 Timeline(
                                     project = project,
@@ -388,6 +415,7 @@ fun EditorScreen(
                                     onMoveInTime = actions.moveInTime,
                                     onAddMedia = onAddMedia,
                                     onTransitionTap = { panel = EditorPanel.TRANSITION },
+                                    verticalScroll = expandable && region < content,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -419,44 +447,80 @@ private fun TopBar(state: EditorUiState, onBack: () -> Unit, onExport: () -> Uni
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) { Icon(FotogramiaIcons.Back, contentDescription = "Volver a proyectos") }
-        Column(Modifier.weight(1f)) {
+        Text(
+            state.project?.name.orEmpty(),
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        // Una sola lectura del lienzo junto a Exportar, como una ficha técnica (ADR-0023).
+        state.project?.canvas?.let { canvas ->
+            val fps = canvas.frameRateNum.toDouble() / canvas.frameRateDen
             Text(
-                state.project?.name.orEmpty(),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                EditorLayout.canvasReading(canvas.width, canvas.height, canvas.frameRateNum, canvas.frameRateDen),
+                style = MaterialTheme.typography.labelLarge,
+                color = FotogramiaColors.TextSecondary,
+                modifier = Modifier
+                    .padding(horizontal = FotogramiaSpacing.sm)
+                    .semantics {
+                        contentDescription = "Lienzo de ${canvas.width} por ${canvas.height}, " +
+                            (if (fps % 1.0 == 0.0) "${fps.toInt()}" else String.format(Locale.ROOT, "%.2f", fps)) + " cuadros por segundo"
+                    },
             )
-            state.project?.canvas?.let { canvas ->
-                Row(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.xs), modifier = Modifier.padding(top = 2.dp)) {
-                    InfoChip("${canvas.width}×${canvas.height}")
-                    val fps = canvas.frameRateNum.toDouble() / canvas.frameRateDen
-                    InfoChip(if (fps % 1.0 == 0.0) "${fps.toInt()} fps" else String.format(Locale.ROOT, "%.2f fps", fps))
-                }
-            }
         }
         Button(
             onClick = onExport,
             enabled = state.hasClips && state.missingMediaIds.isEmpty(),
             colors = ButtonDefaults.buttonColors(containerColor = FotogramiaColors.Accent, contentColor = FotogramiaColors.OnAccent),
-            modifier = Modifier.padding(end = FotogramiaSpacing.sm),
+            contentPadding = PaddingValues(horizontal = FotogramiaSpacing.lg),
+            modifier = Modifier.padding(end = FotogramiaSpacing.sm).height(40.dp),
         ) {
             Icon(FotogramiaIcons.Export, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(FotogramiaSpacing.xs))
-            Text("Exportar")
+            Text("Exportar", style = MaterialTheme.typography.labelLarge)
         }
     }
 }
 
+/**
+ * Divisor entre vista previa y línea de tiempo (Fase 6 D): arrastrar hacia arriba amplía la línea
+ * de tiempo, hacia abajo devuelve el espacio a la vista previa; al soltar encaja en una de las
+ * dos posiciones. Un toque alterna. Solo aparece cuando las pistas no caben en compacto.
+ */
 @Composable
-private fun InfoChip(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelSmall,
-        color = FotogramiaColors.TextSecondary,
-        modifier = Modifier
-            .background(FotogramiaColors.SurfaceRaised, RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp, vertical = 1.dp),
-    )
+private fun SplitHandle(size: TimelineSize, onSize: (TimelineSize) -> Unit) {
+    val haptics = rememberHaptics()
+    val density = LocalDensity.current
+    var drag by remember { mutableStateOf(0f) }
+    val change = { next: TimelineSize ->
+        if (next != size) {
+            haptics.perform(HapticEvent.Snap)
+            onSize(next)
+        }
+    }
+    val expanded = size == TimelineSize.EXPANDED
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(24.dp)
+            .draggable(
+                state = rememberDraggableState { delta -> drag += with(density) { delta.toDp().value } },
+                orientation = Orientation.Vertical,
+                onDragStarted = { drag = 0f },
+                onDragStopped = { change(EditorLayout.settle(size, drag)) },
+            )
+            .clickable(
+                interactionSource = null,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = if (expanded) "Ampliar vista previa" else "Ampliar línea de tiempo",
+            ) { change(if (expanded) TimelineSize.COMPACT else TimelineSize.EXPANDED) }
+            .semantics { contentDescription = "Divisor entre vista previa y línea de tiempo" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(width = 36.dp, height = 4.dp).background(FotogramiaColors.Outline, CircleShape))
+    }
 }
 
 /** Botones flotantes del visor: silencio y pantalla completa; en pantalla completa, también reproducir. */
@@ -491,8 +555,17 @@ private fun ViewerControls(
 
 @Composable
 private fun FloatingButton(icon: ImageVector, description: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(40.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape)) {
-        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(20.dp))
+    // Translúcido sobre el video, con un borde fino para que se distinga en cualquier fondo.
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        Box(
+            Modifier
+                .size(40.dp)
+                .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
     }
 }
 
@@ -564,35 +637,48 @@ private fun PreviewError(playback: State<PlaybackState>, modifier: Modifier) {
     Text("No se puede previsualizar: $error", color = FotogramiaColors.Negative, modifier = modifier.padding(FotogramiaSpacing.md))
 }
 
-/** Reproducir a la izquierda, tiempo en el centro y deshacer/rehacer a la derecha. */
+/**
+ * Fila de lecturas (ADR-0023): el tiempo actual grande y el total más tenue a la izquierda, el
+ * botón de reproducir centrado (círculo en pausa, cuadrado redondeado al reproducir) y deshacer y
+ * rehacer agrupados a la derecha.
+ */
 @Composable
 private fun Transport(state: EditorUiState, playbackState: State<PlaybackState>, actions: EditorActions) {
     val playback = playbackState.value
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = FotogramiaSpacing.sm, vertical = FotogramiaSpacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
+    Box(
+        Modifier.fillMaxWidth().height(64.dp).padding(horizontal = FotogramiaSpacing.lg),
+        contentAlignment = Alignment.Center,
     ) {
-        IconButton(onClick = actions.togglePlayback, enabled = playback.durationUs > 0) {
+        Column(Modifier.align(Alignment.CenterStart)) {
+            Text(TimeFormat.precise(playback.positionUs), style = MaterialTheme.typography.titleLarge, color = FotogramiaColors.TextPrimary)
+            Text(TimeFormat.precise(playback.durationUs), style = MaterialTheme.typography.labelMedium, color = FotogramiaColors.TextSecondary)
+        }
+        val corner by animateDpAsState(
+            if (playback.isPlaying) 16.dp else 28.dp,
+            MaterialTheme.motionScheme.fastSpatialSpec(),
+            label = "play",
+        )
+        IconButton(
+            onClick = actions.togglePlayback,
+            enabled = playback.durationUs > 0,
+            modifier = Modifier.size(56.dp).background(FotogramiaColors.SurfaceHigh, RoundedCornerShape(corner)),
+        ) {
             Icon(
                 if (playback.isPlaying) FotogramiaIcons.Pause else FotogramiaIcons.Play,
                 contentDescription = if (playback.isPlaying) "Pausar" else "Reproducir",
                 modifier = Modifier.size(28.dp),
             )
         }
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = FotogramiaColors.TextPrimary, fontWeight = FontWeight.SemiBold)) { append(TimeFormat.precise(playback.positionUs)) }
-                withStyle(SpanStyle(color = FotogramiaColors.TextSecondary)) { append(" / ${TimeFormat.precise(playback.durationUs)}") }
-            },
-            style = MaterialTheme.typography.titleSmall,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.weight(1f),
-        )
-        IconButton(onClick = actions.undo, enabled = state.canUndo) {
-            Icon(FotogramiaIcons.Undo, contentDescription = state.undoLabel?.let { "Deshacer: $it" } ?: "Deshacer")
-        }
-        IconButton(onClick = actions.redo, enabled = state.canRedo) {
-            Icon(FotogramiaIcons.Redo, contentDescription = state.redoLabel?.let { "Rehacer: $it" } ?: "Rehacer")
+        Row(
+            Modifier.align(Alignment.CenterEnd).background(FotogramiaColors.Surface, CircleShape),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = actions.undo, enabled = state.canUndo) {
+                Icon(FotogramiaIcons.Undo, contentDescription = state.undoLabel?.let { "Deshacer: $it" } ?: "Deshacer")
+            }
+            IconButton(onClick = actions.redo, enabled = state.canRedo) {
+                Icon(FotogramiaIcons.Redo, contentDescription = state.redoLabel?.let { "Rehacer: $it" } ?: "Rehacer")
+            }
         }
     }
 }

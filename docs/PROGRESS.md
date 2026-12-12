@@ -2,6 +2,23 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-12 - Fase 6, bloque D: cromo del editor
+
+- Barra superior: nombre con elipsis, una sola lectura del lienzo ("1080p30", con descripción
+  completa para lectores de pantalla) y "Exportar" compacto, único elemento ámbar relleno.
+- Botones del visor (silencio, pantalla completa) translúcidos con borde fino y área táctil de 48 dp.
+- Fila de reproducción como panel de lecturas: tiempo actual grande y total tenue a la izquierda,
+  reproducir centrado con forma que cambia al reproducir, deshacer y rehacer agrupados.
+- Divisor arrastrable entre vista previa y línea de tiempo (`EditorLayout`, `TimelineSize`): en
+  compacto se ven la pista principal y dos carriles y el resto se desplaza; ampliado muestra todos
+  sin bajar la vista previa del 40 %. Encaja al soltar, un toque alterna y solo aparece si hay más
+  de dos pistas libres. La línea de tiempo deja los arrastres verticales al contenedor.
+- Pruebas: `EditorLayoutTest`; capturas del editor regrabadas y nuevas `editor-pistas-compacto` y
+  `editor-pistas-ampliado`, comparadas en el S23.
+- No incluido: renombrar el proyecto desde la barra (sería una función nueva).
+
+Siguiente paso: bloque E (línea de tiempo).
+
 ## 2026-12-12 - Fase 6, bloque C: Export
 
 - Formatos rápidos como tarjetas con su proporción dibujada; "Video / Solo audio" en un selector

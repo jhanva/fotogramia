@@ -64,6 +64,7 @@ import dev.fotogramia.engine.model.edit.EditCommand
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private data class TrimDraft(val clipId: String, val sourceStartUs: Long, val sourceDurationUs: Long, val timelineStartUs: Long? = null)
@@ -72,7 +73,7 @@ private data class MoveDraft(val clipId: String, val x: Float)
 /** Arrastre de un clip libre: nuevo inicio y carril de destino. */
 private data class FreeMoveDraft(val clipId: String, val startUs: Long, val laneIndex: Int)
 
-private enum class Pending { TAP, SCRUB, ZOOM, MOVE }
+private enum class Pending { TAP, SCRUB, ZOOM, MOVE, VERTICAL }
 
 private val RULER_HEIGHT = 22.dp
 private val TRACK_TOP = 40.dp
@@ -120,6 +121,7 @@ fun Timeline(
     onMoveInTime: (clipId: String, startUs: Long, toTrackId: String?) -> Unit,
     onAddMedia: () -> Unit,
     onTransitionTap: (clipId: String) -> Unit,
+    verticalScroll: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -150,6 +152,7 @@ fun Timeline(
     val latestTrack by rememberUpdatedState(track)
     val latestLayers by rememberUpdatedState(layers)
     val latestSelected by rememberUpdatedState(selectedClipId)
+    val latestVerticalScroll by rememberUpdatedState(verticalScroll)
     val height = timelineHeight(layers.size)
 
     BoxWithConstraints(modifier.fillMaxWidth().height(height)) {
@@ -287,7 +290,11 @@ fun Timeline(
                                 if (event.changes.count { it.pressed } >= 2) return@withTimeoutOrNull Pending.ZOOM
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull Pending.TAP
                                 if (!change.pressed) return@withTimeoutOrNull Pending.TAP
-                                if ((change.position - down.position).getDistance() > touchSlop) return@withTimeoutOrNull Pending.SCRUB
+                                val drift = change.position - down.position
+                                if (drift.getDistance() > touchSlop) {
+                                    // Con la zona desplazable, un arrastre vertical se deja al contenedor.
+                                    return@withTimeoutOrNull if (latestVerticalScroll && abs(drift.y) > abs(drift.x)) Pending.VERTICAL else Pending.SCRUB
+                                }
                             }
                         } ?: if (clipUnder != null) Pending.MOVE else Pending.SCRUB
 
@@ -334,6 +341,7 @@ fun Timeline(
                                 onScrub(last, true)
                                 scrubUs = null
                             }
+                            Pending.VERTICAL -> Unit
                             Pending.ZOOM -> {
                                 var previousSpan = 0f
                                 while (true) {
