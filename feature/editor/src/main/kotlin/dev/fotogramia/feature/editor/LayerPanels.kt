@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.sp
 import dev.fotogramia.core.designsystem.FotogramiaColors
 import dev.fotogramia.core.designsystem.FotogramiaIcons
 import dev.fotogramia.core.designsystem.FotogramiaSpacing
+import dev.fotogramia.core.designsystem.HapticEvent
+import dev.fotogramia.core.designsystem.rememberHaptics
 import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.Canvas
@@ -105,11 +107,14 @@ private val GRADIENTS = listOf(
 /** Panel inferior con cabecera (cerrar a la izquierda, listo a la derecha) y contenido desplazable. */
 @Composable
 internal fun Panel(title: String, onClose: () -> Unit, maxHeight: Dp = PANEL_MAX_HEIGHT, content: @Composable () -> Unit) {
+    val haptics = rememberHaptics()
     Column(Modifier.fillMaxWidth().background(FotogramiaColors.Surface).padding(bottom = FotogramiaSpacing.sm)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = FotogramiaSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(FotogramiaIcons.Close, contentDescription = "Cerrar") }
             Text(title, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-            IconButton(onClick = onClose) { Icon(FotogramiaIcons.Check, contentDescription = "Listo", tint = FotogramiaColors.Accent) }
+            IconButton(onClick = { haptics.perform(HapticEvent.Confirm); onClose() }) {
+                Icon(FotogramiaIcons.Check, contentDescription = "Listo", tint = FotogramiaColors.Accent)
+            }
         }
         Column(Modifier.heightIn(max = maxHeight).verticalScroll(rememberScrollState())) { content() }
     }
@@ -125,14 +130,20 @@ internal fun ValueSlider(
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     format: (Float) -> String,
+    neutral: Float? = null,
     onCommit: (Float) -> Unit,
 ) {
     var draft by remember(value) { mutableFloatStateOf(value) }
+    val haptics = rememberHaptics()
     Row(Modifier.fillMaxWidth().padding(horizontal = FotogramiaSpacing.lg), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = FotogramiaColors.TextSecondary, modifier = Modifier.width(84.dp))
         Slider(
             value = draft.coerceIn(range.start, range.endInclusive),
-            onValueChange = { draft = it },
+            onValueChange = {
+                // Pasar por el valor neutro (sin efecto) se siente: es el punto al que más se vuelve.
+                if (neutral != null && crosses(draft, it, neutral)) haptics.perform(HapticEvent.Snap)
+                draft = it
+            },
             onValueChangeFinished = { if (draft != value) onCommit(draft) },
             valueRange = range,
             colors = SliderDefaults.colors(
@@ -145,6 +156,10 @@ internal fun ValueSlider(
         Text(format(draft), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
     }
 }
+
+/** Si al pasar de [from] a [to] se llega o se cruza [neutral]. */
+internal fun crosses(from: Float, to: Float, neutral: Float): Boolean =
+    from != neutral && (to == neutral || (from < neutral) != (to < neutral))
 
 @Composable
 internal fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
@@ -253,14 +268,14 @@ fun TransformPanel(
     val t = clipTimeUs
     Panel("Transformar", onClose, maxHeight = 260.dp) {
         KeyframeBar(transform, t, clipDurationUs, onCommit, onSeekClip)
-        ValueSlider("Escala", transform.scale.valueAt(t), 0.1f..3f, ::percent) { onCommit(transform.copy(scale = transform.scale.withValueAt(t, it))) }
-        ValueSlider("Posición X", transform.offsetX.valueAt(t), -0.75f..0.75f, ::percent) {
+        ValueSlider("Escala", transform.scale.valueAt(t), 0.1f..3f, ::percent, neutral = 1f) { onCommit(transform.copy(scale = transform.scale.withValueAt(t, it))) }
+        ValueSlider("Posición X", transform.offsetX.valueAt(t), -0.75f..0.75f, ::percent, neutral = 0f) {
             onCommit(transform.copy(offsetX = transform.offsetX.withValueAt(t, it)))
         }
-        ValueSlider("Posición Y", transform.offsetY.valueAt(t), -0.75f..0.75f, ::percent) {
+        ValueSlider("Posición Y", transform.offsetY.valueAt(t), -0.75f..0.75f, ::percent, neutral = 0f) {
             onCommit(transform.copy(offsetY = transform.offsetY.withValueAt(t, it)))
         }
-        ValueSlider("Rotación", transform.rotationDegrees.valueAt(t), -180f..180f, { "${it.roundToInt()}°" }) {
+        ValueSlider("Rotación", transform.rotationDegrees.valueAt(t), -180f..180f, { "${it.roundToInt()}°" }, neutral = 0f) {
             onCommit(transform.copy(rotationDegrees = transform.rotationDegrees.withValueAt(t, it)))
         }
         ValueSlider("Opacidad", transform.opacity.valueAt(t), 0f..1f, ::percent) {
@@ -557,7 +572,7 @@ fun MaskPanel(clip: Clip, onCommit: (ClipMask?, ClipKey?) -> Unit, onClose: () -
                 ValueSlider("Ancho", mask.width, 0.05f..1.5f, ::percent) { commit(mask.copy(width = it)) }
                 ValueSlider("Alto", mask.height, 0.05f..1.5f, ::percent) { commit(mask.copy(height = it)) }
             }
-            ValueSlider("Rotación", mask.rotationDegrees, -180f..180f, { "${it.roundToInt()}°" }) { commit(mask.copy(rotationDegrees = it)) }
+            ValueSlider("Rotación", mask.rotationDegrees, -180f..180f, { "${it.roundToInt()}°" }, neutral = 0f) { commit(mask.copy(rotationDegrees = it)) }
             ValueSlider("Suavizado", mask.feather, 0f..0.3f, ::percent) { commit(mask.copy(feather = it)) }
         }
     }

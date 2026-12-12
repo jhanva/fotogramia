@@ -14,6 +14,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -609,6 +615,18 @@ private fun EditorBottom(
     val project = state.project ?: return
     val selected = state.selectedClip
     val close = { onPanel(EditorPanel.NONE) }
+    val motion = MaterialTheme.motionScheme
+    // Cambiar de barra o abrir un panel sube el contenido nuevo con un muelle; la clave incluye si
+    // hay selección para animar también el paso de la barra general a la del clip.
+    AnimatedContent(
+        targetState = panel to (selected == null),
+        transitionSpec = {
+            (slideInVertically(motion.defaultSpatialSpec()) { it / 3 } + fadeIn(motion.defaultEffectsSpec()))
+                .togetherWith(fadeOut(motion.fastEffectsSpec()))
+                .using(SizeTransform(clip = false) { _, _ -> motion.defaultSpatialSpec() })
+        },
+        label = "barra inferior",
+    ) { (panel, _) ->
     when {
         panel == EditorPanel.CANVAS -> CanvasPanel(
             canvas = project.canvas,
@@ -683,6 +701,7 @@ private fun EditorBottom(
         )
         panel == EditorPanel.TEXT && selected?.text != null -> TextPanel(selected.text!!, actions.setText, actions.applyTextTemplate, close)
         else -> Toolbar(state, onPanel, onAddMedia, onAddOverlay, onAddAudio, actions)
+    }
     }
 }
 

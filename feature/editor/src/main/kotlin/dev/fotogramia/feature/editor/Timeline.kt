@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.fotogramia.core.designsystem.FotogramiaColors
+import dev.fotogramia.core.designsystem.InterFamily
+import dev.fotogramia.core.designsystem.TABULAR_FIGURES
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.MediaRef
@@ -442,7 +444,7 @@ fun Timeline(
             }
             // Cabezal con la píldora de tiempo exacto.
             val cx = g.centerX
-            val pill = textMeasurer.measure(TimeFormat.precise(g.positionUs), TextStyle(color = FotogramiaColors.OnAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
+            val pill = textMeasurer.measure(TimeFormat.precise(g.positionUs), TextStyle(fontFamily = InterFamily, fontFeatureSettings = TABULAR_FIGURES, color = FotogramiaColors.OnAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
             val pillW = pill.size.width + 12.dp.toPx()
             val pillH = pill.size.height + 2.dp.toPx()
             drawLine(Color.White, Offset(cx, pillH), Offset(cx, size.height), 2.dp.toPx())
@@ -469,7 +471,7 @@ private fun DrawScope.drawRuler(g: TimelineGeometry, textMeasurer: TextMeasurer,
     val step = TICK_STEPS_US.firstOrNull { g.xOf(it) - g.xOf(0) >= minLabelPx } ?: TICK_STEPS_US.last()
     val firstUs = (g.timeAt(0f).coerceAtLeast(0) / step) * step
     val endUs = minOf(g.timeAt(size.width), durationUs + step)
-    val style = TextStyle(color = FotogramiaColors.TextSecondary, fontSize = 10.sp)
+    val style = TextStyle(fontFamily = InterFamily, fontFeatureSettings = TABULAR_FIGURES, color = FotogramiaColors.TextSecondary, fontSize = 10.sp)
     var t = firstUs
     while (t <= endUs) {
         val x = g.xOf(t)
@@ -533,7 +535,7 @@ private fun DrawScope.drawClip(
             drawRect(FotogramiaColors.Accent.copy(alpha = 0.35f), Offset(x0, top), Size(tx - x0, height))
         }
         val label = if (missing) "Falta el medio" else clipLabel(clip)
-        val layout = textMeasurer.measure(label, TextStyle(color = Color.White, fontSize = 10.sp))
+        val layout = textMeasurer.measure(label, TextStyle(fontFamily = InterFamily, fontFeatureSettings = TABULAR_FIGURES, color = Color.White, fontSize = 10.sp))
         if (layout.size.width + 8.dp.toPx() < x1 - x0) {
             drawRect(Color.Black.copy(alpha = 0.55f), Offset(x0 + 4.dp.toPx(), top + height - layout.size.height - 6.dp.toPx()), Size(layout.size.width + 6.dp.toPx(), layout.size.height + 2.dp.toPx()))
             drawText(layout, topLeft = Offset(x0 + 7.dp.toPx(), top + height - layout.size.height - 5.dp.toPx()))
@@ -631,7 +633,7 @@ private fun DrawScope.drawLaneClip(
             track.kind == TrackKind.AUDIO -> "Audio"
             else -> clipLabel(clip)
         }
-        val layout = textMeasurer.measure(label, TextStyle(color = Color.White, fontSize = 10.sp), maxLines = 1)
+        val layout = textMeasurer.measure(label, TextStyle(fontFamily = InterFamily, fontFeatureSettings = TABULAR_FIGURES, color = Color.White, fontSize = 10.sp), maxLines = 1)
         if (peaks == null) drawText(layout, topLeft = Offset(labelX, top + (height - layout.size.height) / 2))
         // Fundidos de audio como rampas en las esquinas superiores.
         if (track.kind != TrackKind.TEXT) {

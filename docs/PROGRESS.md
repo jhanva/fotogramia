@@ -2,6 +2,19 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-12 - Fase 6, bloque A: fundamentos del tema
+
+- Inter 4.1 variable (OFL 1.1, archivo y SHA-256 en `docs/LICENSES.md`) con escala tipográfica
+  completa y cifras tabulares, también en los textos dibujados de la timeline.
+- Formas de 4 a 28 dp, esquema de movimiento expresivo de Material 3, roles de color documentados.
+- Mapa háptico único (`HapticEvent`, `FotogramiaHaptics`) con límite a los encajes seguidos; se usa
+  en el botón Listo de los paneles, la transición, el neutro de los deslizadores y el fin del export.
+- Transiciones animadas entre pantallas y al cambiar de barra o panel en el editor.
+- Avisos de terceros con la licencia de Inter; `ThirdPartyNoticesTest`, `HapticsTest` y
+  `SliderNeutralTest`. Capturas de referencia de pantallas regrabadas en el S23.
+
+Siguiente paso: bloque B (Inicio y Ajustes).
+
 ## 2026-12-12 - Plan de la Fase 6: experiencia de usuario
 
 - Estudio de la experiencia de los editores móviles actuales y propuesta de rediseño sin

@@ -55,7 +55,7 @@ fun SpeedPanel(clip: Clip, onCommit: (speed: Double, ramp: SpeedRamp?, keepPitch
             Chip("Mantener tono", clip.keepPitch) { onCommit(clip.speed, clip.speedRamp, !clip.keepPitch) }
         }
         if (!curveTab) {
-            ValueSlider("Velocidad", positionOf(clip.speed.toFloat()), 0f..1f, { speedLabel(speedOf(it)) }) {
+            ValueSlider("Velocidad", positionOf(clip.speed.toFloat()), 0f..1f, { speedLabel(speedOf(it)) }, neutral = positionOf(1f)) {
                 onCommit(snap(speedOf(it)).toDouble(), null, clip.keepPitch)
             }
             ChipRow {

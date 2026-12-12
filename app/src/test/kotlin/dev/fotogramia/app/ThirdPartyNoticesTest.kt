@@ -37,9 +37,17 @@ class ThirdPartyNoticesTest {
     }
 
     @Test
+    fun incluyeLaLicenciaDeLaFuenteInter() {
+        // La OFL exige acompañar la fuente con su aviso de copyright y el texto de la licencia.
+        assertThat(text).contains("Copyright (c) 2016 The Inter Project Authors")
+        assertThat(text).contains("SIL OPEN FONT LICENSE Version 1.1")
+        assertThat(text).contains("PERMISSION AND CONDITIONS")
+    }
+
+    @Test
     fun separaEnParrafosConTitulos() {
         val paragraphs = noticeParagraphs(text)
-        assertThat(paragraphs.count { it.startsWith("=== ") }).isAtLeast(7)
+        assertThat(paragraphs.count { it.startsWith("=== ") }).isAtLeast(8)
         assertThat(paragraphs.none { it.isBlank() }).isTrue()
     }
 }

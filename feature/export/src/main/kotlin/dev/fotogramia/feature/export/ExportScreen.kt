@@ -32,7 +32,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +47,8 @@ import dev.fotogramia.core.designsystem.FotogramiaColors
 import dev.fotogramia.core.designsystem.FotogramiaIcons
 import dev.fotogramia.core.designsystem.FotogramiaShapes
 import dev.fotogramia.core.designsystem.FotogramiaSpacing
+import dev.fotogramia.core.designsystem.HapticEvent
+import dev.fotogramia.core.designsystem.rememberHaptics
 import dev.fotogramia.core.designsystem.TimeFormat
 import dev.fotogramia.engine.export.ExportQuality
 import dev.fotogramia.engine.export.VideoCodec
@@ -112,6 +118,7 @@ fun ExportScreen(
     onOpen: (ExportJobState.Succeeded) -> Unit,
     onDone: () -> Unit,
 ) {
+    JobHaptics(state.job)
     Column(
         Modifier.fillMaxSize().background(FotogramiaColors.Background).statusBarsPadding().navigationBarsPadding(),
     ) {
@@ -268,6 +275,28 @@ private fun ExportOptions(
                 style = MaterialTheme.typography.bodySmall,
                 color = FotogramiaColors.TextSecondary,
             )
+        }
+    }
+}
+
+/**
+ * Vibración al terminar una exportación vista en pantalla: confirmación si sale bien, rechazo si
+ * falla. Al volver a una pantalla con el resultado ya mostrado no vibra de nuevo.
+ */
+@Composable
+private fun JobHaptics(job: ExportJobState) {
+    val haptics = rememberHaptics()
+    var wasRunning by remember { mutableStateOf(false) }
+    LaunchedEffect(job) {
+        if (job is ExportJobState.Running) {
+            wasRunning = true
+        } else if (wasRunning) {
+            wasRunning = false
+            when (job) {
+                is ExportJobState.Succeeded -> haptics.perform(HapticEvent.Confirm)
+                is ExportJobState.Failed -> haptics.perform(HapticEvent.Reject)
+                else -> Unit
+            }
         }
     }
 }

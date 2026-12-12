@@ -1,5 +1,16 @@
 # Cambios
 
+## Sin publicar
+
+Fase 6: experiencia de usuario.
+
+- Fuente Inter 4.1 (SIL OFL 1.1) en toda la interfaz, con cifras tabulares para que los tiempos no
+  se muevan al reproducir; escala tipográfica completa y esquinas más redondeadas.
+- Movimiento con muelles: los paneles y barras del editor suben al abrirse y las pantallas se
+  deslizan al navegar.
+- Vibraciones con significado: al aplicar un panel o una transición, al pasar un deslizador por su
+  valor neutro y al terminar o fallar una exportación.
+
 ## 0.5.0 - 2026-12-11
 
 Fase 5: producción. Verificado en un Galaxy S23 Ultra con medios sintéticos: suite instrumentada
