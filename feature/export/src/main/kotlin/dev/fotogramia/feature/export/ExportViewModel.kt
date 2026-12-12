@@ -49,6 +49,8 @@ data class ExportUiState(
     val audioOnly: Boolean = false,
     /** Formato rápido aplicado; se olvida al cambiar un ajuste a mano. */
     val preset: ExportPreset? = null,
+    /** Resoluciones H.264 sin HDR, para proponer la opción compatible tras un fallo. */
+    val h264Resolutions: List<Int> = emptyList(),
     val job: ExportJobState = ExportJobState.Idle,
 ) {
     val settings: ExportSettings get() = ExportSettings(codec, shortSide, quality, keepHdr && !audioOnly, audioOnly)
@@ -58,6 +60,14 @@ data class ExportUiState(
 
     val estimatedBytes: Long
         get() = summary?.let { ExportPlanning.estimatedBytes(it.durationUs, it.width, it.height, it.frameRate, settings) } ?: 0L
+
+    /** Lado corto de la opción compatible tras un fallo, o `null` si ya era la elegida. */
+    val safeFallback: Int?
+        get() = summary?.let { ExportPlanning.safeFallback(settings, minOf(it.width, it.height), h264Resolutions) }
+
+    /** Resultado en una línea: resolución, códec, cuadros por segundo y calidad. */
+    val settingsLine: String
+        get() = summary?.let { ExportPlanning.settingsLine(settings, minOf(it.width, it.height), it.frameRate) }.orEmpty()
 }
 
 @HiltViewModel
@@ -123,6 +133,7 @@ class ExportViewModel @Inject constructor(
                             codecs = codecs,
                             codec = it.codec.takeIf { c -> c in codecs } ?: codecs.first(),
                             hdr = hdr,
+                            h264Resolutions = resolutionsBy[VideoCodec.H264 to false].orEmpty(),
                         ),
                     )
                 }
@@ -162,6 +173,16 @@ class ExportViewModel @Inject constructor(
     fun start() {
         controller.acknowledge()
         controller.start(projectId, local.value.settings)
+    }
+
+    /**
+     * Tras un fallo, vuelve a exportar con lo más compatible: H.264 sin HDR a 1080p o la mayor
+     * resolución por debajo. No hace nada si ya se exportaba así.
+     */
+    fun retryCompatible() {
+        val side = local.value.safeFallback ?: return
+        local.update { withResolutions(it.copy(codec = VideoCodec.H264, keepHdr = false, preset = null)).copy(shortSide = side) }
+        start()
     }
 
     fun cancel() = controller.cancel()

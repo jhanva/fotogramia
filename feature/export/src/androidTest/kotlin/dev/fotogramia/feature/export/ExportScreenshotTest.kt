@@ -4,7 +4,9 @@ import android.net.Uri
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.fotogramia.core.designsystem.FotogramiaRoot
 import dev.fotogramia.core.testing.Golden
@@ -26,24 +28,31 @@ class ExportScreenshotTest {
         resolutions = listOf(720, 1080, 1440, 2160),
         shortSide = 1080,
         hdr = HdrOption(blocker = null),
+        h264Resolutions = listOf(720, 1080, 1440, 2160),
     )
 
-    private fun capture(name: String, state: ExportUiState, otherExportRunning: Boolean = false) {
+    private fun capture(name: String, state: ExportUiState, otherExportRunning: Boolean = false, advanced: Boolean = false) {
         rule.setContent {
             FotogramiaRoot {
                 ExportScreen(
                     state = state, otherExportRunning = otherExportRunning, onBack = {},
                     onSelectCodec = {}, onSelectResolution = {}, onSelectQuality = {}, onKeepHdr = {},
-                    onAudioOnly = {}, onPreset = {}, onStart = {}, onCancel = {}, onShare = {}, onOpen = {}, onDone = {},
+                    onAudioOnly = {}, onPreset = {}, onStart = {}, onCancel = {}, onRetryCompatible = {}, onShare = {}, onOpen = {}, onDone = {},
+                    advancedInitiallyOpen = advanced,
                 )
             }
         }
+        // Con los avanzados abiertos se baja hasta el final para que salgan en la captura.
+        if (advanced) rule.onNodeWithText("Sin marca de agua. Todo se procesa en tu teléfono.").performScrollTo()
         rule.waitForIdle()
         Golden.check(name, rule.onRoot().captureToImage().asAndroidBitmap())
     }
 
     @Test
     fun opciones() = capture("export-opciones", base)
+
+    @Test
+    fun avanzados() = capture("export-avanzado", base, advanced = true)
 
     @Test
     fun formatoQueNoCoincide() = capture("export-formato", base.copy(preset = ExportPlanning.PRESETS.first { it.aspectWidth > it.aspectHeight }))
@@ -64,5 +73,5 @@ class ExportScreenshotTest {
     )
 
     @Test
-    fun fallido() = capture("export-fallido", base.copy(job = ExportJobState.Failed("p", "Espacio insuficiente")))
+    fun fallido() = capture("export-fallido", base.copy(codec = VideoCodec.HEVC, shortSide = 2160, job = ExportJobState.Failed("p", "El codificador no pudo procesar el video")))
 }

@@ -6,53 +6,81 @@ import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.fotogramia.core.designsystem.AspectOutline
 import dev.fotogramia.core.designsystem.FotogramiaColors
 import dev.fotogramia.core.designsystem.FotogramiaIcons
 import dev.fotogramia.core.designsystem.FotogramiaShapes
 import dev.fotogramia.core.designsystem.FotogramiaSpacing
 import dev.fotogramia.core.designsystem.HapticEvent
-import dev.fotogramia.core.designsystem.rememberHaptics
+import dev.fotogramia.core.designsystem.ScreenTopBar
 import dev.fotogramia.core.designsystem.TimeFormat
+import dev.fotogramia.core.designsystem.rememberHaptics
 import dev.fotogramia.engine.export.ExportQuality
 import dev.fotogramia.engine.export.VideoCodec
-import java.util.Locale
+
 
 @Composable
 fun ExportRoute(onBack: () -> Unit, viewModel: ExportViewModel = hiltViewModel()) {
@@ -79,6 +107,7 @@ fun ExportRoute(onBack: () -> Unit, viewModel: ExportViewModel = hiltViewModel()
             }
         },
         onCancel = viewModel::cancel,
+        onRetryCompatible = viewModel::retryCompatible,
         onShare = { job ->
             val send = Intent(Intent.ACTION_SEND)
                 .setType(job.mimeType)
@@ -101,6 +130,11 @@ fun ExportRoute(onBack: () -> Unit, viewModel: ExportViewModel = hiltViewModel()
     )
 }
 
+/**
+ * Export (ADR-0020, rediseño de la Fase 6 C): formatos rápidos primero, el resultado en una línea
+ * y los ajustes técnicos plegados. Mientras exporta muestra un progreso ondulado; al terminar o
+ * fallar ofrece siempre una salida.
+ */
 @Composable
 fun ExportScreen(
     state: ExportUiState,
@@ -114,94 +148,128 @@ fun ExportScreen(
     onPreset: (ExportPreset) -> Unit,
     onStart: () -> Unit,
     onCancel: () -> Unit,
+    onRetryCompatible: () -> Unit,
     onShare: (ExportJobState.Succeeded) -> Unit,
     onOpen: (ExportJobState.Succeeded) -> Unit,
     onDone: () -> Unit,
+    advancedInitiallyOpen: Boolean = false,
 ) {
     JobHaptics(state.job)
-    Column(
-        Modifier.fillMaxSize().background(FotogramiaColors.Background).statusBarsPadding().navigationBarsPadding(),
-    ) {
-        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(FotogramiaIcons.Back, contentDescription = "Volver al editor") }
-            Text("Exportar", style = MaterialTheme.typography.titleMedium)
-        }
+    Scaffold(
+        containerColor = FotogramiaColors.Background,
+        topBar = { ScreenTopBar("Exportar", onBack) },
+    ) { padding ->
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(FotogramiaSpacing.lg),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                .padding(start = FotogramiaSpacing.lg, end = FotogramiaSpacing.lg, bottom = FotogramiaSpacing.xl),
             verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.lg),
         ) {
             state.loadError?.let { Text(it, color = FotogramiaColors.Negative) }
             val summary = state.summary ?: return@Column
-            Column(
-                Modifier.fillMaxWidth().background(FotogramiaColors.Surface, RoundedCornerShape(FotogramiaShapes.cornerMedium)).padding(FotogramiaSpacing.lg),
-                verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.xs),
-            ) {
-                Text(summary.name, style = MaterialTheme.typography.titleMedium)
-                val (outWidth, outHeight) = state.outputSize ?: (summary.width to summary.height)
-                Text(
-                    if (state.audioOnly) "${TimeFormat.duration(summary.durationUs)} · solo sonido" else "${TimeFormat.duration(summary.durationUs)} · ${outWidth}×${outHeight} · ${String.format(Locale.ROOT, "%.0f", summary.frameRate)} fps${if (state.keepHdr) " · HDR" else ""}",
-                    color = FotogramiaColors.TextSecondary,
-                )
-                Text("${if (state.audioOnly) "M4A con audio AAC" else if (summary.hasAudio) "MP4 con audio AAC" else "MP4 sin audio"} · tamaño estimado hasta ${ExportPlanning.formatBytes(state.estimatedBytes)}", color = FotogramiaColors.TextSecondary)
-            }
-
+            SummaryCard(state, summary)
             when (val job = state.job) {
                 ExportJobState.Idle -> {
-                    ExportOptions(state, onSelectCodec, onSelectResolution, onSelectQuality, onKeepHdr, onAudioOnly, onPreset)
+                    ExportOptions(state, advancedInitiallyOpen, onSelectCodec, onSelectResolution, onSelectQuality, onKeepHdr, onAudioOnly, onPreset)
                     if (otherExportRunning) {
                         Text("Ya hay otra exportación en curso. Espera a que termine.", color = FotogramiaColors.TextSecondary)
                     }
-                    Button(
-                        onClick = onStart,
-                        enabled = !otherExportRunning && summary.durationUs > 0,
-                        colors = ButtonDefaults.buttonColors(containerColor = FotogramiaColors.Accent, contentColor = FotogramiaColors.OnAccent),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(if (state.audioOnly) "Exportar audio" else "Exportar video") }
-                }
-                is ExportJobState.Running -> {
-                    Text("Exportando… ${job.progress} %", style = MaterialTheme.typography.titleSmall)
-                    LinearProgressIndicator(
-                        progress = { job.progress / 100f },
-                        color = FotogramiaColors.Accent,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    PrimaryButton(if (state.audioOnly) "Exportar audio" else "Exportar video", enabled = !otherExportRunning && summary.durationUs > 0, onClick = onStart)
                     Text(
-                        "Puedes salir de esta pantalla: la exportación continúa en segundo plano.",
+                        "Sin marca de agua. Todo se procesa en tu teléfono.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = FotogramiaColors.TextSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancelar") }
                 }
-                is ExportJobState.Succeeded -> {
-                    Text(if (job.mimeType == MIME_AUDIO) "Audio guardado en Música/fotogramia" else "Video guardado en Películas/fotogramia", style = MaterialTheme.typography.titleSmall, color = FotogramiaColors.Positive)
-                    Text("${job.displayName} · ${ExportPlanning.formatBytes(job.sizeBytes)}", color = FotogramiaColors.TextSecondary)
+                is ExportJobState.Running -> Progress(job, onCancel)
+                is ExportJobState.Succeeded -> Outcome(
+                    icon = FotogramiaIcons.Check,
+                    tint = FotogramiaColors.Positive,
+                    title = if (job.mimeType == MIME_AUDIO) "Audio guardado" else "Video guardado",
+                    detail = "${if (job.mimeType == MIME_AUDIO) "Música/fotogramia" else "Películas/fotogramia"} · ${job.displayName} · ${ExportPlanning.formatBytes(job.sizeBytes)}",
+                ) {
+                    PrimaryButton("Compartir", onClick = { onShare(job) })
                     Row(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
-                        Button(
-                            onClick = { onShare(job) },
-                            colors = ButtonDefaults.buttonColors(containerColor = FotogramiaColors.Accent, contentColor = FotogramiaColors.OnAccent),
-                        ) { Text("Compartir") }
-                        OutlinedButton(onClick = { onOpen(job) }) { Text("Abrir") }
-                        OutlinedButton(onClick = onDone) { Text("Listo") }
+                        OutlinedButton(onClick = { onOpen(job) }, modifier = Modifier.weight(1f)) { Text("Abrir") }
+                        OutlinedButton(onClick = onDone, modifier = Modifier.weight(1f)) { Text("Listo") }
                     }
                 }
                 is ExportJobState.Failed -> {
-                    Text(job.message, color = FotogramiaColors.Negative)
-                    Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Reintentar") }
+                    val fallback = state.safeFallback
+                    Outcome(
+                        icon = FotogramiaIcons.Warning,
+                        tint = FotogramiaColors.Negative,
+                        title = "No se pudo exportar",
+                        detail = job.message,
+                        hint = failureHint(job.message, fallback),
+                    ) {
+                        if (fallback != null) {
+                            PrimaryButton("Reintentar con ${ExportPlanning.resolutionLabel(fallback)} y H.264", onClick = onRetryCompatible)
+                            OutlinedButton(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Reintentar igual") }
+                        } else {
+                            PrimaryButton("Reintentar", onClick = onStart)
+                        }
+                        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Volver al editor") }
+                    }
                 }
-                is ExportJobState.Cancelled -> {
-                    Text("Exportación cancelada", color = FotogramiaColors.TextSecondary)
-                    Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Exportar de nuevo") }
+                is ExportJobState.Cancelled -> Outcome(
+                    icon = FotogramiaIcons.Close,
+                    tint = FotogramiaColors.TextSecondary,
+                    title = "Exportación cancelada",
+                    detail = "No se guardó ningún archivo.",
+                ) {
+                    PrimaryButton("Exportar de nuevo", onClick = onStart)
                 }
             }
-            Spacer(Modifier.height(FotogramiaSpacing.sm))
         }
     }
 }
 
-/** Resolución, códec, calidad y HDR (ADR-0020). Solo se ofrece lo que el dispositivo codifica. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Qué hacer tras un fallo, en lenguaje llano y con las opciones que ya existen. */
+internal fun failureHint(message: String, fallback: Int?): String? = when {
+    "enlaza" in message -> "Abre el proyecto en el editor y vuelve a enlazar los medios que faltan."
+    "Espacio" in message && fallback != null -> "Libera espacio o exporta a ${ExportPlanning.resolutionLabel(fallback)}, que ocupa menos."
+    "Espacio" in message -> "Libera espacio en el teléfono y vuelve a intentarlo."
+    fallback != null -> "Prueba con ${ExportPlanning.resolutionLabel(fallback)} y H.264, que este teléfono codifica sin problemas."
+    else -> null
+}
+
+@Composable
+private fun SummaryCard(state: ExportUiState, summary: ExportSummary) {
+    Row(
+        Modifier.fillMaxWidth().background(FotogramiaColors.SurfaceRaised, RoundedCornerShape(FotogramiaShapes.cornerLarge)).padding(FotogramiaSpacing.lg),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.lg),
+    ) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            if (state.audioOnly) {
+                Icon(FotogramiaIcons.Music, contentDescription = null, tint = FotogramiaColors.TextSecondary)
+            } else {
+                AspectOutline(summary.width.toFloat() / summary.height.coerceAtLeast(1), 44.dp, FotogramiaColors.TextSecondary)
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(summary.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            val (outWidth, outHeight) = state.outputSize ?: (summary.width to summary.height)
+            Text(
+                if (state.audioOnly) TimeFormat.duration(summary.durationUs) else "${TimeFormat.duration(summary.durationUs)} · ${outWidth}×${outHeight}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = FotogramiaColors.TextSecondary,
+            )
+            Text(
+                "${if (state.audioOnly) "M4A" else if (summary.hasAudio) "MP4 con sonido" else "MP4 sin sonido"} · ${ExportPlanning.formatBytes(state.estimatedBytes).let { if (it.startsWith("menos")) it else "hasta $it" }}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = FotogramiaColors.TextSecondary,
+            )
+        }
+    }
+}
+
 @Composable
 private fun ExportOptions(
     state: ExportUiState,
+    advancedInitiallyOpen: Boolean,
     onSelectCodec: (VideoCodec) -> Unit,
     onSelectResolution: (Int) -> Unit,
     onSelectQuality: (ExportQuality) -> Unit,
@@ -209,73 +277,224 @@ private fun ExportOptions(
     onAudioOnly: (Boolean) -> Unit,
     onPreset: (ExportPreset) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.xs)) {
-        val summary = state.summary
-        if (summary?.hasAudio == true) {
-            Text("Qué exportar", style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
-                FilterChip(selected = !state.audioOnly, onClick = { onAudioOnly(false) }, label = { Text("Video") })
-                FilterChip(selected = state.audioOnly, onClick = { onAudioOnly(true) }, label = { Text("Solo audio") })
-            }
+    val summary = state.summary ?: return
+    Column(verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.lg)) {
+        if (summary.hasAudio) {
+            Segmented(listOf("Video", "Solo audio"), selected = if (state.audioOnly) 1 else 0) { onAudioOnly(it == 1) }
         }
         if (state.audioOnly) {
-            Text("AAC estéreo en un archivo M4A, con la mezcla y el bus maestro del proyecto.", style = MaterialTheme.typography.bodySmall, color = FotogramiaColors.TextSecondary)
+            Text("AAC estéreo en un archivo M4A, con la mezcla y el bus maestro del proyecto.", color = FotogramiaColors.TextSecondary)
             return@Column
         }
-        Text("Formatos rápidos", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
-            ExportPlanning.PRESETS.forEach { preset ->
-                FilterChip(selected = preset == state.preset, onClick = { onPreset(preset) }, label = { Text(preset.label) })
+        Column(verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
+            SectionTitle("Formatos rápidos")
+            ExportPlanning.PRESETS.chunked(2).forEach { row ->
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
+                    row.forEach { preset -> PresetCard(preset, preset == state.preset, Modifier.weight(1f).fillMaxHeight()) { onPreset(preset) } }
+                }
             }
-        }
-        state.preset?.let { preset ->
-            Text(preset.description, style = MaterialTheme.typography.bodySmall, color = FotogramiaColors.TextSecondary)
-            summary?.let { ExportPlanning.presetMismatch(preset, it.width, it.height) }?.let {
+            state.preset?.let { ExportPlanning.presetMismatch(it, summary.width, summary.height) }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = FotogramiaColors.Accent)
             }
         }
-        if (state.resolutions.size > 1) {
-            Text("Resolución", style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
-                state.resolutions.forEach { side ->
-                    FilterChip(selected = side == state.shortSide, onClick = { onSelectResolution(side) }, label = { Text(ExportPlanning.resolutionLabel(side)) })
+        Text(
+            state.settingsLine,
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.fillMaxWidth()
+                .border(1.dp, FotogramiaColors.Outline, RoundedCornerShape(FotogramiaShapes.cornerMedium))
+                .padding(horizontal = FotogramiaSpacing.lg, vertical = FotogramiaSpacing.md),
+        )
+        Advanced(state, advancedInitiallyOpen, onSelectCodec, onSelectResolution, onSelectQuality, onKeepHdr)
+    }
+}
+
+/** Resolución, códec, calidad y HDR (ADR-0020), plegados. Solo se ofrece lo que el dispositivo codifica. */
+@Composable
+private fun Advanced(
+    state: ExportUiState,
+    initiallyOpen: Boolean,
+    onSelectCodec: (VideoCodec) -> Unit,
+    onSelectResolution: (Int) -> Unit,
+    onSelectQuality: (ExportQuality) -> Unit,
+    onKeepHdr: (Boolean) -> Unit,
+) {
+    var open by rememberSaveable { mutableStateOf(initiallyOpen) }
+    val turn by animateFloatAsState(if (open) 90f else 0f, MaterialTheme.motionScheme.fastEffectsSpec(), label = "chevron")
+    Column {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(FotogramiaShapes.cornerMedium))
+                .clickable(role = Role.Button, onClickLabel = if (open) "Plegar" else "Desplegar") { open = !open }
+                .semantics { stateDescription = if (open) "Desplegado" else "Plegado" }
+                .padding(horizontal = FotogramiaSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Ajustes avanzados", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Icon(FotogramiaIcons.ChevronRight, contentDescription = null, tint = FotogramiaColors.TextSecondary, modifier = Modifier.rotate(turn))
+        }
+        AnimatedVisibility(
+            visible = open,
+            enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+            exit = shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+        ) {
+            Column(Modifier.padding(top = FotogramiaSpacing.sm), verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.lg)) {
+                if (state.resolutions.size > 1) {
+                    Setting("Resolución") {
+                        Segmented(state.resolutions.map(ExportPlanning::resolutionLabel), state.resolutions.indexOf(state.shortSide)) {
+                            onSelectResolution(state.resolutions[it])
+                        }
+                    }
+                }
+                if (state.codecs.size > 1) {
+                    Setting("Códec", if (state.codec == VideoCodec.H264) "H.264 se reproduce en todas partes." else "HEVC ocupa menos con la misma calidad.") {
+                        Segmented(
+                            state.codecs.map { if (it == VideoCodec.H264) "H.264" else "HEVC" },
+                            state.codecs.indexOf(state.codec),
+                            enabled = { !state.keepHdr || state.codecs[it] == VideoCodec.HEVC },
+                        ) { onSelectCodec(state.codecs[it]) }
+                    }
+                }
+                Setting("Calidad") {
+                    Segmented(ExportQuality.entries.map { it.label }, ExportQuality.entries.indexOf(state.quality)) {
+                        onSelectQuality(ExportQuality.entries[it])
+                    }
+                }
+                state.hdr?.let { hdr ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Conservar HDR", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                hdr.blocker?.let { "$it: se exportará en SDR." }
+                                    ?: if (state.keepHdr) "HEVC de 10 bits con el color HDR de los videos." else "Los videos HDR se convierten a SDR.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = FotogramiaColors.TextSecondary,
+                            )
+                        }
+                        Switch(
+                            checked = state.keepHdr,
+                            onCheckedChange = onKeepHdr,
+                            enabled = hdr.blocker == null,
+                            colors = SwitchDefaults.colors(checkedTrackColor = FotogramiaColors.Accent, checkedThumbColor = FotogramiaColors.OnAccent),
+                        )
+                    }
                 }
             }
         }
-        if (state.codecs.size > 1) {
-            Text("Códec de video", style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
-                state.codecs.forEach { codec ->
-                    FilterChip(
-                        selected = codec == state.codec,
-                        enabled = !state.keepHdr || codec == VideoCodec.HEVC,
-                        onClick = { onSelectCodec(codec) },
-                        label = { Text(if (codec == VideoCodec.H264) "H.264 (más compatible)" else "HEVC (más ligero)") },
-                    )
-                }
+    }
+}
+
+@Composable
+private fun Setting(title: String, caption: String? = null, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
+        Text(title, style = MaterialTheme.typography.labelLarge, color = FotogramiaColors.TextSecondary)
+        content()
+        caption?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FotogramiaColors.TextSecondary) }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+}
+
+@Composable
+private fun Segmented(labels: List<String>, selected: Int, enabled: (Int) -> Boolean = { true }, onSelect: (Int) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        labels.forEachIndexed { index, label ->
+            SegmentedButton(
+                selected = index == selected,
+                onClick = { onSelect(index) },
+                enabled = enabled(index),
+                shape = SegmentedButtonDefaults.itemShape(index, labels.size),
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = FotogramiaColors.AccentContainer,
+                    activeContentColor = FotogramiaColors.TextPrimary,
+                    inactiveContainerColor = FotogramiaColors.Background,
+                    inactiveContentColor = FotogramiaColors.TextSecondary,
+                ),
+                icon = {},
+                label = { Text(label, maxLines = 1) },
+            )
+        }
+    }
+}
+
+/** Formato rápido: su proporción dibujada, el nombre y lo que lleva. */
+@Composable
+private fun PresetCard(preset: ExportPreset, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(FotogramiaShapes.cornerLarge)
+    Column(
+        modifier
+            .clip(shape)
+            .background(FotogramiaColors.SurfaceRaised)
+            .border(2.dp, if (selected) FotogramiaColors.Accent else FotogramiaColors.SurfaceRaised, shape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(FotogramiaSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm),
+    ) {
+        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+            val color = if (selected) FotogramiaColors.Accent else FotogramiaColors.TextSecondary
+            if (preset.aspectWidth == 0) {
+                Icon(FotogramiaIcons.Video, contentDescription = null, tint = color)
+            } else {
+                AspectOutline(preset.aspectWidth.toFloat() / preset.aspectHeight, 28.dp, color)
             }
         }
-        Text("Calidad", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
-            ExportQuality.entries.forEach { quality ->
-                FilterChip(selected = quality == state.quality, onClick = { onSelectQuality(quality) }, label = { Text(quality.label) })
+        Text(preset.label, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+        Text(preset.description, style = MaterialTheme.typography.bodySmall, color = FotogramiaColors.TextSecondary)
+    }
+}
+
+@Composable
+private fun PrimaryButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        colors = ButtonDefaults.buttonColors(containerColor = FotogramiaColors.Accent, contentColor = FotogramiaColors.OnAccent),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+    ) { Text(text, style = MaterialTheme.typography.titleSmall) }
+}
+
+/** Progreso ondulado con el porcentaje grande en cifras tabulares. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Progress(job: ExportJobState.Running, onCancel: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.lg)) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
+            Text("${job.progress} %", style = MaterialTheme.typography.displaySmall)
+            Text("Exportando", style = MaterialTheme.typography.titleSmall, color = FotogramiaColors.TextSecondary, modifier = Modifier.padding(bottom = 6.dp))
+        }
+        LinearWavyProgressIndicator(
+            progress = { job.progress / 100f },
+            color = FotogramiaColors.Accent,
+            trackColor = FotogramiaColors.SurfaceHigh,
+            modifier = Modifier.fillMaxWidth().height(WavyProgressIndicatorDefaults.LinearContainerHeight),
+        )
+        Text("Puedes salir de esta pantalla: la exportación sigue en segundo plano.", color = FotogramiaColors.TextSecondary)
+        OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancelar") }
+    }
+}
+
+/** Fin o fallo: un icono en círculo, el título, el detalle, qué hacer y las acciones. */
+@Composable
+private fun Outcome(
+    icon: ImageVector,
+    tint: androidx.compose.ui.graphics.Color,
+    title: String,
+    detail: String,
+    hint: String? = null,
+    actions: @Composable () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.md)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.md)) {
+            Box(Modifier.size(40.dp).background(tint.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = tint)
             }
+            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         }
-        state.hdr?.let { hdr ->
-            Text("HDR", style = MaterialTheme.typography.labelLarge)
-            FilterChip(
-                selected = state.keepHdr,
-                enabled = hdr.blocker == null,
-                onClick = { onKeepHdr(!state.keepHdr) },
-                label = { Text("Conservar HDR") },
-            )
-            Text(
-                hdr.blocker?.let { "$it: se exportará en SDR." }
-                    ?: if (state.keepHdr) "HEVC de 10 bits con el color HDR de los videos." else "Sin marcar, los videos HDR se convierten a SDR.",
-                style = MaterialTheme.typography.bodySmall,
-                color = FotogramiaColors.TextSecondary,
-            )
-        }
+        Text(detail, color = FotogramiaColors.TextSecondary)
+        hint?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        Spacer(Modifier.height(FotogramiaSpacing.xs))
+        actions()
     }
 }
 
