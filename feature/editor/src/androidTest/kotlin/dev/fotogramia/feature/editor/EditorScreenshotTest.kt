@@ -3,6 +3,7 @@ package dev.fotogramia.feature.editor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
@@ -11,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.fotogramia.core.designsystem.FotogramiaRoot
@@ -120,6 +123,20 @@ class EditorScreenshotTest {
     fun textoSeleccionado() {
         show("t1")
         capture("editor-texto")
+    }
+
+    /** Recorte a medio arrastre: el borde final del texto se alarga y la lectura muestra la duración. */
+    @Test
+    fun recorteEnCurso() {
+        show("t1")
+        rule.onNodeWithContentDescription("Línea de tiempo").performTouchInput {
+            // El texto termina a 3 s; el cabezal está en 1,5 s y la escala inicial es de 60 dp por segundo.
+            val edge = Offset(centerX + 90.dp.toPx(), 139.dp.toPx())
+            down(edge)
+            moveTo(edge + Offset(30.dp.toPx(), 0f))
+            moveTo(edge + Offset(60.dp.toPx(), 0f))
+        }
+        capture("editor-recorte")
     }
 
     @Test
