@@ -24,6 +24,7 @@ private object Routes {
     const val PROJECTS = "projects"
     const val EDITOR = "editor/{${EditorViewModel.ARG_PROJECT_ID}}"
     const val EXPORT = "export/{${ExportViewModel.ARG_PROJECT_ID}}"
+    const val SETTINGS = "settings"
     const val DEVICE = "device"
     const val MODELS = "models"
     const val LICENSES = "licenses"
@@ -52,8 +53,7 @@ fun FotogramiaNavHost(thumbnails: ThumbnailCache, waveforms: WaveformCache) {
             ProjectsRoute(
                 thumbnails = thumbnails,
                 onOpenProject = { navController.navigate(Routes.editor(it)) },
-                onOpenDiagnostics = { navController.navigate(Routes.DEVICE) },
-                onOpenModels = { navController.navigate(Routes.MODELS) },
+                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
             )
         }
         composable(Routes.EDITOR, arguments = listOf(navArgument(EditorViewModel.ARG_PROJECT_ID) { type = NavType.StringType })) {
@@ -67,7 +67,15 @@ fun FotogramiaNavHost(thumbnails: ThumbnailCache, waveforms: WaveformCache) {
         composable(Routes.EXPORT, arguments = listOf(navArgument(ExportViewModel.ARG_PROJECT_ID) { type = NavType.StringType })) {
             ExportRoute(onBack = { navController.popBackStack() })
         }
-        composable(Routes.DEVICE) { CapabilitiesScreen(onOpenLicenses = { navController.navigate(Routes.LICENSES) }) }
+        composable(Routes.SETTINGS) {
+            SettingsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenModels = { navController.navigate(Routes.MODELS) },
+                onOpenDevice = { navController.navigate(Routes.DEVICE) },
+                onOpenLicenses = { navController.navigate(Routes.LICENSES) },
+            )
+        }
+        composable(Routes.DEVICE) { CapabilitiesScreen(onBack = { navController.popBackStack() }) }
         composable(Routes.LICENSES) { LicensesScreen(onBack = { navController.popBackStack() }) }
         composable(Routes.MODELS) { ModelsRoute(onBack = { navController.popBackStack() }) }
     }

@@ -2,6 +2,20 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-12 - Fase 6, bloque B: Inicio y Ajustes
+
+- Inicio sin enlaces técnicos: la barra superior solo tiene Ajustes; un toque en un formato (9:16,
+  16:9, 1:1, 4:5) crea el proyecto y "Más formatos" abre el diálogo completo.
+- Recientes en cuadrícula de dos columnas con portada, duración, resolución, clips y fecha relativa
+  (`RelativeDate`); con letra grande pasa a una columna. Estado vacío ilustrado con los formatos.
+- Ajustes (`SettingsScreen`) agrupa Modelos de IA, Capacidades del dispositivo, Licencias y versión.
+  Capacidades abre con un resumen legible (`CapabilitySummary`) sobre la tabla de códecs.
+- Barra superior común (`ScreenTopBar`) en Ajustes, Modelos, Capacidades y Licencias.
+- Pruebas: `RelativeDateTest`, `ShortResolutionTest`, `CapabilitySummaryTest`; accesibilidad y
+  capturas de proyectos regrabadas y comparadas en el S23.
+
+Siguiente paso: bloque C (Export).
+
 ## 2026-12-12 - Fase 6, bloque A: fundamentos del tema
 
 - Inter 4.1 variable (OFL 1.1, archivo y SHA-256 en `docs/LICENSES.md`) con escala tipográfica

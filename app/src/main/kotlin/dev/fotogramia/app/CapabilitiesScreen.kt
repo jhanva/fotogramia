@@ -8,14 +8,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,7 +23,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.fotogramia.core.designsystem.FotogramiaColors
+import dev.fotogramia.core.designsystem.FotogramiaShapes
 import dev.fotogramia.core.designsystem.FotogramiaSpacing
+import dev.fotogramia.core.designsystem.ScreenTopBar
 import dev.fotogramia.engine.export.DeviceCodecReport
 import dev.fotogramia.engine.export.DeviceCodecs
 import dev.fotogramia.engine.export.VideoCodecSupport
@@ -34,36 +34,41 @@ import kotlinx.coroutines.withContext
 
 /**
  * Diagnóstico de códecs (PoC 5 y 6): muestra qué puede importar y exportar este dispositivo.
- * Se abre desde la lista de proyectos.
+ * Se abre desde Ajustes, con un resumen legible arriba y la tabla de códecs como detalle.
  */
 @Composable
-fun CapabilitiesScreen(onOpenLicenses: () -> Unit) {
+fun CapabilitiesScreen(onBack: () -> Unit) {
     var report by remember { mutableStateOf<DeviceCodecReport?>(null) }
     LaunchedEffect(Unit) {
         report = withContext(Dispatchers.Default) { DeviceCodecs.report() }
     }
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-        contentPadding = PaddingValues(FotogramiaSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm),
-    ) {
-        item {
-            Text(stringResource(R.string.capabilities_title), style = MaterialTheme.typography.headlineSmall)
-            Text(
-                stringResource(R.string.capabilities_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TextButton(onClick = onOpenLicenses, modifier = Modifier.padding(top = FotogramiaSpacing.sm)) {
-                Text("Licencias de terceros")
+    Scaffold(
+        containerColor = FotogramiaColors.Background,
+        topBar = { ScreenTopBar(stringResource(R.string.capabilities_title), onBack) },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(FotogramiaSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm),
+        ) {
+            val current = report
+            item {
+                Column(
+                    Modifier.fillMaxWidth().background(FotogramiaColors.SurfaceRaised, RoundedCornerShape(FotogramiaShapes.cornerLarge)).padding(FotogramiaSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.xs),
+                ) {
+                    Text(current?.let(CapabilitySummary::describe) ?: "Revisando los códecs…", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(R.string.capabilities_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = FotogramiaColors.TextSecondary,
+                    )
+                }
             }
+            if (current == null) return@LazyColumn
+            section(R.string.encoders, current.encoders)
+            section(R.string.decoders, current.decoders)
         }
-        val current = report ?: return@LazyColumn
-        section(R.string.encoders, current.encoders)
-        section(R.string.decoders, current.decoders)
     }
 }
 

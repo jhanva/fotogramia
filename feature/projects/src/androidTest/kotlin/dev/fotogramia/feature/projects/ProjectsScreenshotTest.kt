@@ -48,9 +48,9 @@ class ProjectsScreenshotTest {
                 FotogramiaRoot {
                     ProjectsScreen(
                         state = state, thumbnails = ThumbnailCache(context),
-                        onOpen = {}, onOpenDiagnostics = {}, onOpenModels = {}, onCreate = { _, _ -> },
+                        onOpen = {}, onOpenSettings = {}, onCreate = { _, _ -> },
                         onRename = { _, _ -> }, onDuplicate = {}, onDelete = {}, onUseTemplate = {},
-                        onDeleteTemplate = {}, onMessageShown = {},
+                        onDeleteTemplate = {}, onMessageShown = {}, nowMs = { NOW_MS },
                     )
                 }
             }
@@ -87,7 +87,7 @@ class ProjectsScreenshotTest {
     @Test
     fun dialogoDeProyectoNuevo() {
         show()
-        rule.onNodeWithText("Nuevo proyecto").performClick()
+        rule.onNodeWithText("Más formatos").performClick()
         rule.waitForIdle()
         Golden.check("proyectos-nuevo", rule.onNode(isDialog()).captureToImage().asAndroidBitmap())
     }
@@ -100,3 +100,6 @@ class ProjectsScreenshotTest {
         Golden.check("proyectos-danado", rule.onNode(isDialog()).captureToImage().asAndroidBitmap())
     }
 }
+
+/** Dos días después de la fecha de modificación de los proyectos de prueba: "Hace 2 días". */
+private const val NOW_MS = 1_765_000_000_000L + 2 * 86_400_000L

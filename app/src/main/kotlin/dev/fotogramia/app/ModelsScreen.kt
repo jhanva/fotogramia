@@ -21,8 +21,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.fotogramia.core.designsystem.FotogramiaColors
 import dev.fotogramia.core.designsystem.FotogramiaShapes
 import dev.fotogramia.core.designsystem.FotogramiaSpacing
+import dev.fotogramia.core.designsystem.ScreenTopBar
 import dev.fotogramia.engine.ai.ModelIds
 import dev.fotogramia.engine.ai.ModelState
 import java.util.Locale
@@ -82,11 +81,7 @@ fun ModelsScreen(
     Scaffold(
         containerColor = FotogramiaColors.Background,
         topBar = {
-            TopAppBar(
-                title = { Text("Modelos de IA") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Atrás") } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = FotogramiaColors.Background),
-            )
+            ScreenTopBar("Modelos de IA", onBack)
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
