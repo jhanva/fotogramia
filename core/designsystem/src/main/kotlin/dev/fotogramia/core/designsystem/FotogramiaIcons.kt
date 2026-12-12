@@ -236,6 +236,28 @@ object FotogramiaIcons {
         moveTo(17f, 15f); lineTo(17f, 20f); moveTo(14.5f, 17.5f); lineTo(19.5f, 17.5f)
     }
 
+    /** Ajustes: tres reguladores horizontales. */
+    val Settings = stroked("settings") {
+        // Cada línea se corta alrededor de su perilla para que no se vea a través del círculo.
+        moveTo(4f, 7f); lineTo(7f, 7f); moveTo(11f, 7f); lineTo(20f, 7f); circle(9f, 7f, 2f)
+        moveTo(4f, 12f); lineTo(13f, 12f); moveTo(17f, 12f); lineTo(20f, 12f); circle(15f, 12f, 2f)
+        moveTo(4f, 17f); lineTo(6f, 17f); moveTo(10f, 17f); lineTo(20f, 17f); circle(8f, 17f, 2f)
+    }
+
+    val ChevronRight = stroked("chevron_right") { moveTo(9f, 5f); lineTo(16f, 12f); lineTo(9f, 19f) }
+
+    /** Documento con líneas: licencias y textos legales. */
+    val Document = stroked("document") {
+        moveTo(7f, 3f); lineTo(14f, 3f); lineTo(19f, 8f); lineTo(19f, 21f); lineTo(7f, 21f); close()
+        moveTo(14f, 3f); lineTo(14f, 8f); lineTo(19f, 8f)
+        moveTo(10f, 13f); lineTo(16f, 13f); moveTo(10f, 17f); lineTo(16f, 17f)
+    }
+
+    val Info = stroked("info") {
+        circle(12f, 12f, 9f)
+        moveTo(12f, 11f); lineTo(12f, 16.5f); moveTo(12f, 7.75f); lineTo(12f, 8f)
+    }
+
     private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
         moveTo(cx - r, cy)
         arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = cx + r, y1 = cy)

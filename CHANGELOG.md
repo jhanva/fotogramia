@@ -10,6 +10,10 @@ Fase 6: experiencia de usuario.
   deslizan al navegar.
 - Vibraciones con significado: al aplicar un panel o una transición, al pasar un deslizador por su
   valor neutro y al terminar o fallar una exportación.
+- Inicio más limpio: un toque en un formato crea el proyecto, los recientes se ven en tarjetas con
+  portada y fecha relativa, y el estado vacío explica cómo empezar.
+- Nueva pantalla de Ajustes con Modelos de IA, Capacidades del dispositivo (con un resumen de lo que
+  exporta el teléfono), Licencias y versión.
 
 ## 0.5.0 - 2026-12-11
 

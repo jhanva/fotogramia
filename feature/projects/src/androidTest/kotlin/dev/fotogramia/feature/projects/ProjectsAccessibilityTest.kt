@@ -5,10 +5,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -49,9 +53,9 @@ class ProjectsAccessibilityTest {
                 FotogramiaRoot {
                     ProjectsScreen(
                         state = state, thumbnails = ThumbnailCache(context),
-                        onOpen = {}, onOpenDiagnostics = {}, onOpenModels = {}, onCreate = { _, _ -> },
+                        onOpen = {}, onOpenSettings = {}, onCreate = { _, _ -> },
                         onRename = { _, _ -> }, onDuplicate = {}, onDelete = {}, onUseTemplate = {},
-                        onDeleteTemplate = {}, onMessageShown = {},
+                        onDeleteTemplate = {}, onMessageShown = {}, nowMs = { NOW_MS },
                     )
                 }
             }
@@ -73,14 +77,21 @@ class ProjectsAccessibilityTest {
     fun nuevoProyectoPasaLosChequeos() {
         rule.enableAccessibilityChecks()
         show()
-        rule.onNodeWithText("Nuevo proyecto").performClick()
+        rule.onNodeWithText("Más formatos").performClick()
         rule.onRoot().tryPerformAccessibilityChecks()
     }
 
     @Test
     fun conLetraAlDobleSeVenLasAcciones() {
         show(fontScale = 2f)
-        rule.onNodeWithText("Nuevo proyecto").assertIsDisplayed()
+        rule.onNodeWithText("Más formatos").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Ajustes").assertIsDisplayed()
+        // Con letra grande los recientes quedan más abajo: se llega desplazando la cuadrícula.
+        // El primer contenedor desplazable es la cuadrícula; el segundo, la fila de plantillas.
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasContentDescription("Opciones de Viaje"))
         rule.onNodeWithContentDescription("Opciones de Viaje").assertIsDisplayed()
     }
 }
+
+/** Dos días después de la fecha de modificación de los proyectos de prueba: "Hace 2 días". */
+private const val NOW_MS = 1_765_000_000_000L + 2 * 86_400_000L
