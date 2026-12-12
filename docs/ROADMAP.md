@@ -136,4 +136,4 @@ Bloques:
 Decisión del 2026-12-12: no se agregan funciones durante esta fase; las de la Fase 6 propuesta
 antes (voz, stickers, filtros de un toque, seguimiento) quedan pendientes.
 
-Estado al 2026-12-12: bloques A (#29), B (#30), C (#31), D (#32) y E completos (E en su PR).
+Estado al 2026-12-12: bloques A (#29), B (#30), C (#31), D (#32), E (#33) y F completos (F en su PR).

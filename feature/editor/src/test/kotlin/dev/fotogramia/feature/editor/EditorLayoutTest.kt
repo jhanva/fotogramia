@@ -38,4 +38,11 @@ class EditorLayoutTest {
         assertThat(EditorLayout.canvasReading(1080, 1920, 30, 1)).isEqualTo("1080p30")
         assertThat(EditorLayout.canvasReading(3840, 2160, 30000, 1001)).isEqualTo("2160p29.97")
     }
+
+    @Test
+    fun conPanelAbiertoSoloQuedaLaPrincipal() {
+        // El panel manda sobre la posición del divisor, incluso ampliada.
+        assertThat(EditorLayout.regionHeight(400f, 210f, 600f, TimelineSize.EXPANDED, panelCapDp = 136f)).isEqualTo(136f)
+        assertThat(EditorLayout.regionHeight(120f, 210f, 600f, TimelineSize.COMPACT, panelCapDp = 136f)).isEqualTo(120f)
+    }
 }

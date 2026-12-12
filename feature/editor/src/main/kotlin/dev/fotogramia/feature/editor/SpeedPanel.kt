@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -46,14 +45,11 @@ fun SpeedPanel(clip: Clip, onCommit: (speed: Double, ramp: SpeedRamp?, keepPitch
     var curveTab by remember(clip.id) { mutableStateOf(clip.speedRamp != null) }
     // La curva necesita más alto que los demás paneles para editarse sin desplazar.
     Panel("Velocidad", onClose, maxHeight = if (curveTab) 260.dp else 168.dp) {
-        ChipRow {
-            Chip("Normal", !curveTab) {
-                curveTab = false
-                if (clip.speedRamp != null) onCommit(1.0, null, clip.keepPitch)
-            }
-            Chip("Curva", curveTab) { curveTab = true }
-            Chip("Mantener tono", clip.keepPitch) { onCommit(clip.speed, clip.speedRamp, !clip.keepPitch) }
+        CategoryGroup(listOf(false, true), curveTab, { if (it) "Curva" else "Normal" }) { curve ->
+            curveTab = curve
+            if (!curve && clip.speedRamp != null) onCommit(1.0, null, clip.keepPitch)
         }
+        ChipRow { Chip("Mantener tono", clip.keepPitch) { onCommit(clip.speed, clip.speedRamp, !clip.keepPitch) } }
         if (!curveTab) {
             ValueSlider("Velocidad", positionOf(clip.speed.toFloat()), 0f..1f, { speedLabel(speedOf(it)) }, neutral = positionOf(1f)) {
                 onCommit(snap(speedOf(it)).toDouble(), null, clip.keepPitch)

@@ -52,9 +52,7 @@ fun MixerPanel(
             MasterStrip(project.master, onMaster)
             return@Panel
         }
-        ChipRow {
-            MixerSection.entries.forEach { entry -> Chip(entry.label, section == entry) { section = entry } }
-        }
+        CategoryGroup(MixerSection.entries, section, { it.label }) { section = it }
         val mixer = track.mixer
         val commit = { next: TrackMixer -> onTrackMixer(track.id, next) }
         when (section) {

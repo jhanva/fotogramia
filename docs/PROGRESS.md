@@ -2,6 +2,29 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-12 - Fase 6, bloque F: barras y paneles
+
+- Barra general en orden fijo por frecuencia (Añadir, Texto, Audio, Dividir, Capa primero) con
+  desvanecido en el borde derecho mientras queda contenido.
+- Barra del clip: etiqueta del tipo seleccionado con X en lugar del chevrón, herramientas de
+  edición con la más usada primero y un divisor antes de las de gestión. El orden queda en
+  ADR-0023.
+- Categorías de Efectos, Mezclador y Velocidad como `ToggleButton` unidos (Material3 1.5, API
+  estable), distintos de los chips de opciones.
+- `ValueSlider` con el contrato de `SliderContract`: arrastre relativo, paso fino al tocar a un lado
+  del pulgar, doble toque y acción de TalkBack para restablecer, lectura ámbar al arrastrar. La
+  duración de la transición usa el mismo componente.
+- "Aplicar a todos" de Transición pasa a la cabecera junto al check.
+- Con un panel abierto la línea de tiempo se reduce a la pista principal y se desplaza hasta el
+  carril del clip elegido; con el Mezclador la vista previa pasa de unos 180 a unos 360 px en el S23.
+- Pruebas: `SliderContractTest`, caso nuevo en `EditorLayoutTest` y `ValueSliderTest` instrumentada
+  (toque, doble toque, arrastre y TalkBack); capturas del editor regrabadas y comparadas.
+- Corrección de registro: en los bloques D y E se contaron mal las pruebas del editor en el S23.
+  Fueron 10 y 11, no 20 y 22: se sumó el total del archivo a las suites.
+- Pendiente conocido: un doble toque deja dos pasos de deshacer (el paso fino y el restablecer).
+
+Siguiente paso: bloque G (cierre).
+
 ## 2026-12-12 - Fase 6, bloque E: línea de tiempo
 
 - Asas de recorte con área táctil de 48 dp (24 dp hacia fuera y hasta 24 dp hacia dentro, sin pasar
