@@ -34,6 +34,10 @@ Cómo repetir las mediciones del bloque C: `./gradlew :app:generateBaselineProfi
 de referencia (arranque y lista de proyectos) y `./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest`
 mide el arranque; las trazas de Perfetto quedan en `benchmark/build/outputs/connected_android_test_additional_output`.
 
+Cómo repetir la medición del arrastre (Fase 6, bloque G): `./gradlew :feature:editor:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.fotogramia.feature.editor.ScrubbingFrameTest`
+y leer la línea `SCRUB` de `adb logcat`. Mide solo la interfaz en debug (los medios no existen), sirve
+para comparar antes y después, no como cifra absoluta.
+
 Limitaciones de estas cifras: la fuente es una imagen fija, sin decodificación de video ni
 varias capas; sirven para confirmar que la cadena 4K60 funciona por hardware, no como objetivo
 de producto. Pendiente: memoria, temperatura y energía, y un dispositivo de gama media.

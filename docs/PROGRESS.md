@@ -2,6 +2,25 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-12 - Fase 6, bloque G: cierre
+
+- Pista de primer uso en el editor ("Toca un clip para editarlo. Mantenlo pulsado para moverlo."):
+  sobre la barra cuando hay clips y nada elegido; desaparece para siempre al elegir un clip o al
+  cerrarla.
+- Hoja "Qué cambió" en Inicio, una vez y solo tras actualizar la app (en una instalación nueva no
+  aparece), con cinco novedades del rediseño.
+- `UxMemory` (`core/designsystem`): guarda en `SharedPreferences` qué pistas se vieron y la última
+  versión de "Qué cambió". No guarda nada de los proyectos. Lógica probada en JVM (`UxMemoryTest`).
+- Accesibilidad: chequeos ATF nuevos para la pista y la hoja; capturas `editor-pista-inicial` e
+  `inicio-que-cambio`.
+- Medición del arrastre de la línea de tiempo (`ScrubbingFrameTest`): eventos táctiles reales sobre
+  una actividad normal, `FrameMetrics` por cuadro, comparada con el código previo a la Fase 6
+  (`eee5357`). Resultado en `docs/PERFORMANCE.md`.
+- Sin automatizar: Ajustes no tiene chequeos ATF; la app no tiene pruebas instrumentadas y
+  agregarlas reinstalaría la app del teléfono. Accessibility Scanner no se instaló.
+
+Siguiente paso: fin de la Fase 6. Pendiente por decisión del usuario: la clave de subida.
+
 ## 2026-12-12 - Fase 6, bloque F: barras y paneles
 
 - Barra general en orden fijo por frecuencia (Añadir, Texto, Audio, Dividir, Capa primero) con

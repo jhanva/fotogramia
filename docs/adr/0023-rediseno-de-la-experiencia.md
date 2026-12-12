@@ -59,6 +59,13 @@ Orden fijo de las barras (bloque F):
 - Con un panel abierto, la línea de tiempo se reduce a la pista principal y desplaza el resto;
   la vista previa no cede alto.
 
+Cierre (bloque G):
+
+- Una sola pista de primer uso, en el editor, que se retira al primer uso real o con su X; sin
+  recorridos guiados ni pantallas de bienvenida.
+- "Qué cambió" solo tras una actualización, una vez por versión de la hoja.
+- Lo que la interfaz recuerda vive en `UxMemory` (preferencias locales), nunca en el proyecto.
+
 ## Consecuencias
 
 - Todas las capturas de referencia de pantallas se regraban en cada bloque que cambie su aspecto;

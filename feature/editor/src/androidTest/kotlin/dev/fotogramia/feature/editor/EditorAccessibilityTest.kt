@@ -13,6 +13,9 @@ import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.android.apps.common.testing.accessibility.framework.AccessibilityViewCheckResult
+import com.google.android.apps.common.testing.accessibility.framework.checks.TouchTargetSizeCheck
+import com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityValidator
 import dev.fotogramia.core.designsystem.FotogramiaRoot
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.media.WaveformCache
@@ -24,9 +27,6 @@ import dev.fotogramia.engine.model.Project
 import dev.fotogramia.engine.model.Track
 import dev.fotogramia.engine.model.TrackKind
 import dev.fotogramia.engine.playback.PlaybackState
-import com.google.android.apps.common.testing.accessibility.framework.AccessibilityViewCheckResult
-import com.google.android.apps.common.testing.accessibility.framework.checks.TouchTargetSizeCheck
-import com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityValidator
 import org.hamcrest.Description
 import org.hamcrest.TypeSafeMatcher
 import org.junit.Rule
@@ -79,7 +79,7 @@ class EditorAccessibilityTest {
         ),
     )
 
-    private fun show(selected: String?) {
+    private fun show(selected: String?, hint: String? = null) {
         var state by mutableStateOf(EditorUiState(project = project, selectedClipId = selected, canUndo = true))
         val playback = mutableStateOf(PlaybackState(durationUs = 6_000_000, isReady = true))
         rule.setContent {
@@ -91,6 +91,7 @@ class EditorAccessibilityTest {
                     waveforms = WaveformCache(context),
                     onBack = {}, onExport = {}, onAddMedia = {}, onAddOverlay = {}, onAddAudio = {}, onRelink = {},
                     actions = noopActions(select = { state = state.copy(selectedClipId = it) }),
+                    hint = hint,
                 )
             }
         }
@@ -129,6 +130,13 @@ class EditorAccessibilityTest {
         rule.enableAccessibilityChecks(validator)
         show(selected = null)
         visit(listOf("Capa", "Texto", "Audio", "Mezclador", "Lienzo", "IA"))
+    }
+
+    @Test
+    fun pistaInicialPasaLosChequeos() {
+        rule.enableAccessibilityChecks(validator)
+        show(selected = null, hint = CLIP_HINT)
+        rule.onRoot().tryPerformAccessibilityChecks()
     }
 
     @Test
