@@ -18,10 +18,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import dev.fotogramia.core.designsystem.TimeFormat
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -29,6 +25,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -43,31 +41,33 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.fotogramia.core.designsystem.HapticEvent
 import dev.fotogramia.core.designsystem.FotogramiaColors
+import dev.fotogramia.core.designsystem.HapticEvent
 import dev.fotogramia.core.designsystem.InterFamily
 import dev.fotogramia.core.designsystem.TABULAR_FIGURES
+import dev.fotogramia.core.designsystem.TimeFormat
 import dev.fotogramia.core.designsystem.rememberHaptics
 import dev.fotogramia.core.media.ThumbnailCache
+import dev.fotogramia.core.media.WaveformCache
 import dev.fotogramia.engine.model.Clip
+import dev.fotogramia.engine.model.GainEnvelope
 import dev.fotogramia.engine.model.MediaRef
 import dev.fotogramia.engine.model.Project
 import dev.fotogramia.engine.model.Track
 import dev.fotogramia.engine.model.TrackKind
-import dev.fotogramia.core.media.WaveformCache
-import dev.fotogramia.engine.model.GainEnvelope
-import androidx.compose.ui.unit.Dp
 import dev.fotogramia.engine.model.edit.EditCommand
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 private data class TrimDraft(
     val clipId: String,

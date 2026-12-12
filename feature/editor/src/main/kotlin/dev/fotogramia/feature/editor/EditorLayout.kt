@@ -21,10 +21,11 @@ object EditorLayout {
     /**
      * Alto de la zona de la línea de tiempo: el contenido entero si cabe en el tope de [size]; si
      * no, el tope (y se desplaza). [shared] es el alto que se reparten vista previa y línea de
-     * tiempo.
+     * tiempo. Con un panel abierto, [panelCapDp] manda sobre [size]: el panel toma el alto de la
+     * línea de tiempo y no el de la vista previa.
      */
-    fun regionHeight(contentDp: Float, compactCapDp: Float, sharedDp: Float, size: TimelineSize): Float {
-        val cap = when (size) {
+    fun regionHeight(contentDp: Float, compactCapDp: Float, sharedDp: Float, size: TimelineSize, panelCapDp: Float? = null): Float {
+        val cap = panelCapDp ?: when (size) {
             TimelineSize.COMPACT -> compactCapDp
             TimelineSize.EXPANDED -> maxOf(compactCapDp, sharedDp * (1 - MIN_PREVIEW_SHARE))
         }

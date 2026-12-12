@@ -43,6 +43,22 @@ Identidad:
   el desplazamiento continuo.
 - Translucidez solo en controles sobre la vista previa, nunca sobre el video.
 
+Orden fijo de las barras (bloque F):
+
+- General: Añadir, Texto, Audio, Dividir, Capa, Lienzo, Mezclador, IA y Sonido. Las cinco
+  primeras caben en 360 dp; el resto queda tras un desvanecido lateral.
+- Clip: una etiqueta con el tipo seleccionado (Video, Capa, Texto o Audio) que quita la selección,
+  luego las herramientas de edición de ese tipo con la más usada primero, y tras un divisor las de
+  gestión: Duplicar, Unir y Borrar. En el texto, Editar y Transformar son de edición y Dividir y
+  Exportar pasan a gestión.
+- Las categorías de un panel son botones conmutables unidos; las opciones, chips. Una acción
+  global ("Aplicar a todos") va junto al check.
+- Los deslizadores de parámetros arrastran de forma relativa, dan un paso fino con un toque a un
+  lado del pulgar, vuelven al neutro con un doble toque o con la acción "Restablecer" de TalkBack
+  y vibran al cruzar el neutro.
+- Con un panel abierto, la línea de tiempo se reduce a la pista principal y desplaza el resto;
+  la vista previa no cede alto.
+
 ## Consecuencias
 
 - Todas las capturas de referencia de pantallas se regraban en cada bloque que cambie su aspecto;

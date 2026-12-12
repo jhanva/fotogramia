@@ -22,6 +22,9 @@ Fase 6: experiencia de usuario.
   hay muchas pistas.
 - Línea de tiempo más precisa: asas más fáciles de tocar, encaje magnético con vibración, duración
   visible al recortar, clips que se levantan al moverlos y marcas por cuadro con zoom profundo.
+- Barras con orden fijo y la etiqueta del clip seleccionado; categorías de los paneles como botones
+  unidos; deslizadores con arrastre relativo, pasos finos y doble toque para restablecer; los paneles
+  ya no achican la vista previa.
 
 ## 0.5.0 - 2026-12-11
 

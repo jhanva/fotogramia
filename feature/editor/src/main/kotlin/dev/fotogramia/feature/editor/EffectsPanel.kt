@@ -1,5 +1,6 @@
 package dev.fotogramia.feature.editor
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -9,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import dev.fotogramia.core.designsystem.FotogramiaColors
 import dev.fotogramia.core.designsystem.FotogramiaSpacing
@@ -49,11 +49,7 @@ fun EffectsPanel(
     val current = effects.getOrNull(selected)
     val t = clipTimeUs
     Panel("Efectos", onClose, maxHeight = 260.dp) {
-        ChipRow {
-            EffectsTab.entries.filter { it != EffectsTab.BLEND || blendable }.forEach { entry ->
-                Chip(entry.label, tab == entry) { tab = entry }
-            }
-        }
+        CategoryGroup(EffectsTab.entries.filter { it != EffectsTab.BLEND || blendable }, tab, { it.label }) { tab = it }
         if (tab == EffectsTab.BLEND) {
             ChipRow {
                 BlendMode.entries.forEach { mode -> Chip(mode.label, clip.blendMode == mode) { onBlend(mode) } }

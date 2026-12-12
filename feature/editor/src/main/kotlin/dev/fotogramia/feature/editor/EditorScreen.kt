@@ -3,43 +3,36 @@ package dev.fotogramia.feature.editor
 import android.net.Uri
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import java.util.Locale
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import dev.fotogramia.core.designsystem.rememberHaptics
-import dev.fotogramia.core.designsystem.HapticEvent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,6 +42,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -65,12 +59,26 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode as GraphicsBlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -81,31 +89,35 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.fotogramia.core.designsystem.FotogramiaColors
 import dev.fotogramia.core.designsystem.FotogramiaIcons
 import dev.fotogramia.core.designsystem.FotogramiaSpacing
+import dev.fotogramia.core.designsystem.HapticEvent
 import dev.fotogramia.core.designsystem.TimeFormat
+import dev.fotogramia.core.designsystem.rememberHaptics
+import dev.fotogramia.core.media.MediaIntelligence
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.media.WaveformCache
 import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Background
-import dev.fotogramia.engine.model.MasterBus
-import dev.fotogramia.engine.model.TrackMixer
 import dev.fotogramia.engine.model.BlendMode
-import dev.fotogramia.engine.model.EffectInstance
-import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.CanvasPreset
+import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.ClipKey
 import dev.fotogramia.engine.model.ClipMask
 import dev.fotogramia.engine.model.ClipTransform
+import dev.fotogramia.engine.model.EffectInstance
+import dev.fotogramia.engine.model.KaraokeStyle
+import dev.fotogramia.engine.model.MasterBus
+import dev.fotogramia.engine.model.MediaKind
+import dev.fotogramia.engine.model.PersonMatte
 import dev.fotogramia.engine.model.SpeedRamp
 import dev.fotogramia.engine.model.TextSpec
 import dev.fotogramia.engine.model.TextTemplate
 import dev.fotogramia.engine.model.Track
 import dev.fotogramia.engine.model.TrackKind
-import dev.fotogramia.core.media.MediaIntelligence
-import dev.fotogramia.engine.model.KaraokeStyle
-import dev.fotogramia.engine.model.PersonMatte
-import dev.fotogramia.engine.model.MediaKind
+import dev.fotogramia.engine.model.TrackMixer
 import dev.fotogramia.engine.model.TransitionType
 import dev.fotogramia.engine.playback.PlaybackState
+import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun EditorRoute(
@@ -387,15 +399,29 @@ fun EditorScreen(
                             val layers = state.layerTracks
                             val content = timelineHeight(layers.size)
                             val compactCap = timelineHeight(EditorLayout.COMPACT_LANES)
-                            val expandable = EditorLayout.canExpand(content.value, compactCap.value)
-                            val region = EditorLayout.regionHeight(content.value, compactCap.value, sharedHeight.value, timelineSize).dp
+                            // Con un panel abierto la línea de tiempo cede su alto (solo la pista principal y el
+                            // resto se desplaza) para que el panel no baje la vista previa.
+                            val panelOpen = panel != EditorPanel.NONE
+                            val expandable = !panelOpen && EditorLayout.canExpand(content.value, compactCap.value)
+                            val panelCap = if (panelOpen) timelineHeight(0).value else null
+                            val region = EditorLayout.regionHeight(content.value, compactCap.value, sharedHeight.value, timelineSize, panelCap).dp
+                            val scrolls = region < content
+                            // Al abrir un panel, el carril del clip elegido queda a la vista aunque la zona se encoja.
+                            val selectedLane = layers.indexOfFirst { layer -> layer.clips.any { it.id == state.selectedClipId } }
+                            LaunchedEffect(panelOpen, selectedLane) {
+                                if (panelOpen) {
+                                    val target = if (selectedLane < 0) 0 else with(density) { (laneCenter(selectedLane) - region / 2).toPx().roundToInt() }
+                                    // El tope crece mientras la zona se encoge: se sigue hasta llegar al carril.
+                                    snapshotFlow { timelineScroll.maxValue }.collect { max -> timelineScroll.scrollTo(target.coerceIn(0, max.coerceAtLeast(0))) }
+                                }
+                            }
                             val animatedRegion by animateDpAsState(region, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "timeline")
                             if (expandable) {
                                 SplitHandle(timelineSize, onSize = { timelineSize = it })
                             }
                             Row(
                                 Modifier.fillMaxWidth()
-                                    .then(if (expandable) Modifier.height(animatedRegion).verticalScroll(timelineScroll) else Modifier),
+                                    .then(if (scrolls || animatedRegion < content) Modifier.height(animatedRegion).verticalScroll(timelineScroll) else Modifier),
                             ) {
                                 TrackHeaders(track, layers, actions)
                                 Timeline(
@@ -415,7 +441,7 @@ fun EditorScreen(
                                     onMoveInTime = actions.moveInTime,
                                     onAddMedia = onAddMedia,
                                     onTransitionTap = { panel = EditorPanel.TRANSITION },
-                                    verticalScroll = expandable && region < content,
+                                    verticalScroll = scrolls,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -798,7 +824,16 @@ private fun EditorBottom(
     }
 }
 
-/** Barra contextual: herramientas generales sin selección y las del clip cuando hay uno elegido. */
+/**
+ * Barra contextual: herramientas generales sin selección y las del clip cuando hay uno elegido.
+ *
+ * El orden está congelado (ADR-0023): una herramienta nunca cambia de sitio entre versiones.
+ * - General: Añadir, Texto, Audio, Dividir, Capa (las cinco caben en 360 dp), y después Lienzo,
+ *   Mezclador, IA y Sonido.
+ * - Clip: primero una etiqueta con el tipo seleccionado, que quita la selección; luego las
+ *   herramientas de edición de ese tipo, la más usada primero, y tras un divisor las de gestión
+ *   (Duplicar, Unir, Borrar). En el texto, Dividir y Exportar también son de gestión.
+ */
 @Composable
 private fun Toolbar(
     state: EditorUiState,
@@ -809,11 +844,13 @@ private fun Toolbar(
     actions: EditorActions,
 ) {
     val project = state.project ?: return
+    val scroll = rememberScrollState()
     Row(
         Modifier
             .fillMaxWidth()
             .background(FotogramiaColors.Surface)
-            .horizontalScroll(rememberScrollState())
+            .fadingEdge(scroll)
+            .horizontalScroll(scroll)
             .padding(horizontal = FotogramiaSpacing.sm, vertical = FotogramiaSpacing.xs),
         horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -822,53 +859,62 @@ private fun Toolbar(
         val track = state.selectedTrack
         if (selected == null || track == null) {
             ToolButton(FotogramiaIcons.Media, "Añadir", enabled = !state.importing, onClick = onAddMedia)
-            ToolButton(FotogramiaIcons.Layers, "Capa", enabled = state.hasClips && !state.importing, onClick = onAddOverlay)
             ToolButton(FotogramiaIcons.Text, "Texto", enabled = state.hasClips) { if (actions.addText()) onPanel(EditorPanel.TEXT) }
             ToolButton(FotogramiaIcons.Music, "Audio", enabled = state.hasClips && !state.importing, onClick = onAddAudio)
-            ToolButton(FotogramiaIcons.Mixer, "Mezclador", enabled = project.soundTracks.isNotEmpty()) { onPanel(EditorPanel.MIXER) }
-            ToolButton(FotogramiaIcons.AspectRatio, "Lienzo", enabled = true) { onPanel(EditorPanel.CANVAS) }
-            ToolButton(FotogramiaIcons.Sparkle, "IA", enabled = state.hasClips && state.busy == null) { onPanel(EditorPanel.AI) }
             ToolButton(FotogramiaIcons.Split, "Dividir", enabled = state.hasClips, onClick = actions.split)
+            ToolButton(FotogramiaIcons.Layers, "Capa", enabled = state.hasClips && !state.importing, onClick = onAddOverlay)
+            ToolButton(FotogramiaIcons.AspectRatio, "Lienzo", enabled = true) { onPanel(EditorPanel.CANVAS) }
+            ToolButton(FotogramiaIcons.Mixer, "Mezclador", enabled = project.soundTracks.isNotEmpty()) { onPanel(EditorPanel.MIXER) }
+            ToolButton(FotogramiaIcons.Sparkle, "IA", enabled = state.hasClips && state.busy == null) { onPanel(EditorPanel.AI) }
             val muted = state.mainTrack?.muted == true
             ToolButton(if (muted) FotogramiaIcons.Mute else FotogramiaIcons.Volume, if (muted) "Sin sonido" else "Sonido", enabled = state.hasClips, onClick = actions.toggleMute)
         } else {
-            IconButton(onClick = { actions.select(null) }, modifier = Modifier.size(40.dp).background(FotogramiaColors.SurfaceRaised, CircleShape)) {
-                Icon(FotogramiaIcons.Back, contentDescription = "Quitar selección", modifier = Modifier.size(20.dp))
-            }
             val media = project.mediaById(selected.mediaId)
+            val kind = when {
+                selected.text != null -> "Texto"
+                track.kind == TrackKind.AUDIO -> "Audio"
+                state.selectionIsMain -> "Video"
+                else -> "Capa"
+            }
+            SelectionLabel(kind) { actions.select(null) }
             val hasSound = media != null && (media.hasAudio || media.kind == MediaKind.AUDIO)
-            if (selected.text != null) ToolButton(FotogramiaIcons.Text, "Editar", enabled = true) { onPanel(EditorPanel.TEXT) }
-            if (track.kind != TrackKind.AUDIO) ToolButton(FotogramiaIcons.Transform, "Transformar", enabled = true) { onPanel(EditorPanel.TRANSFORM) }
-            if (track.kind == TrackKind.VIDEO) {
-                val styled = selected.effects.isNotEmpty() || selected.blendMode != BlendMode.NORMAL
-                if (selected.text == null) ToolButton(FotogramiaIcons.Effects, "Efectos", enabled = true, highlighted = styled) { onPanel(EditorPanel.EFFECTS) }
-                ToolButton(FotogramiaIcons.Mask, "Máscara", enabled = true, highlighted = selected.mask != null) { onPanel(EditorPanel.MASK) }
-                ToolButton(FotogramiaIcons.Chroma, "Croma", enabled = true, highlighted = selected.key != null) { onPanel(EditorPanel.KEY) }
-                if (media?.kind == MediaKind.VIDEO) {
-                    ToolButton(FotogramiaIcons.Person, "Fondo IA", enabled = true, highlighted = selected.person != null) { onPanel(EditorPanel.PERSON) }
-                }
-                if (media?.kind == MediaKind.IMAGE && maxOf(media.width, media.height) in 1..MediaIntelligence.MAX_UPSCALE_INPUT) {
-                    ToolButton(FotogramiaIcons.Sparkle, "Mejorar", enabled = state.busy == null, onClick = actions.upscale)
-                }
-            }
-            if (hasSound) ToolButton(FotogramiaIcons.Volume, "Volumen", enabled = true) { onPanel(EditorPanel.AUDIO) }
-            if (hasSound && !selected.reversed) {
-                ToolButton(FotogramiaIcons.Subtitles, "Subtítulos", enabled = state.busy == null) { onPanel(EditorPanel.AI) }
-            }
-            if (selected.text != null) {
-                ToolButton(FotogramiaIcons.Subtitles, "Exportar", enabled = true) { onPanel(EditorPanel.AI) }
-            }
             val timed = media != null && media.kind != MediaKind.IMAGE && selected.text == null
-            if (timed) {
-                ToolButton(FotogramiaIcons.Speed, "Velocidad", enabled = true, highlighted = !selected.isNormalSpeed) { onPanel(EditorPanel.SPEED) }
-            }
-            if (media?.kind == MediaKind.VIDEO && track.kind == TrackKind.VIDEO) {
-                ToolButton(FotogramiaIcons.Freeze, "Congelar", enabled = state.busy == null, onClick = actions.freeze)
-                ToolButton(FotogramiaIcons.Reverse, "Reversa", enabled = state.busy == null, highlighted = selected.reversed, onClick = actions.toggleReverse)
-            }
-            ToolButton(FotogramiaIcons.Split, "Dividir", enabled = true, onClick = actions.split)
-            if (state.selectionIsMain) {
-                ToolButton(FotogramiaIcons.Transition, "Transición", enabled = true, highlighted = selected.transitionIn != null) { onPanel(EditorPanel.TRANSITION) }
+            if (selected.text != null) {
+                ToolButton(FotogramiaIcons.Text, "Editar", enabled = true) { onPanel(EditorPanel.TEXT) }
+                ToolButton(FotogramiaIcons.Transform, "Transformar", enabled = true) { onPanel(EditorPanel.TRANSFORM) }
+                ToolDivider()
+                ToolButton(FotogramiaIcons.Split, "Dividir", enabled = true, onClick = actions.split)
+                ToolButton(FotogramiaIcons.Subtitles, "Exportar", enabled = true) { onPanel(EditorPanel.AI) }
+            } else {
+                ToolButton(FotogramiaIcons.Split, "Dividir", enabled = true, onClick = actions.split)
+                if (timed) {
+                    ToolButton(FotogramiaIcons.Speed, "Velocidad", enabled = true, highlighted = !selected.isNormalSpeed) { onPanel(EditorPanel.SPEED) }
+                }
+                if (hasSound) ToolButton(FotogramiaIcons.Volume, "Volumen", enabled = true) { onPanel(EditorPanel.AUDIO) }
+                if (state.selectionIsMain) {
+                    ToolButton(FotogramiaIcons.Transition, "Transición", enabled = true, highlighted = selected.transitionIn != null) { onPanel(EditorPanel.TRANSITION) }
+                }
+                if (track.kind == TrackKind.VIDEO) {
+                    ToolButton(FotogramiaIcons.Transform, "Transformar", enabled = true) { onPanel(EditorPanel.TRANSFORM) }
+                    val styled = selected.effects.isNotEmpty() || selected.blendMode != BlendMode.NORMAL
+                    ToolButton(FotogramiaIcons.Effects, "Efectos", enabled = true, highlighted = styled) { onPanel(EditorPanel.EFFECTS) }
+                    ToolButton(FotogramiaIcons.Mask, "Máscara", enabled = true, highlighted = selected.mask != null) { onPanel(EditorPanel.MASK) }
+                    ToolButton(FotogramiaIcons.Chroma, "Croma", enabled = true, highlighted = selected.key != null) { onPanel(EditorPanel.KEY) }
+                    if (media?.kind == MediaKind.VIDEO) {
+                        ToolButton(FotogramiaIcons.Person, "Fondo IA", enabled = true, highlighted = selected.person != null) { onPanel(EditorPanel.PERSON) }
+                    }
+                    if (media?.kind == MediaKind.IMAGE && maxOf(media.width, media.height) in 1..MediaIntelligence.MAX_UPSCALE_INPUT) {
+                        ToolButton(FotogramiaIcons.Sparkle, "Mejorar", enabled = state.busy == null, onClick = actions.upscale)
+                    }
+                }
+                if (hasSound && !selected.reversed) {
+                    ToolButton(FotogramiaIcons.Subtitles, "Subtítulos", enabled = state.busy == null) { onPanel(EditorPanel.AI) }
+                }
+                if (media?.kind == MediaKind.VIDEO && track.kind == TrackKind.VIDEO) {
+                    ToolButton(FotogramiaIcons.Freeze, "Congelar", enabled = state.busy == null, onClick = actions.freeze)
+                    ToolButton(FotogramiaIcons.Reverse, "Reversa", enabled = state.busy == null, highlighted = selected.reversed, onClick = actions.toggleReverse)
+                }
+                ToolDivider()
             }
             ToolButton(FotogramiaIcons.Duplicate, "Duplicar", enabled = true, onClick = actions.duplicate)
             ToolButton(FotogramiaIcons.Join, "Unir", enabled = true, onClick = actions.join)
@@ -876,6 +922,46 @@ private fun Toolbar(
         }
     }
 }
+
+/** Etiqueta del tipo seleccionado ("Video", "Texto"...) con una X: tocarla quita la selección. */
+@Composable
+private fun SelectionLabel(kind: String, onClear: () -> Unit) {
+    Row(
+        Modifier
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .background(FotogramiaColors.SurfaceRaised)
+            .clickable(onClickLabel = "Quitar selección", role = Role.Button, onClick = onClear)
+            .semantics(mergeDescendants = true) { contentDescription = "$kind seleccionado. Quitar selección" }
+            .padding(start = FotogramiaSpacing.md, end = FotogramiaSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(kind, style = MaterialTheme.typography.labelLarge, color = FotogramiaColors.Accent)
+        Spacer(Modifier.width(FotogramiaSpacing.xs))
+        Icon(FotogramiaIcons.Close, contentDescription = null, tint = FotogramiaColors.TextSecondary, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Separa las herramientas de edición de las de gestión. */
+@Composable
+private fun ToolDivider() {
+    Box(Modifier.padding(horizontal = FotogramiaSpacing.xs).width(1.dp).height(32.dp).background(FotogramiaColors.Outline))
+}
+
+/** Desvanece el borde derecho de una fila desplazable mientras queda contenido por ver. */
+private fun Modifier.fadingEdge(scroll: ScrollState): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (scroll.canScrollForward) {
+            val fade = 32.dp.toPx()
+            drawRect(
+                Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fade, endX = size.width),
+                topLeft = Offset(size.width - fade, 0f),
+                size = Size(fade, size.height),
+                blendMode = GraphicsBlendMode.DstIn,
+            )
+        }
+    }
 
 @Composable
 private fun ToolButton(icon: ImageVector, label: String, enabled: Boolean, highlighted: Boolean = false, onClick: () -> Unit) {

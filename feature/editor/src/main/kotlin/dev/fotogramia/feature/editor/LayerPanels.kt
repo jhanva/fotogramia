@@ -1,11 +1,11 @@
 package dev.fotogramia.feature.editor
 
-import androidx.compose.material3.minimumInteractiveComponentSize
-import dev.fotogramia.engine.model.CanvasLimits
-import androidx.compose.ui.text.input.KeyboardType
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +23,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,11 +32,17 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,16 +51,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.Typeface
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.Typeface
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -67,24 +80,26 @@ import dev.fotogramia.core.designsystem.rememberHaptics
 import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.Canvas
+import dev.fotogramia.engine.model.CanvasLimits
 import dev.fotogramia.engine.model.CanvasPreset
 import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.ClipKey
 import dev.fotogramia.engine.model.ClipMask
 import dev.fotogramia.engine.model.ClipTransform
-import dev.fotogramia.engine.model.MaskShape
 import dev.fotogramia.engine.model.CropRect
+import dev.fotogramia.engine.model.MaskShape
 import dev.fotogramia.engine.model.MediaRef
 import dev.fotogramia.engine.model.TextAlignment
-import dev.fotogramia.engine.model.TextFont
-import dev.fotogramia.engine.rendering.SystemTypefaces
-import dev.fotogramia.engine.model.TextSpec
 import dev.fotogramia.engine.model.TextAnimation
 import dev.fotogramia.engine.model.TextAnimationType
+import dev.fotogramia.engine.model.TextFont
 import dev.fotogramia.engine.model.TextLoopType
+import dev.fotogramia.engine.model.TextSpec
 import dev.fotogramia.engine.model.TextTemplate
 import dev.fotogramia.engine.model.TextTemplates
+import dev.fotogramia.engine.rendering.SystemTypefaces
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -121,8 +136,11 @@ internal fun Panel(title: String, onClose: () -> Unit, maxHeight: Dp = PANEL_MAX
 }
 
 /**
- * Ajuste con valor: etiqueta, deslizador ámbar y valor a la derecha. El cambio se confirma al
- * soltar ([onCommit]) para que cada arrastre sea un solo paso de deshacer.
+ * Ajuste con valor: etiqueta, deslizador ámbar y valor a la derecha, con el contrato de
+ * [SliderContract]: el arrastre es relativo, un toque a un lado del pulgar da un paso fino y un
+ * doble toque vuelve a [neutral]. La lectura se pone ámbar mientras se arrastra y pasar por el
+ * neutro vibra. El cambio se confirma al soltar ([onCommit]) para que cada arrastre sea un solo
+ * paso de deshacer.
  */
 @Composable
 internal fun ValueSlider(
@@ -133,27 +151,106 @@ internal fun ValueSlider(
     neutral: Float? = null,
     onCommit: (Float) -> Unit,
 ) {
-    var draft by remember(value) { mutableFloatStateOf(value) }
+    var draft by remember { mutableFloatStateOf(value) }
+    var dragging by remember { mutableStateOf(false) }
+    LaunchedEffect(value) { if (!dragging) draft = value }
     val haptics = rememberHaptics()
-    Row(Modifier.fillMaxWidth().padding(horizontal = FotogramiaSpacing.lg), verticalAlignment = Alignment.CenterVertically) {
+    val latestValue by rememberUpdatedState(value)
+    val latestCommit by rememberUpdatedState(onCommit)
+    val latestNeutral by rememberUpdatedState(neutral)
+    val doubleTapMs = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    fun move(to: Float) {
+        // Pasar por el valor neutro (sin efecto) se siente: es el punto al que más se vuelve.
+        val n = latestNeutral
+        if (n != null && crosses(draft, to, n)) haptics.perform(HapticEvent.Snap)
+        draft = to
+    }
+    fun commit() {
+        if (draft != latestValue) latestCommit(draft)
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FotogramiaSpacing.lg)
+            .semantics {
+                if (neutral != null) {
+                    customActions = listOf(CustomAccessibilityAction("Restablecer") { move(neutral); commit(); true })
+                }
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = FotogramiaColors.TextSecondary, modifier = Modifier.width(84.dp))
         Slider(
             value = draft.coerceIn(range.start, range.endInclusive),
-            onValueChange = {
-                // Pasar por el valor neutro (sin efecto) se siente: es el punto al que más se vuelve.
-                if (neutral != null && crosses(draft, it, neutral)) haptics.perform(HapticEvent.Snap)
-                draft = it
-            },
-            onValueChangeFinished = { if (draft != value) onCommit(draft) },
+            onValueChange = { move(it) },
+            onValueChangeFinished = { commit() },
             valueRange = range,
             colors = SliderDefaults.colors(
                 thumbColor = FotogramiaColors.Accent,
                 activeTrackColor = FotogramiaColors.Accent,
                 inactiveTrackColor = FotogramiaColors.SurfaceRaised,
             ),
-            modifier = Modifier.weight(1f).padding(horizontal = FotogramiaSpacing.xs),
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = FotogramiaSpacing.xs)
+                .pointerInput(range) {
+                    var lastTapAt: Long? = null
+                    awaitEachGesture {
+                        // Los gestos se resuelven aquí, antes que el deslizador, para que el toque no
+                        // salte al punto tocado; el deslizador queda para dibujar y para TalkBack.
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        down.consume()
+                        val slop = viewConfiguration.touchSlop
+                        val width = size.width.toFloat()
+                        val start = draft
+                        var origin: Float? = null
+                        var released = false
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            val dx = change.position.x - down.position.x
+                            val dy = change.position.y - down.position.y
+                            if (origin == null) {
+                                // Un gesto vertical es del panel, que se desplaza.
+                                if (abs(dy) > slop && abs(dy) > abs(dx)) return@awaitEachGesture
+                                if (abs(dx) > slop) {
+                                    origin = change.position.x
+                                    dragging = true
+                                }
+                            }
+                            origin?.let { move(SliderContract.drag(start, change.position.x - it, width, range)) }
+                            change.consume()
+                            if (!change.pressed) {
+                                released = true
+                                break
+                            }
+                        }
+                        if (origin != null) {
+                            dragging = false
+                            commit()
+                            return@awaitEachGesture
+                        }
+                        if (!released) return@awaitEachGesture
+                        val now = SystemClock.uptimeMillis()
+                        val n = latestNeutral
+                        if (n != null && lastTapAt?.let { now - it < doubleTapMs } == true) {
+                            move(n)
+                            lastTapAt = null
+                        } else {
+                            move(SliderContract.step(draft, down.position.x > SliderContract.thumbX(draft, width, range), range))
+                            lastTapAt = now
+                        }
+                        commit()
+                    }
+                },
         )
-        Text(format(draft), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
+        Text(
+            format(draft),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (dragging) FotogramiaColors.Accent else Color.Unspecified,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(56.dp),
+        )
     }
 }
 
@@ -185,6 +282,37 @@ internal fun ChipRow(content: @Composable () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) { content() }
+}
+
+/**
+ * Categorías de un panel (Color, Estilo, LUT...): botones conmutables unidos que cambian de forma
+ * al activarse, para que no se confundan con los chips de opciones que hay debajo (ADR-0023).
+ */
+@Composable
+internal fun <T> CategoryGroup(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = FotogramiaSpacing.lg, vertical = FotogramiaSpacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        options.forEachIndexed { index, option ->
+            ToggleButton(
+                checked = option == selected,
+                onCheckedChange = { onSelect(option) },
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                colors = ToggleButtonDefaults.colors(
+                    containerColor = FotogramiaColors.SurfaceRaised,
+                    contentColor = FotogramiaColors.TextPrimary,
+                    checkedContainerColor = FotogramiaColors.TextPrimary,
+                    checkedContentColor = FotogramiaColors.Surface,
+                ),
+                modifier = Modifier.semantics { role = Role.Tab },
+            ) { Text(label(option), style = MaterialTheme.typography.labelLarge) }
+        }
+    }
 }
 
 @Composable
