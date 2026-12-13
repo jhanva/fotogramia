@@ -25,6 +25,7 @@ Fase 6: experiencia de usuario.
 - Barras con orden fijo y la etiqueta del clip seleccionado; categorías de los paneles como botones
   unidos; deslizadores con arrastre relativo, pasos finos y doble toque para restablecer; los paneles
   ya no achican la vista previa.
+- Una pista breve la primera vez que se abre el editor y una hoja "Qué cambió" tras actualizar.
 
 ## 0.5.0 - 2026-12-11
 

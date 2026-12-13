@@ -1,6 +1,11 @@
 package dev.fotogramia.feature.projects
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.captureToImage
@@ -12,8 +17,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.fotogramia.core.designsystem.FotogramiaColors
 import dev.fotogramia.core.designsystem.FotogramiaRoot
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.storage.ProjectSummary
@@ -62,6 +69,17 @@ class ProjectsScreenshotTest {
     fun lista() {
         show()
         Golden.check("proyectos-lista", rule.onRoot().captureToImage().asAndroidBitmap())
+    }
+
+    /** Hoja "Qué cambió" (Fase 6, bloque G), sobre la superficie de la hoja. */
+    @Test
+    fun queCambio() {
+        rule.setContent {
+            FotogramiaRoot {
+                Box(Modifier.background(FotogramiaColors.Surface).safeDrawingPadding().padding(top = 24.dp)) { WhatsNewContent(onDismiss = {}) }
+            }
+        }
+        Golden.check("inicio-que-cambio", rule.onRoot().captureToImage().asAndroidBitmap())
     }
 
     @Test

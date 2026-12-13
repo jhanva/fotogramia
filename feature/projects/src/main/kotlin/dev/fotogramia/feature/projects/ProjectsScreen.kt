@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -71,6 +72,8 @@ import dev.fotogramia.core.designsystem.FotogramiaIcons
 import dev.fotogramia.core.designsystem.FotogramiaShapes
 import dev.fotogramia.core.designsystem.FotogramiaSpacing
 import dev.fotogramia.core.designsystem.TimeFormat
+import dev.fotogramia.core.designsystem.UxMemory
+import dev.fotogramia.core.designsystem.rememberUxMemory
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.storage.ProjectSummary
 import dev.fotogramia.core.storage.TemplateSummary
@@ -110,6 +113,16 @@ fun ProjectsRoute(
         onDeleteTemplate = viewModel::deleteTemplate,
         onMessageShown = viewModel::consumeMessage,
     )
+    // "Qué cambió": una vez, solo si la app se actualizó (en una instalación nueva no hay nada que comparar).
+    val context = LocalContext.current
+    val ux = rememberUxMemory()
+    var whatsNew by remember { mutableStateOf(ux.shouldShowWhatsNew(UxMemory.WHATS_NEW_VERSION, UxMemory.wasUpdated(context))) }
+    if (whatsNew) {
+        WhatsNewSheet(onDismiss = {
+            ux.markWhatsNewSeen(UxMemory.WHATS_NEW_VERSION)
+            whatsNew = false
+        })
+    }
 }
 
 /**

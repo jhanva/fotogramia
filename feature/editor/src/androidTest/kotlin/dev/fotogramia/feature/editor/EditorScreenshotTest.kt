@@ -76,7 +76,7 @@ class EditorScreenshotTest {
         ),
     )
 
-    private fun show(selected: String?, shown: Project = project) {
+    private fun show(selected: String?, shown: Project = project, hint: String? = null) {
         var state by mutableStateOf(
             EditorUiState(project = shown, selectedClipId = selected, canUndo = true, missingMediaIds = setOf("v", "a")),
         )
@@ -88,6 +88,7 @@ class EditorScreenshotTest {
                     thumbnails = ThumbnailCache(context), waveforms = WaveformCache(context),
                     onBack = {}, onExport = {}, onAddMedia = {}, onAddOverlay = {}, onAddAudio = {}, onRelink = {},
                     actions = noopActions(select = { state = state.copy(selectedClipId = it) }),
+                    hint = hint,
                 )
             }
         }
@@ -111,6 +112,13 @@ class EditorScreenshotTest {
     fun sinSeleccion() {
         show(null)
         capture("editor-sin-seleccion")
+    }
+
+    /** Pista de primer uso sobre la barra (Fase 6, bloque G). */
+    @Test
+    fun pistaInicial() {
+        show(null, hint = CLIP_HINT)
+        capture("editor-pista-inicial")
     }
 
     @Test

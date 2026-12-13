@@ -3,12 +3,12 @@ package dev.fotogramia.feature.projects
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -78,6 +78,13 @@ class ProjectsAccessibilityTest {
         rule.enableAccessibilityChecks()
         show()
         rule.onNodeWithText("Más formatos").performClick()
+        rule.onRoot().tryPerformAccessibilityChecks()
+    }
+
+    @Test
+    fun queCambioPasaLosChequeos() {
+        rule.enableAccessibilityChecks()
+        rule.setContent { FotogramiaRoot { WhatsNewContent(onDismiss = {}) } }
         rule.onRoot().tryPerformAccessibilityChecks()
     }
 

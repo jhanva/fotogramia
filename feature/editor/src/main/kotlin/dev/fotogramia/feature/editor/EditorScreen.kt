@@ -91,7 +91,9 @@ import dev.fotogramia.core.designsystem.FotogramiaIcons
 import dev.fotogramia.core.designsystem.FotogramiaSpacing
 import dev.fotogramia.core.designsystem.HapticEvent
 import dev.fotogramia.core.designsystem.TimeFormat
+import dev.fotogramia.core.designsystem.UxMemory
 import dev.fotogramia.core.designsystem.rememberHaptics
+import dev.fotogramia.core.designsystem.rememberUxMemory
 import dev.fotogramia.core.media.MediaIntelligence
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.media.WaveformCache
@@ -158,9 +160,19 @@ fun EditorRoute(
         if (uri != null && target != null) viewModel.relink(target, uri)
     }
 
+    // Pista de primer uso: se muestra hasta que se elige un clip o se cierra, una sola vez.
+    val ux = rememberUxMemory()
+    var hintSeen by remember { mutableStateOf(ux.seen(UxMemory.HINT_EDITOR_CLIP)) }
+    val markHint = {
+        ux.markSeen(UxMemory.HINT_EDITOR_CLIP)
+        hintSeen = true
+    }
+    LaunchedEffect(state.selectedClipId) { if (state.selectedClipId != null && !hintSeen) markHint() }
     EditorScreen(
         state = state,
         playback = playback,
+        hint = if (!hintSeen && state.hasClips) CLIP_HINT else null,
+        onHintDismiss = markHint,
         thumbnails = thumbnails,
         waveforms = waveforms,
         onBack = onBack,
@@ -306,6 +318,8 @@ fun EditorScreen(
     onAddAudio: () -> Unit,
     onRelink: (String) -> Unit,
     actions: EditorActions,
+    hint: String? = null,
+    onHintDismiss: () -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) {
@@ -448,6 +462,7 @@ fun EditorScreen(
                         } else {
                             Spacer(Modifier.height(TIMELINE_HEIGHT))
                         }
+                        if (hint != null && panel == EditorPanel.NONE && state.selectedClip == null) HintCard(hint, onHintDismiss)
                         EditorBottom(
                             state = state,
                             panel = panel,
@@ -1013,3 +1028,27 @@ private fun BusyBanner(task: BusyTask, modifier: Modifier, onCancel: () -> Unit)
 
 /** Cabezal en tiempo relativo de [clip], limitado a su duración (los keyframes usan esta base). */
 internal fun clipTimeOf(clip: Clip, positionUs: Long): Long = (positionUs - clip.timelineStartUs).coerceIn(0, clip.timelineDurationUs)
+
+internal const val CLIP_HINT = "Toca un clip para editarlo. Mantenlo pulsado para moverlo."
+
+/** Pista de primer uso sobre la barra: un solo mensaje, con X para cerrarla. */
+@Composable
+private fun HintCard(text: String, onDismiss: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(FotogramiaColors.Surface)
+            .padding(horizontal = FotogramiaSpacing.sm, vertical = FotogramiaSpacing.xs)
+            .clip(RoundedCornerShape(12.dp))
+            .background(FotogramiaColors.SurfaceRaised)
+            .padding(start = FotogramiaSpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(FotogramiaIcons.Info, contentDescription = null, tint = FotogramiaColors.Accent, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(FotogramiaSpacing.sm))
+        Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        IconButton(onClick = onDismiss) {
+            Icon(FotogramiaIcons.Close, contentDescription = "Cerrar pista", tint = FotogramiaColors.TextSecondary, modifier = Modifier.size(18.dp))
+        }
+    }
+}
