@@ -15,7 +15,9 @@ Registro entre sesiones. La entrada más reciente va arriba.
   `inicio-que-cambio`.
 - Medición del arrastre de la línea de tiempo (`ScrubbingFrameTest`): eventos táctiles reales sobre
   una actividad normal, `FrameMetrics` por cuadro, comparada con el código previo a la Fase 6
-  (`eee5357`). Resultado en `docs/PERFORMANCE.md`.
+  (`eee5357`): p50 de unos 14,5 ms en ambos y entre 10 y 16 % de cuadros sobre 16,7 ms, sin
+  diferencia fuera del ruido. Es una build debug: sirve para comparar, no como cifra absoluta.
+- Pruebas en el S23: editor 18 de 18 y proyectos 11 de 11, capturas sin diferencias.
 - Sin automatizar: Ajustes no tiene chequeos ATF; la app no tiene pruebas instrumentadas y
   agregarlas reinstalaría la app del teléfono. Accessibility Scanner no se instaló.
 

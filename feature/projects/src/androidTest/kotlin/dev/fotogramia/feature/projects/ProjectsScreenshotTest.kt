@@ -3,6 +3,7 @@ package dev.fotogramia.feature.projects
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -75,7 +76,7 @@ class ProjectsScreenshotTest {
     fun queCambio() {
         rule.setContent {
             FotogramiaRoot {
-                Box(Modifier.background(FotogramiaColors.Surface).padding(top = 24.dp)) { WhatsNewContent(onDismiss = {}) }
+                Box(Modifier.background(FotogramiaColors.Surface).safeDrawingPadding().padding(top = 24.dp)) { WhatsNewContent(onDismiss = {}) }
             }
         }
         Golden.check("inicio-que-cambio", rule.onRoot().captureToImage().asAndroidBitmap())

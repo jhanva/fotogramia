@@ -30,7 +30,7 @@ import dev.fotogramia.core.designsystem.FotogramiaSpacing
 
 /** Novedades del rediseño (ADR-0023): qué se movió y qué se siente distinto, sin funciones nuevas. */
 private val CHANGES = listOf(
-    Triple(FotogramiaIcons.Settings, "Ajustes aparte", "Modelos, equipo y licencias pasan a Ajustes, en el engranaje de Inicio."),
+    Triple(FotogramiaIcons.Settings, "Ajustes aparte", "Modelos, equipo y licencias pasan a Ajustes, arriba a la derecha en Inicio."),
     Triple(FotogramiaIcons.Export, "Exportar más claro", "Formatos primero; resolución, códec y calidad en Ajustes avanzados."),
     Triple(FotogramiaIcons.Layers, "Más espacio para editar", "Arrastra el divisor para ver todas las pistas. Los paneles ya no achican la vista previa."),
     Triple(FotogramiaIcons.Split, "Línea de tiempo precisa", "Los bordes encajan con una vibración y al recortar ves la duración."),

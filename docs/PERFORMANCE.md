@@ -24,6 +24,7 @@ Nada se declara cumplido sin medición. Cada fila indica dispositivo, fecha y c�
 | 2026-12-11 | S23 Ultra | Vista previa con recorte de persona, video vertical 1080x1920 a 30 fps | Antes (espera la máscara en cada cuadro): 18 a 23 cuadros/s. Ahora (segmentador en su hilo): 30 cuadros/s con 15 máscaras/s | `PersonPreviewFpsTest`, diagnóstico del efecto cada 2 s |
 | 2026-12-11 | S23 Ultra | Export de una foto de 16320x12240 (200 MP) a 1080x1920, 2 s | 1201 ms, sin agotar la memoria (Media3 reduce la imagen al decodificar) | `HugeImageExportTest` |
 | 2026-12-11 | S23 Ultra | Arranque en frío hasta la lista de proyectos, release, 10 iteraciones | Sin compilar: mediana 264 ms (230 a 282). Con perfil de referencia: mediana 247 ms (227 a 256) | `StartupBenchmark` (Macrobenchmark 1.5.0, `timeToInitialDisplayMs`), con traza de Perfetto por iteración |
+| 2026-12-12 | S23 Ultra | Arrastre de la línea de tiempo (30 clips, 3 pistas), debug, 120 Hz, 3 corridas | Fase 6: p50 14,3 a 14,8 ms, p90 17,1 a 17,6 ms, 12 a 16 % sobre 16,7 ms. Antes de la Fase 6 (`eee5357`): p50 14,2 a 14,5 ms, p90 16,8 a 17,2 ms, 10 a 14 % sobre 16,7 ms. Sin diferencia fuera del ruido entre corridas | `ScrubbingFrameTest` (`FrameMetrics.TOTAL_DURATION`, eventos reales cada 8 ms) |
 
 Aviso: las pruebas conectadas de `:benchmark` instalan la app real. Hasta el 2026-12-11 Gradle
 la desinstalaba al terminar y con ella se borraban los proyectos del teléfono;
