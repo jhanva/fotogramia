@@ -2,6 +2,13 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-14 - Versión 0.7.0
+
+- Versión 0.7.0 (código 7) con la separación de audio (#38): CHANGELOG y estado del README.
+- Publicación solo en el repositorio (etiqueta `v0.7.0`); no se generó AAB ni se firmó para una
+  tienda. La clave de subida sigue pendiente.
+- Verificación: la del PR #38 en el S23 (export 63 de 63, editor 18 de 18) y `gradlew build`.
+
 ## 2026-12-14 - Separar el audio de un video
 
 - "Separar audio" en los clips de video con sonido: el video queda mudo y su sonido pasa a un clip
