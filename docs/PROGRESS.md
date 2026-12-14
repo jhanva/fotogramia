@@ -14,10 +14,11 @@ Registro entre sesiones. La entrada más reciente va arriba.
 - "Quitar audio" silencia el clip con un toque ("Sin audio" lo devuelve) y el botón Audio acepta
   videos para usar solo su sonido. Las herramientas nuevas van al final del grupo de edición.
 - Pruebas: `AnchorsTest` (14) y `LayerCommandsTest` (20) en JVM, `EditorViewModelTest` (16) y
-  `gradlew build` correcto. `DetachAudioExportTest` (sincronía y nivel en el export) está escrita
-  y compila, pero no se ha ejecutado: no había dispositivo conectado.
-- Pendiente: ejecutar `:engine:export:connectedDebugAndroidTest` y
-  `:feature:editor:connectedDebugAndroidTest` en el S23 antes de integrar.
+  `gradlew build` correcto.
+- En el S23 por depuración inalámbrica: export 63 de 63, con `DetachAudioExportTest` 3 de 3 (el
+  sonido separado suena una vez y en su sitio, también tras borrar el clip anterior; borrado, el
+  video queda mudo); editor 18 de 18, capturas sin diferencias.
+- Sin automatizar: la marca del ancla en la línea de tiempo no tiene captura de referencia.
 
 ## 2026-12-13 - Versión 0.6.0
 

@@ -68,7 +68,7 @@ class DetachAudioExportTest {
             name = "detach",
             canvas = SyntheticMedia.canvas(),
             media = listOf(red, video),
-            tracks = listOf(Track("main", TrackKind.VIDEO, listOf(Clip("r", "r", 0, 0, 3_000_000), Clip("b", "tv", 3_000_000, 0, sourceUs)))),
+            tracks = listOf(Track("main", TrackKind.VIDEO, listOf(Clip("rc", "r", 0, 0, 3_000_000), Clip("b", "tv", 3_000_000, 0, sourceUs)))),
         )
         return EditHistory(project).execute(DetachAudio("b", "b-audio", "au"))
     }
@@ -103,7 +103,7 @@ class DetachAudioExportTest {
 
     @Test
     fun alBorrarElClipAnteriorElAudioSigueAlVideo() {
-        val output = export("ripple", detached().execute(EditCommand.Delete("r")).current)
+        val output = export("ripple", detached().execute(EditCommand.Delete("rc")).current)
         val silence = rms(output, 200_000, 1_800_000)
         val tone = rms(output, 2_200_000, 3_800_000)
         assertWithMessage("silencio=$silence tono=$tone").that(silence).isLessThan(0.02)
