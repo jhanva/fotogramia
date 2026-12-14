@@ -41,6 +41,7 @@ object ProjectSanity {
             if (clip.timelineStartUs > MAX_DURATION_US || clip.sourceStartUs > MAX_DURATION_US || clip.sourceDurationUs > MAX_DURATION_US) {
                 problems += "Tiempos fuera de rango en ${clip.id}"
             }
+            if (clip.anchor != null && clip.anchor.offsetUs !in -MAX_DURATION_US..MAX_DURATION_US) problems += "Ancla fuera de rango en ${clip.id}"
             if (clip.effects.any { it.resource.isNotEmpty() && !allowedUri(it.resource) }) problems += "Recurso no admitido en ${clip.id}"
         }
         return problems

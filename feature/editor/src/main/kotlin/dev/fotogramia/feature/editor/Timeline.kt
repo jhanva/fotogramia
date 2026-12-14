@@ -709,6 +709,7 @@ private fun DrawScope.drawLaneClip(
                 drawPath(Path().apply { moveTo(x1, top); lineTo(fx, top); lineTo(x1, top + height); close() }, fadeColor)
             }
         }
+        clip.anchor?.let { drawAnchorMark(it.offsetUs, maxOf(x0, 0f) + 4.dp.toPx(), top + 3.dp.toPx(), dim, textMeasurer) }
     }
     if (selected) {
         drawRoundRect(FotogramiaColors.Accent, rect.topLeft, rect.size, corner, style = Stroke(2.dp.toPx()))
@@ -718,6 +719,26 @@ private fun DrawScope.drawLaneClip(
         drawClipKeyframes(g, clip, top)
     }
 }
+
+/**
+ * Marca de un clip anclado a su video (ADR-0024): dos eslabones y, si se movió a mano, el desfase
+ * ("+0.5 s"), para que se vea cuándo no está en sincronía.
+ */
+private fun DrawScope.drawAnchorMark(offsetUs: Long, left: Float, top: Float, dim: Float, textMeasurer: TextMeasurer) {
+    val color = Color.White.copy(alpha = 0.9f * dim)
+    val link = Size(7.dp.toPx(), 4.dp.toPx())
+    val radius = CornerRadius(2.dp.toPx())
+    val stroke = Stroke(1.2.dp.toPx())
+    drawRoundRect(color, Offset(left, top), link, radius, style = stroke)
+    drawRoundRect(color, Offset(left + 4.dp.toPx(), top + 3.dp.toPx()), link, radius, style = stroke)
+    if (offsetUs == 0L) return
+    val label = anchorOffsetLabel(offsetUs)
+    val layout = textMeasurer.measure(label, TextStyle(fontFamily = InterFamily, fontFeatureSettings = TABULAR_FIGURES, color = color, fontSize = 9.sp), maxLines = 1)
+    drawText(layout, topLeft = Offset(left + 13.dp.toPx(), top - 1.dp.toPx()))
+}
+
+/** Desfase del ancla con signo y una décima de segundo. */
+internal fun anchorOffsetLabel(offsetUs: Long): String = String.format(Locale.ROOT, "%+.1f s", offsetUs / 1_000_000.0)
 
 private fun DrawScope.drawAddButton(rect: Rect) {
     if (rect.right < 0f || rect.left > size.width) return

@@ -147,7 +147,7 @@ sealed interface EditCommand {
 
     /**
      * Copia un clip justo después del original. En una pista libre la copia va tras el último
-     * clip de la pista para no solapar.
+     * clip de la pista para no solapar, y sin ancla para que no vuelva junto al original.
      */
     data class Duplicate(val clipId: String, val newClipId: String) : EditCommand {
         override val label = "Duplicar"
@@ -158,7 +158,7 @@ sealed interface EditCommand {
             return project.updateTrack(track.id) { clips ->
                 val index = clips.indexOfFirst { it.id == clipId }
                 val start = if (main) 0L else clips.maxOf { it.timelineEndUs }
-                val copy = clips[index].copy(id = newClipId, transitionIn = null, timelineStartUs = start)
+                val copy = clips[index].copy(id = newClipId, transitionIn = null, timelineStartUs = start, anchor = null)
                 clips.take(index + 1) + copy + clips.drop(index + 1)
             }
         }

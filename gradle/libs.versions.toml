@@ -2,8 +2,8 @@
 # Ninguna versión se declara fuera de este archivo.
 
 [versions]
-app-versionName = "0.6.0"
-app-versionCode = "6"
+app-versionName = "0.7.0"
+app-versionCode = "7"
 sdk-min = "29"
 sdk-target = "36"
 sdk-compile = "37"

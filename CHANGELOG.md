@@ -1,5 +1,22 @@
 # Cambios
 
+## 0.7.0 - 2026-12-14
+
+Separar el audio de un video (#38). Verificado en un Galaxy S23 Ultra con medios sintéticos:
+export 63 de 63 (el sonido separado medido en el archivo exportado) y editor 18 de 18 sin píxeles
+distintos; `gradlew build` correcto.
+
+- Separar audio: el video queda mudo y su sonido pasa a una pista de audio en el mismo instante,
+  con su velocidad, reversa, volumen y fundidos. Video y audio se editan, mueven y borran por
+  separado.
+- El audio separado queda anclado a su video: lo sigue al borrar, insertar, reordenar o recortar
+  clips de la pista principal. Si se mueve a mano conserva el desfase, que se ve en la línea de
+  tiempo, y Resincronizar lo quita.
+- Quitar audio: silencia un clip de video con un toque; otro toque devuelve el sonido.
+- El botón Audio también acepta videos y agrega solo su sonido.
+- Los proyectos pasan al formato 4. Los anteriores se abren sin cambios, pero las versiones
+  anteriores de la app no abren los proyectos guardados con esta.
+
 ## 0.6.0 - 2026-12-13
 
 Fase 6: experiencia de usuario, sin funciones nuevas. Verificado en un Galaxy S23 Ultra con medios
