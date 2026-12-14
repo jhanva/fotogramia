@@ -52,9 +52,7 @@ fun MixerPanel(
             MasterStrip(project.master, onMaster)
             return@Panel
         }
-        ChipRow {
-            MixerSection.entries.forEach { entry -> Chip(entry.label, section == entry) { section = entry } }
-        }
+        CategoryGroup(MixerSection.entries, section, { it.label }) { section = it }
         val mixer = track.mixer
         val commit = { next: TrackMixer -> onTrackMixer(track.id, next) }
         when (section) {
@@ -69,10 +67,10 @@ fun MixerPanel(
 
 @Composable
 private fun LevelSection(mixer: TrackMixer, commit: (TrackMixer) -> Unit) {
-    ValueSlider("Ganancia", mixer.gainDb, TrackMixer.MIN_GAIN_DB..TrackMixer.MAX_GAIN_DB, ::decibels) {
+    ValueSlider("Ganancia", mixer.gainDb, TrackMixer.MIN_GAIN_DB..TrackMixer.MAX_GAIN_DB, ::decibels, neutral = 0f) {
         commit(mixer.copy(gainDb = halfDb(it)))
     }
-    ValueSlider("Balance", mixer.pan, -1f..1f, ::balance) { commit(mixer.copy(pan = snapCenter(it))) }
+    ValueSlider("Balance", mixer.pan, -1f..1f, ::balance, neutral = 0f) { commit(mixer.copy(pan = snapCenter(it))) }
     ChipRow { Chip("Restablecer", mixer.gainDb == 0f && mixer.pan == 0f) { commit(mixer.copy(gainDb = 0f, pan = 0f)) } }
 }
 
@@ -84,12 +82,12 @@ private fun EqSection(mixer: TrackMixer, commit: (TrackMixer) -> Unit) {
         EQ_PRESETS.forEach { (label, preset) -> Chip(label, eq == preset) { set(preset) } }
     }
     val range = -Equalizer.MAX_DB..Equalizer.MAX_DB
-    ValueSlider("Graves", eq.lowDb, range, ::decibels) { set(eq.copy(lowDb = halfDb(it))) }
-    ValueSlider("Medios", eq.midDb, range, ::decibels) { set(eq.copy(midDb = halfDb(it))) }
+    ValueSlider("Graves", eq.lowDb, range, ::decibels, neutral = 0f) { set(eq.copy(lowDb = halfDb(it))) }
+    ValueSlider("Medios", eq.midDb, range, ::decibels, neutral = 0f) { set(eq.copy(midDb = halfDb(it))) }
     ValueSlider("Frecuencia", eq.midHz, Equalizer.MIN_MID_HZ..Equalizer.MAX_MID_HZ, ::hertz) {
         set(eq.copy(midHz = (it / 50f).roundToInt() * 50f))
     }
-    ValueSlider("Agudos", eq.highDb, range, ::decibels) { set(eq.copy(highDb = halfDb(it))) }
+    ValueSlider("Agudos", eq.highDb, range, ::decibels, neutral = 0f) { set(eq.copy(highDb = halfDb(it))) }
 }
 
 @Composable
@@ -137,7 +135,7 @@ private fun DuckingSection(project: Project, track: Track, tracks: List<Track>, 
 
 @Composable
 private fun MasterStrip(master: MasterBus, onMaster: (MasterBus) -> Unit) {
-    ValueSlider("Ganancia", master.gainDb, -24f..12f, ::decibels) { onMaster(master.copy(gainDb = halfDb(it))) }
+    ValueSlider("Ganancia", master.gainDb, -24f..12f, ::decibels, neutral = 0f) { onMaster(master.copy(gainDb = halfDb(it))) }
     ChipRow {
         Chip("Limitador", master.limiter) { onMaster(master.copy(limiter = !master.limiter)) }
     }

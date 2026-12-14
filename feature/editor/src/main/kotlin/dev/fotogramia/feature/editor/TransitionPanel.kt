@@ -1,17 +1,17 @@
 package dev.fotogramia.feature.editor
 
-import androidx.compose.material3.minimumInteractiveComponentSize
+import android.graphics.Bitmap
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,16 +20,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -44,16 +42,18 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.fotogramia.core.designsystem.FotogramiaColors
 import dev.fotogramia.core.designsystem.FotogramiaIcons
 import dev.fotogramia.core.designsystem.FotogramiaShapes
 import dev.fotogramia.core.designsystem.FotogramiaSpacing
+import dev.fotogramia.core.designsystem.HapticEvent
+import dev.fotogramia.core.designsystem.rememberHaptics
 import dev.fotogramia.engine.model.Transition
 import dev.fotogramia.engine.model.TransitionCategory
 import dev.fotogramia.engine.model.TransitionType
@@ -77,6 +77,7 @@ fun TransitionPanel(
     onApplyToAll: (TransitionType?, Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptics = rememberHaptics()
     var type by remember(current) { mutableStateOf(current?.type) }
     val upper = maxDurationUs ?: EditorViewModel.DEFAULT_TRANSITION_US
     var durationUs by remember(current, upper) {
@@ -86,7 +87,11 @@ fun TransitionPanel(
         Row(Modifier.fillMaxWidth().padding(horizontal = FotogramiaSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onCancel) { Icon(FotogramiaIcons.Close, contentDescription = "Cancelar") }
             Text("Transición", style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-            IconButton(onClick = { onConfirm(type, durationUs) }, enabled = maxDurationUs != null || type == null) {
+            // La acción global va junto al check y no al fondo del panel.
+            TextButton(onClick = { haptics.perform(HapticEvent.Confirm); onApplyToAll(type, durationUs) }) {
+                Text(if (type == null) "Quitar en todos" else "Aplicar a todos")
+            }
+            IconButton(onClick = { haptics.perform(HapticEvent.Confirm); onConfirm(type, durationUs) }, enabled = maxDurationUs != null || type == null) {
                 Icon(FotogramiaIcons.Check, contentDescription = "Aplicar", tint = FotogramiaColors.Accent)
             }
         }
@@ -119,34 +124,13 @@ fun TransitionPanel(
                 modifier = Modifier.padding(horizontal = FotogramiaSpacing.lg, vertical = FotogramiaSpacing.sm),
             )
         } else if (type != null) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = FotogramiaSpacing.lg),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Duración", style = MaterialTheme.typography.labelMedium, color = FotogramiaColors.TextSecondary)
-                Slider(
-                    value = durationUs.toFloat(),
-                    onValueChange = { durationUs = (it / 50_000f).roundToLong() * 50_000 },
-                    valueRange = MIN_PANEL_DURATION_US.toFloat()..maxDurationUs.coerceAtLeast(MIN_PANEL_DURATION_US + 1).toFloat(),
-                    colors = SliderDefaults.colors(
-                        thumbColor = FotogramiaColors.Accent,
-                        activeTrackColor = FotogramiaColors.Accent,
-                        inactiveTrackColor = FotogramiaColors.SurfaceRaised,
-                        activeTickColor = Color.Transparent,
-                        inactiveTickColor = Color.Transparent,
-                    ),
-                    modifier = Modifier.weight(1f).padding(horizontal = FotogramiaSpacing.sm),
-                )
-                Text(
-                    String.format(Locale.ROOT, "%.2f s", durationUs / 1_000_000.0),
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.width(52.dp),
-                    textAlign = TextAlign.End,
-                )
-            }
-        }
-        TextButton(onClick = { onApplyToAll(type, durationUs) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text(if (type == null) "Quitar en todos" else "Aplicar a todos")
+            ValueSlider(
+                label = "Duración",
+                value = durationUs.toFloat(),
+                range = MIN_PANEL_DURATION_US.toFloat()..maxDurationUs.coerceAtLeast(MIN_PANEL_DURATION_US + 1).toFloat(),
+                format = { String.format(Locale.ROOT, "%.2f s", it / 1_000_000.0) },
+                neutral = EditorViewModel.DEFAULT_TRANSITION_US.toFloat().takeIf { it <= maxDurationUs },
+            ) { durationUs = (it / 50_000f).roundToLong() * 50_000 }
         }
     }
 }

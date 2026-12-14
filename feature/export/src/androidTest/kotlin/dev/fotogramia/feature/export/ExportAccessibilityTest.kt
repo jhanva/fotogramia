@@ -51,12 +51,15 @@ class ExportAccessibilityTest {
                     onKeepHdr = { state = state.copy(keepHdr = it) },
                     onAudioOnly = { state = state.copy(audioOnly = it) },
                     onPreset = { state = state.copy(preset = it, quality = ExportQuality.HIGH) },
-                    onStart = {}, onCancel = {}, onShare = {}, onOpen = {}, onDone = {},
+                    onStart = {}, onCancel = {}, onRetryCompatible = {}, onShare = {}, onOpen = {}, onDone = {},
                 )
             }
         }
         rule.onRoot().tryPerformAccessibilityChecks()
         rule.onNodeWithText("Horizontal 1080p").performClick()
+        rule.onRoot().tryPerformAccessibilityChecks()
+        rule.onNodeWithText("Ajustes avanzados").performClick()
+        rule.waitForIdle()
         rule.onRoot().tryPerformAccessibilityChecks()
         rule.onNodeWithText("Solo audio").performClick()
         rule.onRoot().tryPerformAccessibilityChecks()
@@ -76,7 +79,7 @@ class ExportAccessibilityTest {
                 ExportScreen(
                     state = state, otherExportRunning = false, onBack = {},
                     onSelectCodec = {}, onSelectResolution = {}, onSelectQuality = {}, onKeepHdr = {},
-                    onAudioOnly = {}, onPreset = {}, onStart = {}, onCancel = {}, onShare = {}, onOpen = {}, onDone = {},
+                    onAudioOnly = {}, onPreset = {}, onStart = {}, onCancel = {}, onRetryCompatible = {}, onShare = {}, onOpen = {}, onDone = {},
                 )
             }
         }
@@ -101,7 +104,7 @@ class ExportAccessibilityTest {
                             codecs = listOf(VideoCodec.H264, VideoCodec.HEVC), resolutions = listOf(720, 1080), shortSide = 1080,
                         ),
                         otherExportRunning = false, onBack = {}, onSelectCodec = {}, onSelectResolution = {}, onSelectQuality = {},
-                        onKeepHdr = {}, onAudioOnly = {}, onPreset = {}, onStart = {}, onCancel = {}, onShare = {}, onOpen = {}, onDone = {},
+                        onKeepHdr = {}, onAudioOnly = {}, onPreset = {}, onStart = {}, onCancel = {}, onRetryCompatible = {}, onShare = {}, onOpen = {}, onDone = {},
                     )
                 }
             }

@@ -88,6 +88,36 @@ object ExportPlanning {
         return "El lienzo es ${aspectLabel(width, height)} y este formato es ${preset.aspectWidth}:${preset.aspectHeight}: cámbialo en Lienzo para que no queden bandas"
     }
 
+    /** Lado corto de la opción segura tras un fallo: 1080p en H.264 SDR, o la mayor por debajo. */
+    const val SAFE_SHORT_SIDE = 1080
+
+    /**
+     * Ajuste más compatible al que pasar tras un fallo: H.264 sin HDR a 1080p o la mayor resolución
+     * por debajo de [h264Sides]. `null` si ya se exportaba así (o más ligero), si era solo audio o si
+     * no hay resoluciones H.264; [canvasShortSide] es el lado corto cuando la resolución es la del
+     * lienzo.
+     */
+    fun safeFallback(settings: ExportSettings, canvasShortSide: Int, h264Sides: List<Int>): Int? {
+        if (settings.audioOnly) return null
+        val side = h264Sides.lastOrNull { it <= SAFE_SHORT_SIDE } ?: return null
+        val current = settings.shortSide ?: canvasShortSide
+        val heavier = settings.videoCodec != VideoCodec.H264 || settings.keepHdr || current > side
+        return side.takeIf { heavier }
+    }
+
+    /**
+     * Una línea con lo que saldrá, en el orden en que se lee una ficha técnica: resolución, códec,
+     * cuadros por segundo y calidad, más HDR si se conserva.
+     */
+    fun settingsLine(settings: ExportSettings, canvasShortSide: Int, frameRate: Double): String {
+        if (settings.audioOnly) return "M4A · AAC estéreo"
+        val side = settings.shortSide ?: canvasShortSide
+        val codec = if (settings.videoCodec == VideoCodec.H264) "H.264" else "HEVC"
+        val fps = String.format(Locale.ROOT, if (frameRate % 1.0 == 0.0) "%.0f" else "%.2f", frameRate)
+        val hdr = if (settings.keepHdr) " · HDR" else ""
+        return "${resolutionLabel(side)} · $codec · $fps fps · Calidad ${settings.quality.label.lowercase(Locale.ROOT)}$hdr"
+    }
+
     /** Proporción reducida, por ejemplo 1080x1920 da "9:16". */
     fun aspectLabel(width: Int, height: Int): String {
         tailrec fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)

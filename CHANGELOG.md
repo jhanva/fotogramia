@@ -1,5 +1,35 @@
 # Cambios
 
+## 0.6.0 - 2026-12-13
+
+Fase 6: experiencia de usuario, sin funciones nuevas. Verificado en un Galaxy S23 Ultra con medios
+sintéticos bloque por bloque: pruebas de editor, inicio y export (capturas, accesibilidad y
+deslizadores) sin fallos ni píxeles distintos, `gradlew build` correcto y arrastre de la línea de
+tiempo sin pérdida de rendimiento frente a la 0.5.0.
+
+- Fuente Inter 4.1 (SIL OFL 1.1) en toda la interfaz, con cifras tabulares para que los tiempos no
+  se muevan al reproducir; escala tipográfica completa y esquinas más redondeadas.
+- Movimiento con muelles: los paneles y barras del editor suben al abrirse y las pantallas se
+  deslizan al navegar.
+- Vibraciones con significado: al aplicar un panel o una transición, al pasar un deslizador por su
+  valor neutro y al terminar o fallar una exportación.
+- Inicio más limpio: un toque en un formato crea el proyecto, los recientes se ven en tarjetas con
+  portada y fecha relativa, y el estado vacío explica cómo empezar.
+- Nueva pantalla de Ajustes con Modelos de IA, Capacidades del dispositivo (con un resumen de lo que
+  exporta el teléfono), Licencias y versión.
+- Export más claro: formatos rápidos en tarjetas, el resultado en una línea, los ajustes técnicos
+  plegados, progreso ondulado y, si algo falla, una explicación y un reintento con ajustes
+  compatibles.
+- Editor con cromo más limpio: lectura del formato junto a Exportar, fila de reproducción con el
+  tiempo grande y deshacer y rehacer agrupados, y un divisor para ampliar la línea de tiempo cuando
+  hay muchas pistas.
+- Línea de tiempo más precisa: asas más fáciles de tocar, encaje magnético con vibración, duración
+  visible al recortar, clips que se levantan al moverlos y marcas por cuadro con zoom profundo.
+- Barras con orden fijo y la etiqueta del clip seleccionado; categorías de los paneles como botones
+  unidos; deslizadores con arrastre relativo, pasos finos y doble toque para restablecer; los paneles
+  ya no achican la vista previa.
+- Una pista breve la primera vez que se abre el editor y una hoja "Qué cambió" tras actualizar.
+
 ## 0.5.0 - 2026-12-11
 
 Fase 5: producción. Verificado en un Galaxy S23 Ultra con medios sintéticos: suite instrumentada

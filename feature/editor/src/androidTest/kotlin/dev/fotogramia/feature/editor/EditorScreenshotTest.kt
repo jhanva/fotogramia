@@ -3,13 +3,17 @@ package dev.fotogramia.feature.editor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.fotogramia.core.designsystem.FotogramiaRoot
@@ -63,9 +67,18 @@ class EditorScreenshotTest {
         ),
     )
 
-    private fun show(selected: String?) {
+    /** Cinco pistas libres: no caben en compacto y aparece el divisor. */
+    private val crowded = project.copy(
+        tracks = project.tracks + listOf(
+            Track("txt2", TrackKind.TEXT, listOf(Clip("t2", "", 3_000_000, 0, 2_000_000, text = TextSpec("Fin")))),
+            Track("music2", TrackKind.AUDIO, listOf(Clip("m2", "a", 2_000_000, 0, 3_000_000))),
+            Track("txt3", TrackKind.TEXT, listOf(Clip("t3", "", 0, 0, 1_000_000, text = TextSpec("Inicio")))),
+        ),
+    )
+
+    private fun show(selected: String?, shown: Project = project, hint: String? = null) {
         var state by mutableStateOf(
-            EditorUiState(project = project, selectedClipId = selected, canUndo = true, missingMediaIds = setOf("v", "a")),
+            EditorUiState(project = shown, selectedClipId = selected, canUndo = true, missingMediaIds = setOf("v", "a")),
         )
         val playback = mutableStateOf(PlaybackState(positionUs = 1_500_000, durationUs = 6_000_000, isReady = true))
         rule.setContent {
@@ -75,6 +88,7 @@ class EditorScreenshotTest {
                     thumbnails = ThumbnailCache(context), waveforms = WaveformCache(context),
                     onBack = {}, onExport = {}, onAddMedia = {}, onAddOverlay = {}, onAddAudio = {}, onRelink = {},
                     actions = noopActions(select = { state = state.copy(selectedClipId = it) }),
+                    hint = hint,
                 )
             }
         }
@@ -100,6 +114,13 @@ class EditorScreenshotTest {
         capture("editor-sin-seleccion")
     }
 
+    /** Pista de primer uso sobre la barra (Fase 6, bloque G). */
+    @Test
+    fun pistaInicial() {
+        show(null, hint = CLIP_HINT)
+        capture("editor-pista-inicial")
+    }
+
     @Test
     fun clipSeleccionado() {
         show("c2")
@@ -110,6 +131,28 @@ class EditorScreenshotTest {
     fun textoSeleccionado() {
         show("t1")
         capture("editor-texto")
+    }
+
+    /** Recorte a medio arrastre: el borde final del texto se alarga y la lectura muestra la duración. */
+    @Test
+    fun recorteEnCurso() {
+        show("t1")
+        rule.onNodeWithContentDescription("Línea de tiempo").performTouchInput {
+            // El texto termina a 3 s; el cabezal está en 1,5 s y la escala inicial es de 60 dp por segundo.
+            val edge = Offset(centerX + 90.dp.toPx(), 139.dp.toPx())
+            down(edge)
+            moveTo(edge + Offset(30.dp.toPx(), 0f))
+            moveTo(edge + Offset(60.dp.toPx(), 0f))
+        }
+        capture("editor-recorte")
+    }
+
+    @Test
+    fun muchasPistas() {
+        show(null, crowded)
+        capture("editor-pistas-compacto")
+        rule.onNodeWithContentDescription("Divisor entre vista previa y línea de tiempo").performClick()
+        capture("editor-pistas-ampliado")
     }
 
     @Test

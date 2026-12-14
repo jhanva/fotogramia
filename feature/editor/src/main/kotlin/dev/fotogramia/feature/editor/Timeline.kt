@@ -18,10 +18,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import dev.fotogramia.core.designsystem.TimeFormat
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -29,6 +25,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -43,39 +41,57 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.fotogramia.core.designsystem.FotogramiaColors
+import dev.fotogramia.core.designsystem.HapticEvent
+import dev.fotogramia.core.designsystem.InterFamily
+import dev.fotogramia.core.designsystem.TABULAR_FIGURES
+import dev.fotogramia.core.designsystem.TimeFormat
+import dev.fotogramia.core.designsystem.rememberHaptics
 import dev.fotogramia.core.media.ThumbnailCache
+import dev.fotogramia.core.media.WaveformCache
 import dev.fotogramia.engine.model.Clip
+import dev.fotogramia.engine.model.GainEnvelope
 import dev.fotogramia.engine.model.MediaRef
 import dev.fotogramia.engine.model.Project
 import dev.fotogramia.engine.model.Track
 import dev.fotogramia.engine.model.TrackKind
-import dev.fotogramia.core.media.WaveformCache
-import dev.fotogramia.engine.model.GainEnvelope
-import androidx.compose.ui.unit.Dp
 import dev.fotogramia.engine.model.edit.EditCommand
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
-import java.util.Locale
-import kotlin.math.roundToInt
 
-private data class TrimDraft(val clipId: String, val sourceStartUs: Long, val sourceDurationUs: Long, val timelineStartUs: Long? = null)
+private data class TrimDraft(
+    val clipId: String,
+    val sourceStartUs: Long,
+    val sourceDurationUs: Long,
+    val timelineStartUs: Long? = null,
+    // Borde que se arrastra, para la lectura flotante.
+    val edge: TrimEdge? = null,
+)
 private data class MoveDraft(val clipId: String, val x: Float)
 
 /** Arrastre de un clip libre: nuevo inicio y carril de destino. */
 private data class FreeMoveDraft(val clipId: String, val startUs: Long, val laneIndex: Int)
 
-private enum class Pending { TAP, SCRUB, ZOOM, MOVE }
+private enum class Pending { TAP, SCRUB, ZOOM, MOVE, VERTICAL }
 
 private val RULER_HEIGHT = 22.dp
+private val MIN_FRAME_TICK_GAP = 6.dp
 private val TRACK_TOP = 40.dp
 private val TRACK_HEIGHT = 72.dp
 private val HANDLE_WIDTH = 16.dp
+
+// Mitad del área táctil de 48 dp de cada asa: hacia fuera del clip y hacia dentro.
+private val HANDLE_TOUCH_HALF = 24.dp
 private val LANES_TOP = 122.dp
 private val LANE_HEIGHT = 34.dp
 private val LANE_GAP = 6.dp
@@ -118,6 +134,7 @@ fun Timeline(
     onMoveInTime: (clipId: String, startUs: Long, toTrackId: String?) -> Unit,
     onAddMedia: () -> Unit,
     onTransitionTap: (clipId: String) -> Unit,
+    verticalScroll: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -135,6 +152,7 @@ fun Timeline(
     val textMeasurer = rememberTextMeasurer()
     val touchSlop = LocalViewConfiguration.current.touchSlop
     val longPressMs = LocalViewConfiguration.current.longPressTimeoutMillis
+    val haptics = rememberHaptics()
 
     // Proyecto mostrado: durante un recorte se ve el resultado antes de confirmarlo.
     val draft = trimDraft
@@ -148,6 +166,7 @@ fun Timeline(
     val latestTrack by rememberUpdatedState(track)
     val latestLayers by rememberUpdatedState(layers)
     val latestSelected by rememberUpdatedState(selectedClipId)
+    val latestVerticalScroll by rememberUpdatedState(verticalScroll)
     val height = timelineHeight(layers.size)
 
     BoxWithConstraints(modifier.fillMaxWidth().height(height)) {
@@ -155,6 +174,9 @@ fun Timeline(
         val trackTopPx = with(density) { TRACK_TOP.toPx() }
         val trackHeightPx = with(density) { TRACK_HEIGHT.toPx() }
         val handlePx = with(density) { HANDLE_WIDTH.toPx() }
+        val handleOutPx = with(density) { HANDLE_TOUCH_HALF.toPx() }
+        val handleInPx = handleOutPx
+        val snapPx = with(density) { TimelineSnap.THRESHOLD_DP.dp.toPx() }
         val thumbHeightPx = trackHeightPx.roundToInt()
         val lanesTopPx = with(density) { LANES_TOP.toPx() }
         val laneHeightPx = with(density) { LANE_HEIGHT.toPx() }
@@ -245,9 +267,11 @@ fun Timeline(
                         val edge = selected?.takeIf { onTrack }?.let { clip ->
                             val start = g.xOf(clip.timelineStartUs)
                             val end = g.xOf(clip.timelineEndUs)
+                            // Área táctil de 48 dp por asa (hacia dentro, sin pasar de un tercio del clip).
+                            val inward = minOf(handleInPx, (end - start) / 3)
                             when {
-                                down.position.x in (start - handlePx)..(start + handlePx / 2) -> TrimEdge.START
-                                down.position.x in (end - handlePx / 2)..(end + handlePx) -> TrimEdge.END
+                                down.position.x in (start - handleOutPx)..(start + inward) -> TrimEdge.START
+                                down.position.x in (end - inward)..(end + handleOutPx) -> TrimEdge.END
                                 else -> null
                             }
                         }
@@ -255,16 +279,25 @@ fun Timeline(
                             val media = latestProject.mediaById(selected.mediaId)
                             if (media == null && selected.text == null) return@awaitEachGesture
                             down.consume()
+                            val edgeUs = if (edge == TrimEdge.START) selected.timelineStartUs else selected.timelineEndUs
+                            val targets = TimelineSnap.targets(latestProject, selected.id, g.positionUs, g.timeAt(0f)..g.timeAt(widthPx))
+                            val threshold = g.durationOf(snapPx)
+                            var snappedTo: Long? = null
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                val delta = g.durationOf(change.position.x - down.position.x)
+                                val raw = g.durationOf(change.position.x - down.position.x)
+                                // El borde se pega al cabezal o a otro borde visible cercano.
+                                val snap = TimelineSnap.snap(edgeUs + raw, targets, threshold)
+                                if (snap != null && snap != snappedTo) haptics.perform(HapticEvent.Snap)
+                                snappedTo = snap
+                                val delta = snap?.let { it - edgeUs } ?: raw
                                 trimDraft = if (hitLane == null && media != null) {
                                     val (start, duration) = trimmedRange(selected, media, edge, delta)
-                                    TrimDraft(selected.id, start, duration)
+                                    TrimDraft(selected.id, start, duration, edge = edge)
                                 } else {
                                     val range = freeTrimmedRange(selected, media, edge, delta)
-                                    TrimDraft(selected.id, range.sourceStartUs, range.sourceDurationUs, range.timelineStartUs)
+                                    TrimDraft(selected.id, range.sourceStartUs, range.sourceDurationUs, range.timelineStartUs, edge)
                                 }
                                 change.consume()
                                 if (!change.pressed) break
@@ -285,7 +318,11 @@ fun Timeline(
                                 if (event.changes.count { it.pressed } >= 2) return@withTimeoutOrNull Pending.ZOOM
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull Pending.TAP
                                 if (!change.pressed) return@withTimeoutOrNull Pending.TAP
-                                if ((change.position - down.position).getDistance() > touchSlop) return@withTimeoutOrNull Pending.SCRUB
+                                val drift = change.position - down.position
+                                if (drift.getDistance() > touchSlop) {
+                                    // Con la zona desplazable, un arrastre vertical se deja al contenedor.
+                                    return@withTimeoutOrNull if (latestVerticalScroll && abs(drift.y) > abs(drift.x)) Pending.VERTICAL else Pending.SCRUB
+                                }
                             }
                         } ?: if (clipUnder != null) Pending.MOVE else Pending.SCRUB
 
@@ -332,6 +369,7 @@ fun Timeline(
                                 onScrub(last, true)
                                 scrubUs = null
                             }
+                            Pending.VERTICAL -> Unit
                             Pending.ZOOM -> {
                                 var previousSpan = 0f
                                 while (true) {
@@ -354,11 +392,20 @@ fun Timeline(
                                 onSelect(moving.id)
                                 var target: Int = laneIndex
                                 var startUs = moving.timelineStartUs
+                                haptics.perform(HapticEvent.Lift)
+                                val targets = TimelineSnap.targets(latestProject, moving.id, g.positionUs, g.timeAt(0f)..g.timeAt(widthPx))
+                                val threshold = g.durationOf(snapPx)
+                                var snappedTo: Long? = null
                                 freeMove = FreeMoveDraft(moving.id, startUs, target)
                                 while (true) {
                                     val event = awaitPointerEvent()
                                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    startUs = (moving.timelineStartUs + g.durationOf(change.position.x - down.position.x)).coerceAtLeast(0)
+                                    val raw = (moving.timelineStartUs + g.durationOf(change.position.x - down.position.x)).coerceAtLeast(0)
+                                    // El inicio o el final se pegan al cabezal o a un borde visible cercano.
+                                    val snap = TimelineSnap.snapRange(raw, moving.timelineDurationUs, targets, threshold)
+                                    if (snap != null && snap.second != snappedTo) haptics.perform(HapticEvent.Snap)
+                                    snappedTo = snap?.second
+                                    startUs = snap?.first ?: raw
                                     // Solo se cambia a carriles del mismo tipo.
                                     target = laneAt(change.position.y)?.takeIf { latestLayers[it].kind == hitLane.kind } ?: target
                                     freeMove = FreeMoveDraft(moving.id, startUs, target)
@@ -371,6 +418,7 @@ fun Timeline(
                             } else {
                                 val moving = clipUnder ?: return@awaitEachGesture
                                 onSelect(moving.id)
+                                haptics.perform(HapticEvent.Lift)
                                 moveDraft = MoveDraft(moving.id, down.position.x)
                                 var lastX = down.position.x
                                 while (true) {
@@ -390,7 +438,7 @@ fun Timeline(
                 },
         ) {
             val g = TimelineGeometry(size.width, with(density) { dpPerSecond.dp.toPx() }, position())
-            drawRuler(g, textMeasurer, project.durationUs)
+            drawRuler(g, textMeasurer, project.durationUs, project.canvas.frameDurationUs)
             val moving = moveDraft
             // El clip seleccionado se dibuja al final para que sus asas queden encima de los vecinos.
             for (clip in shownTrack.clips.sortedBy { it.id == selectedClipId }) {
@@ -423,12 +471,9 @@ fun Timeline(
             if (moving != null) {
                 shownTrack.clips.firstOrNull { it.id == moving.clipId }?.let { clip ->
                     val width = (g.xOf(clip.timelineEndUs) - g.xOf(clip.timelineStartUs)).coerceAtMost(size.width / 3)
-                    drawRoundRect(
-                        color = FotogramiaColors.Accent.copy(alpha = 0.85f),
-                        topLeft = Offset(moving.x - width / 2, trackTopPx - 6.dp.toPx()),
-                        size = Size(width, trackHeightPx),
-                        cornerRadius = CornerRadius(6.dp.toPx()),
-                    )
+                    val lifted = liftRect(Rect(Offset(moving.x - width / 2, trackTopPx - 6.dp.toPx()), Size(width, trackHeightPx)), true)
+                    drawLiftShadow(lifted, CornerRadius(6.dp.toPx()))
+                    drawRoundRect(FotogramiaColors.Accent.copy(alpha = 0.85f), lifted.topLeft, lifted.size, CornerRadius(6.dp.toPx()))
                     val target = dropIndex(shownTrack.clips, clip.id, g.timeAt(moving.x))
                     val others = shownTrack.clips.filter { it.id != clip.id }
                     val markerUs = when {
@@ -440,9 +485,16 @@ fun Timeline(
                     drawLine(FotogramiaColors.Accent, Offset(mx, trackTopPx - 4.dp.toPx()), Offset(mx, trackTopPx + trackHeightPx + 4.dp.toPx()), 3.dp.toPx())
                 }
             }
+            trimDraft?.edge?.let { edge ->
+                val clip = (shownLayers + shownTrack).flatMap { it.clips }.firstOrNull { it.id == trimDraft?.clipId }
+                if (clip != null) {
+                    val x = g.xOf(if (edge == TrimEdge.START) clip.timelineStartUs else clip.timelineEndUs)
+                    drawTrimReadout(TimeFormat.precise(clip.timelineDurationUs), x, textMeasurer)
+                }
+            }
             // Cabezal con la píldora de tiempo exacto.
             val cx = g.centerX
-            val pill = textMeasurer.measure(TimeFormat.precise(g.positionUs), TextStyle(color = FotogramiaColors.OnAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
+            val pill = textMeasurer.measure(TimeFormat.precise(g.positionUs), TextStyle(fontFamily = InterFamily, fontFeatureSettings = TABULAR_FIGURES, color = FotogramiaColors.OnAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
             val pillW = pill.size.width + 12.dp.toPx()
             val pillH = pill.size.height + 2.dp.toPx()
             drawLine(Color.White, Offset(cx, pillH), Offset(cx, size.height), 2.dp.toPx())
@@ -464,12 +516,23 @@ private val TICK_STEPS_US = longArrayOf(
     30_000_000, 60_000_000, 120_000_000, 300_000_000, 600_000_000,
 )
 
-private fun DrawScope.drawRuler(g: TimelineGeometry, textMeasurer: TextMeasurer, durationUs: Long) {
+private fun DrawScope.drawRuler(g: TimelineGeometry, textMeasurer: TextMeasurer, durationUs: Long, frameUs: Long) {
+    // Con zoom profundo, una marca corta por cuadro para recortar con precisión.
+    val frameGap = g.xOf(frameUs) - g.xOf(0)
+    if (frameUs > 0 && frameGap >= MIN_FRAME_TICK_GAP.toPx()) {
+        var frame = g.timeAt(0f).coerceAtLeast(0) / frameUs
+        val lastFrame = minOf(g.timeAt(size.width), durationUs) / frameUs
+        while (frame <= lastFrame) {
+            val x = g.xOf(frame * frameUs)
+            drawLine(FotogramiaColors.Outline.copy(alpha = 0.6f), Offset(x, 19.dp.toPx()), Offset(x, RULER_HEIGHT.toPx()), 1.dp.toPx())
+            frame++
+        }
+    }
     val minLabelPx = 72.dp.toPx()
     val step = TICK_STEPS_US.firstOrNull { g.xOf(it) - g.xOf(0) >= minLabelPx } ?: TICK_STEPS_US.last()
     val firstUs = (g.timeAt(0f).coerceAtLeast(0) / step) * step
     val endUs = minOf(g.timeAt(size.width), durationUs + step)
-    val style = TextStyle(color = FotogramiaColors.TextSecondary, fontSize = 10.sp)
+    val style = TextStyle(fontFamily = InterFamily, fontFeatureSettings = TABULAR_FIGURES, color = FotogramiaColors.TextSecondary, fontSize = 10.sp)
     var t = firstUs
     while (t <= endUs) {
         val x = g.xOf(t)
@@ -533,7 +596,7 @@ private fun DrawScope.drawClip(
             drawRect(FotogramiaColors.Accent.copy(alpha = 0.35f), Offset(x0, top), Size(tx - x0, height))
         }
         val label = if (missing) "Falta el medio" else clipLabel(clip)
-        val layout = textMeasurer.measure(label, TextStyle(color = Color.White, fontSize = 10.sp))
+        val layout = textMeasurer.measure(label, TextStyle(fontFamily = InterFamily, fontFeatureSettings = TABULAR_FIGURES, color = Color.White, fontSize = 10.sp))
         if (layout.size.width + 8.dp.toPx() < x1 - x0) {
             drawRect(Color.Black.copy(alpha = 0.55f), Offset(x0 + 4.dp.toPx(), top + height - layout.size.height - 6.dp.toPx()), Size(layout.size.width + 6.dp.toPx(), layout.size.height + 2.dp.toPx()))
             drawText(layout, topLeft = Offset(x0 + 7.dp.toPx(), top + height - layout.size.height - 5.dp.toPx()))
@@ -585,14 +648,15 @@ private fun DrawScope.drawLaneClip(
 ) {
     val x0 = g.xOf(clip.timelineStartUs)
     val x1 = g.xOf(clip.timelineEndUs)
-    val dim = if (track.hidden || track.muted || dragging) 0.45f else 1f
+    val dim = if (track.hidden || track.muted) 0.45f else 1f
     val base = when (track.kind) {
         TrackKind.VIDEO -> FotogramiaColors.TrackVideo
         TrackKind.TEXT -> FotogramiaColors.TrackText
         TrackKind.AUDIO -> FotogramiaColors.TrackAudio
     }
     val corner = CornerRadius(5.dp.toPx())
-    val rect = Rect(x0 + 1.dp.toPx(), top, x1 - 1.dp.toPx(), top + height)
+    val rect = liftRect(Rect(x0 + 1.dp.toPx(), top, x1 - 1.dp.toPx(), top + height), dragging)
+    if (dragging) drawLiftShadow(rect, corner)
     val shape = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(rect, corner)) }
     clipPath(shape) {
         drawRect((if (missing) FotogramiaColors.Negative else base).copy(alpha = 0.85f * dim), rect.topLeft, rect.size)
@@ -631,7 +695,7 @@ private fun DrawScope.drawLaneClip(
             track.kind == TrackKind.AUDIO -> "Audio"
             else -> clipLabel(clip)
         }
-        val layout = textMeasurer.measure(label, TextStyle(color = Color.White, fontSize = 10.sp), maxLines = 1)
+        val layout = textMeasurer.measure(label, TextStyle(fontFamily = InterFamily, fontFeatureSettings = TABULAR_FIGURES, color = Color.White, fontSize = 10.sp), maxLines = 1)
         if (peaks == null) drawText(layout, topLeft = Offset(labelX, top + (height - layout.size.height) / 2))
         // Fundidos de audio como rampas en las esquinas superiores.
         if (track.kind != TrackKind.TEXT) {
@@ -686,4 +750,40 @@ private fun DrawScope.drawClipKeyframes(g: TimelineGeometry, clip: Clip, top: Fl
         if (time !in 0..clip.timelineDurationUs) continue
         drawKeyframeDiamond(Offset(g.xOf(clip.timelineStartUs + time), y), 5.dp.toPx(), FotogramiaColors.Accent, Color.Black)
     }
+}
+
+private const val LIFT_SCALE = 1.03f
+
+/** Rectángulo de un clip levantado: un 3 % más grande, centrado en el original. */
+private fun liftRect(rect: Rect, lifted: Boolean): Rect {
+    if (!lifted) return rect
+    val dx = rect.width * (LIFT_SCALE - 1) / 2
+    val dy = rect.height * (LIFT_SCALE - 1) / 2
+    return Rect(rect.left - dx, rect.top - dy, rect.right + dx, rect.bottom + dy)
+}
+
+/** Sombra difusa bajo un clip levantado. */
+private fun DrawScope.drawLiftShadow(rect: Rect, corner: CornerRadius) {
+    for (i in 3 downTo 1) {
+        val spread = i * 2.dp.toPx()
+        drawRoundRect(
+            Color.Black.copy(alpha = 0.18f),
+            Offset(rect.left - spread / 2, rect.top + spread),
+            Size(rect.width + spread, rect.height),
+            CornerRadius(corner.x + spread),
+        )
+    }
+}
+
+/** Duración del clip durante un recorte, en una píldora en la regla sobre el borde que se arrastra. */
+private fun DrawScope.drawTrimReadout(label: String, x: Float, textMeasurer: TextMeasurer) {
+    val layout = textMeasurer.measure(label, TextStyle(fontFamily = InterFamily, fontFeatureSettings = TABULAR_FIGURES, color = FotogramiaColors.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
+    val w = layout.size.width + 12.dp.toPx()
+    val h = layout.size.height + 4.dp.toPx()
+    val margin = 12.dp.toPx()
+    val left = (x - w / 2).coerceIn(margin, (size.width - w - margin).coerceAtLeast(margin))
+    val top = 0f
+    drawRoundRect(FotogramiaColors.SurfaceRaised, Offset(left, top), Size(w, h), CornerRadius(h / 2))
+    drawRoundRect(FotogramiaColors.Accent, Offset(left, top), Size(w, h), CornerRadius(h / 2), style = Stroke(1.dp.toPx()))
+    drawText(layout, topLeft = Offset(left + 6.dp.toPx(), top + 2.dp.toPx()))
 }

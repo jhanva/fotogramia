@@ -2,6 +2,145 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-13 - Versión 0.6.0
+
+- Cierra la Fase 6: versión 0.6.0 (código 6), CHANGELOG, estado del README y del ROADMAP.
+- Publicación solo en el repositorio (etiqueta `v0.6.0`); no se generó AAB ni se firmó para una
+  tienda. La clave de subida sigue pendiente.
+- Verificación: la de cada bloque de la Fase 6 en el S23 y `gradlew build`. La suite instrumentada
+  completa no se repitió en esta publicación: el teléfono no estaba conectado.
+
+## 2026-12-12 - Fase 6, bloque G: cierre
+
+- Pista de primer uso en el editor ("Toca un clip para editarlo. Mantenlo pulsado para moverlo."):
+  sobre la barra cuando hay clips y nada elegido; desaparece para siempre al elegir un clip o al
+  cerrarla.
+- Hoja "Qué cambió" en Inicio, una vez y solo tras actualizar la app (en una instalación nueva no
+  aparece), con cinco novedades del rediseño.
+- `UxMemory` (`core/designsystem`): guarda en `SharedPreferences` qué pistas se vieron y la última
+  versión de "Qué cambió". No guarda nada de los proyectos. Lógica probada en JVM (`UxMemoryTest`).
+- Accesibilidad: chequeos ATF nuevos para la pista y la hoja; capturas `editor-pista-inicial` e
+  `inicio-que-cambio`.
+- Medición del arrastre de la línea de tiempo (`ScrubbingFrameTest`): eventos táctiles reales sobre
+  una actividad normal, `FrameMetrics` por cuadro, comparada con el código previo a la Fase 6
+  (`eee5357`): p50 de unos 14,5 ms en ambos y entre 10 y 16 % de cuadros sobre 16,7 ms, sin
+  diferencia fuera del ruido. Es una build debug: sirve para comparar, no como cifra absoluta.
+- Pruebas en el S23: editor 18 de 18 y proyectos 11 de 11, capturas sin diferencias.
+- Sin automatizar: Ajustes no tiene chequeos ATF; la app no tiene pruebas instrumentadas y
+  agregarlas reinstalaría la app del teléfono. Accessibility Scanner no se instaló.
+
+Siguiente paso: fin de la Fase 6. Pendiente por decisión del usuario: la clave de subida.
+
+## 2026-12-12 - Fase 6, bloque F: barras y paneles
+
+- Barra general en orden fijo por frecuencia (Añadir, Texto, Audio, Dividir, Capa primero) con
+  desvanecido en el borde derecho mientras queda contenido.
+- Barra del clip: etiqueta del tipo seleccionado con X en lugar del chevrón, herramientas de
+  edición con la más usada primero y un divisor antes de las de gestión. El orden queda en
+  ADR-0023.
+- Categorías de Efectos, Mezclador y Velocidad como `ToggleButton` unidos (Material3 1.5, API
+  estable), distintos de los chips de opciones.
+- `ValueSlider` con el contrato de `SliderContract`: arrastre relativo, paso fino al tocar a un lado
+  del pulgar, doble toque y acción de TalkBack para restablecer, lectura ámbar al arrastrar. La
+  duración de la transición usa el mismo componente.
+- "Aplicar a todos" de Transición pasa a la cabecera junto al check.
+- Con un panel abierto la línea de tiempo se reduce a la pista principal y se desplaza hasta el
+  carril del clip elegido; con el Mezclador la vista previa pasa de unos 180 a unos 360 px en el S23.
+- Pruebas: `SliderContractTest`, caso nuevo en `EditorLayoutTest` y `ValueSliderTest` instrumentada
+  (toque, doble toque, arrastre y TalkBack); capturas del editor regrabadas y comparadas.
+- Corrección de registro: en los bloques D y E se contaron mal las pruebas del editor en el S23.
+  Fueron 10 y 11, no 20 y 22: se sumó el total del archivo a las suites.
+- Pendiente conocido: un doble toque deja dos pasos de deshacer (el paso fino y el restablecer).
+
+Siguiente paso: bloque G (cierre).
+
+## 2026-12-12 - Fase 6, bloque E: línea de tiempo
+
+- Asas de recorte con área táctil de 48 dp (24 dp hacia fuera y hasta 24 dp hacia dentro, sin pasar
+  de un tercio del clip); se siguen viendo finas.
+- Encaje magnético (`TimelineSnap`): al recortar o mover un clip libre, el borde se pega al cabezal,
+  al inicio o al borde de otro clip si queda a menos de 10 dp, solo con puntos visibles, y emite un
+  háptico de encaje.
+- Lectura flotante en la regla durante el recorte con la duración del clip, sobre el borde que se
+  arrastra.
+- Pulsación larga para mover: háptico de "levantar", y el clip se ve un 3 % más grande y con sombra
+  en vez de atenuarse.
+- Regla con una marca por cuadro cuando el zoom las separa al menos 6 dp.
+- Cabeceras de pista con el color de su tipo y botones de 40 dp con área táctil de 48 dp.
+- Pruebas: `TimelineSnapTest`; captura nueva `editor-recorte` (recorte a medio arrastre) y capturas
+  del editor regrabadas y comparadas en el S23.
+- No incluido: plegar pistas sin selección (lo cubre el divisor del bloque D) y la franja de aviso
+  sobre el clip con medio faltante (el clip ya se tiñe y dice "Falta el medio").
+
+Siguiente paso: bloque F (barras y paneles).
+
+## 2026-12-12 - Fase 6, bloque D: cromo del editor
+
+- Barra superior: nombre con elipsis, una sola lectura del lienzo ("1080p30", con descripción
+  completa para lectores de pantalla) y "Exportar" compacto, único elemento ámbar relleno.
+- Botones del visor (silencio, pantalla completa) translúcidos con borde fino y área táctil de 48 dp.
+- Fila de reproducción como panel de lecturas: tiempo actual grande y total tenue a la izquierda,
+  reproducir centrado con forma que cambia al reproducir, deshacer y rehacer agrupados.
+- Divisor arrastrable entre vista previa y línea de tiempo (`EditorLayout`, `TimelineSize`): en
+  compacto se ven la pista principal y dos carriles y el resto se desplaza; ampliado muestra todos
+  sin bajar la vista previa del 40 %. Encaja al soltar, un toque alterna y solo aparece si hay más
+  de dos pistas libres. La línea de tiempo deja los arrastres verticales al contenedor.
+- Pruebas: `EditorLayoutTest`; capturas del editor regrabadas y nuevas `editor-pistas-compacto` y
+  `editor-pistas-ampliado`, comparadas en el S23.
+- No incluido: renombrar el proyecto desde la barra (sería una función nueva).
+
+Siguiente paso: bloque E (línea de tiempo).
+
+## 2026-12-12 - Fase 6, bloque C: Export
+
+- Formatos rápidos como tarjetas con su proporción dibujada; "Video / Solo audio" en un selector
+  segmentado; el resultado en una línea (`ExportPlanning.settingsLine`).
+- Resolución, códec, calidad y HDR plegados en "Ajustes avanzados", con selectores segmentados y
+  un interruptor para HDR. Frase bajo el botón: sin marca de agua, todo en el teléfono.
+- Progreso con `LinearWavyProgressIndicator` y porcentaje grande en cifras tabulares.
+- Fin y fallo con icono, título y acciones. El fallo explica qué hacer (`failureHint`) y ofrece
+  "Reintentar con 1080p y H.264" cuando se exportaba con algo más exigente
+  (`ExportPlanning.safeFallback`, `ExportViewModel.retryCompatible`).
+- `AspectOutline` pasa al sistema de diseño, compartido por inicio y export.
+- Pruebas: `ExportFallbackTest`; capturas de export regrabadas (nueva `export-avanzado`) y
+  comparadas en el S23 junto con las de accesibilidad.
+
+Siguiente paso: bloque D (cromo del editor).
+
+## 2026-12-12 - Fase 6, bloque B: Inicio y Ajustes
+
+- Inicio sin enlaces técnicos: la barra superior solo tiene Ajustes; un toque en un formato (9:16,
+  16:9, 1:1, 4:5) crea el proyecto y "Más formatos" abre el diálogo completo.
+- Recientes en cuadrícula de dos columnas con portada, duración, resolución, clips y fecha relativa
+  (`RelativeDate`); con letra grande pasa a una columna. Estado vacío ilustrado con los formatos.
+- Ajustes (`SettingsScreen`) agrupa Modelos de IA, Capacidades del dispositivo, Licencias y versión.
+  Capacidades abre con un resumen legible (`CapabilitySummary`) sobre la tabla de códecs.
+- Barra superior común (`ScreenTopBar`) en Ajustes, Modelos, Capacidades y Licencias.
+- Pruebas: `RelativeDateTest`, `ShortResolutionTest`, `CapabilitySummaryTest`; accesibilidad y
+  capturas de proyectos regrabadas y comparadas en el S23.
+
+Siguiente paso: bloque C (Export).
+
+## 2026-12-12 - Fase 6, bloque A: fundamentos del tema
+
+- Inter 4.1 variable (OFL 1.1, archivo y SHA-256 en `docs/LICENSES.md`) con escala tipográfica
+  completa y cifras tabulares, también en los textos dibujados de la timeline.
+- Formas de 4 a 28 dp, esquema de movimiento expresivo de Material 3, roles de color documentados.
+- Mapa háptico único (`HapticEvent`, `FotogramiaHaptics`) con límite a los encajes seguidos; se usa
+  en el botón Listo de los paneles, la transición, el neutro de los deslizadores y el fin del export.
+- Transiciones animadas entre pantallas y al cambiar de barra o panel en el editor.
+- Avisos de terceros con la licencia de Inter; `ThirdPartyNoticesTest`, `HapticsTest` y
+  `SliderNeutralTest`. Capturas de referencia de pantallas regrabadas en el S23.
+
+Siguiente paso: bloque B (Inicio y Ajustes).
+
+## 2026-12-12 - Plan de la Fase 6: experiencia de usuario
+
+- Estudio de la experiencia de los editores móviles actuales y propuesta de rediseño sin
+  funciones nuevas: siete bloques en `docs/ROADMAP.md`, principios e identidad en ADR-0023.
+
+Siguiente paso: bloque A (fundamentos del tema).
+
 ## 2026-12-11 - Cierre de la Fase 5 y versión 0.5.0
 
 - Fase 5 completa (bloques A a F), integrada en `develop` con #19, #20 y #22 a #25. Versión

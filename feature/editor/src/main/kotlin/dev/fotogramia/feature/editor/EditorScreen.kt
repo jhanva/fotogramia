@@ -3,29 +3,36 @@ package dev.fotogramia.feature.editor
 import android.net.Uri
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import java.util.Locale
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +42,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -51,12 +59,26 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode as GraphicsBlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -67,31 +89,37 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.fotogramia.core.designsystem.FotogramiaColors
 import dev.fotogramia.core.designsystem.FotogramiaIcons
 import dev.fotogramia.core.designsystem.FotogramiaSpacing
+import dev.fotogramia.core.designsystem.HapticEvent
 import dev.fotogramia.core.designsystem.TimeFormat
+import dev.fotogramia.core.designsystem.UxMemory
+import dev.fotogramia.core.designsystem.rememberHaptics
+import dev.fotogramia.core.designsystem.rememberUxMemory
+import dev.fotogramia.core.media.MediaIntelligence
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.media.WaveformCache
 import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Background
-import dev.fotogramia.engine.model.MasterBus
-import dev.fotogramia.engine.model.TrackMixer
 import dev.fotogramia.engine.model.BlendMode
-import dev.fotogramia.engine.model.EffectInstance
-import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.CanvasPreset
+import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.ClipKey
 import dev.fotogramia.engine.model.ClipMask
 import dev.fotogramia.engine.model.ClipTransform
+import dev.fotogramia.engine.model.EffectInstance
+import dev.fotogramia.engine.model.KaraokeStyle
+import dev.fotogramia.engine.model.MasterBus
+import dev.fotogramia.engine.model.MediaKind
+import dev.fotogramia.engine.model.PersonMatte
 import dev.fotogramia.engine.model.SpeedRamp
 import dev.fotogramia.engine.model.TextSpec
 import dev.fotogramia.engine.model.TextTemplate
 import dev.fotogramia.engine.model.Track
 import dev.fotogramia.engine.model.TrackKind
-import dev.fotogramia.core.media.MediaIntelligence
-import dev.fotogramia.engine.model.KaraokeStyle
-import dev.fotogramia.engine.model.PersonMatte
-import dev.fotogramia.engine.model.MediaKind
+import dev.fotogramia.engine.model.TrackMixer
 import dev.fotogramia.engine.model.TransitionType
 import dev.fotogramia.engine.playback.PlaybackState
+import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun EditorRoute(
@@ -132,9 +160,19 @@ fun EditorRoute(
         if (uri != null && target != null) viewModel.relink(target, uri)
     }
 
+    // Pista de primer uso: se muestra hasta que se elige un clip o se cierra, una sola vez.
+    val ux = rememberUxMemory()
+    var hintSeen by remember { mutableStateOf(ux.seen(UxMemory.HINT_EDITOR_CLIP)) }
+    val markHint = {
+        ux.markSeen(UxMemory.HINT_EDITOR_CLIP)
+        hintSeen = true
+    }
+    LaunchedEffect(state.selectedClipId) { if (state.selectedClipId != null && !hintSeen) markHint() }
     EditorScreen(
         state = state,
         playback = playback,
+        hint = if (!hintSeen && state.hasClips) CLIP_HINT else null,
+        onHintDismiss = markHint,
         thumbnails = thumbnails,
         waveforms = waveforms,
         onBack = onBack,
@@ -280,6 +318,8 @@ fun EditorScreen(
     onAddAudio: () -> Unit,
     onRelink: (String) -> Unit,
     actions: EditorActions,
+    hint: String? = null,
+    onHintDismiss: () -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) {
@@ -296,9 +336,17 @@ fun EditorScreen(
     LaunchedEffect(selectedId) { if (panel != EditorPanel.CANVAS && panel != EditorPanel.MIXER) panel = EditorPanel.NONE }
     BackHandler(enabled = fullscreen) { fullscreen = false }
     BackHandler(enabled = panel != EditorPanel.NONE && !fullscreen) { panel = EditorPanel.NONE }
+    var timelineSize by rememberSaveable { mutableStateOf(TimelineSize.COMPACT) }
+    val timelineScroll = rememberScrollState()
+    // Alto que se reparten vista previa y línea de tiempo: el de la columna del editor.
+    var sharedHeight by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
 
     Box(Modifier.fillMaxSize().background(FotogramiaColors.Background)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                .onSizeChanged { sharedHeight = with(density) { it.height.toDp() } },
+        ) {
             if (!fullscreen) TopBar(state, onBack, onExport)
             when {
                 state.loadError != null -> CenterMessage(state.loadError)
@@ -363,7 +411,32 @@ fun EditorScreen(
                         val track = state.mainTrack
                         if (track != null && track.clips.isNotEmpty()) {
                             val layers = state.layerTracks
-                            Row(Modifier.fillMaxWidth()) {
+                            val content = timelineHeight(layers.size)
+                            val compactCap = timelineHeight(EditorLayout.COMPACT_LANES)
+                            // Con un panel abierto la línea de tiempo cede su alto (solo la pista principal y el
+                            // resto se desplaza) para que el panel no baje la vista previa.
+                            val panelOpen = panel != EditorPanel.NONE
+                            val expandable = !panelOpen && EditorLayout.canExpand(content.value, compactCap.value)
+                            val panelCap = if (panelOpen) timelineHeight(0).value else null
+                            val region = EditorLayout.regionHeight(content.value, compactCap.value, sharedHeight.value, timelineSize, panelCap).dp
+                            val scrolls = region < content
+                            // Al abrir un panel, el carril del clip elegido queda a la vista aunque la zona se encoja.
+                            val selectedLane = layers.indexOfFirst { layer -> layer.clips.any { it.id == state.selectedClipId } }
+                            LaunchedEffect(panelOpen, selectedLane) {
+                                if (panelOpen) {
+                                    val target = if (selectedLane < 0) 0 else with(density) { (laneCenter(selectedLane) - region / 2).toPx().roundToInt() }
+                                    // El tope crece mientras la zona se encoge: se sigue hasta llegar al carril.
+                                    snapshotFlow { timelineScroll.maxValue }.collect { max -> timelineScroll.scrollTo(target.coerceIn(0, max.coerceAtLeast(0))) }
+                                }
+                            }
+                            val animatedRegion by animateDpAsState(region, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "timeline")
+                            if (expandable) {
+                                SplitHandle(timelineSize, onSize = { timelineSize = it })
+                            }
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .then(if (scrolls || animatedRegion < content) Modifier.height(animatedRegion).verticalScroll(timelineScroll) else Modifier),
+                            ) {
                                 TrackHeaders(track, layers, actions)
                                 Timeline(
                                     project = project,
@@ -382,12 +455,14 @@ fun EditorScreen(
                                     onMoveInTime = actions.moveInTime,
                                     onAddMedia = onAddMedia,
                                     onTransitionTap = { panel = EditorPanel.TRANSITION },
+                                    verticalScroll = scrolls,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
                         } else {
                             Spacer(Modifier.height(TIMELINE_HEIGHT))
                         }
+                        if (hint != null && panel == EditorPanel.NONE && state.selectedClip == null) HintCard(hint, onHintDismiss)
                         EditorBottom(
                             state = state,
                             panel = panel,
@@ -413,44 +488,80 @@ private fun TopBar(state: EditorUiState, onBack: () -> Unit, onExport: () -> Uni
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) { Icon(FotogramiaIcons.Back, contentDescription = "Volver a proyectos") }
-        Column(Modifier.weight(1f)) {
+        Text(
+            state.project?.name.orEmpty(),
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        // Una sola lectura del lienzo junto a Exportar, como una ficha técnica (ADR-0023).
+        state.project?.canvas?.let { canvas ->
+            val fps = canvas.frameRateNum.toDouble() / canvas.frameRateDen
             Text(
-                state.project?.name.orEmpty(),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                EditorLayout.canvasReading(canvas.width, canvas.height, canvas.frameRateNum, canvas.frameRateDen),
+                style = MaterialTheme.typography.labelLarge,
+                color = FotogramiaColors.TextSecondary,
+                modifier = Modifier
+                    .padding(horizontal = FotogramiaSpacing.sm)
+                    .semantics {
+                        contentDescription = "Lienzo de ${canvas.width} por ${canvas.height}, " +
+                            (if (fps % 1.0 == 0.0) "${fps.toInt()}" else String.format(Locale.ROOT, "%.2f", fps)) + " cuadros por segundo"
+                    },
             )
-            state.project?.canvas?.let { canvas ->
-                Row(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.xs), modifier = Modifier.padding(top = 2.dp)) {
-                    InfoChip("${canvas.width}×${canvas.height}")
-                    val fps = canvas.frameRateNum.toDouble() / canvas.frameRateDen
-                    InfoChip(if (fps % 1.0 == 0.0) "${fps.toInt()} fps" else String.format(Locale.ROOT, "%.2f fps", fps))
-                }
-            }
         }
         Button(
             onClick = onExport,
             enabled = state.hasClips && state.missingMediaIds.isEmpty(),
             colors = ButtonDefaults.buttonColors(containerColor = FotogramiaColors.Accent, contentColor = FotogramiaColors.OnAccent),
-            modifier = Modifier.padding(end = FotogramiaSpacing.sm),
+            contentPadding = PaddingValues(horizontal = FotogramiaSpacing.lg),
+            modifier = Modifier.padding(end = FotogramiaSpacing.sm).height(40.dp),
         ) {
             Icon(FotogramiaIcons.Export, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(FotogramiaSpacing.xs))
-            Text("Exportar")
+            Text("Exportar", style = MaterialTheme.typography.labelLarge)
         }
     }
 }
 
+/**
+ * Divisor entre vista previa y línea de tiempo (Fase 6 D): arrastrar hacia arriba amplía la línea
+ * de tiempo, hacia abajo devuelve el espacio a la vista previa; al soltar encaja en una de las
+ * dos posiciones. Un toque alterna. Solo aparece cuando las pistas no caben en compacto.
+ */
 @Composable
-private fun InfoChip(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelSmall,
-        color = FotogramiaColors.TextSecondary,
-        modifier = Modifier
-            .background(FotogramiaColors.SurfaceRaised, RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp, vertical = 1.dp),
-    )
+private fun SplitHandle(size: TimelineSize, onSize: (TimelineSize) -> Unit) {
+    val haptics = rememberHaptics()
+    val density = LocalDensity.current
+    var drag by remember { mutableStateOf(0f) }
+    val change = { next: TimelineSize ->
+        if (next != size) {
+            haptics.perform(HapticEvent.Snap)
+            onSize(next)
+        }
+    }
+    val expanded = size == TimelineSize.EXPANDED
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(24.dp)
+            .draggable(
+                state = rememberDraggableState { delta -> drag += with(density) { delta.toDp().value } },
+                orientation = Orientation.Vertical,
+                onDragStarted = { drag = 0f },
+                onDragStopped = { change(EditorLayout.settle(size, drag)) },
+            )
+            .clickable(
+                interactionSource = null,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = if (expanded) "Ampliar vista previa" else "Ampliar línea de tiempo",
+            ) { change(if (expanded) TimelineSize.COMPACT else TimelineSize.EXPANDED) }
+            .semantics { contentDescription = "Divisor entre vista previa y línea de tiempo" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(width = 36.dp, height = 4.dp).background(FotogramiaColors.Outline, CircleShape))
+    }
 }
 
 /** Botones flotantes del visor: silencio y pantalla completa; en pantalla completa, también reproducir. */
@@ -485,8 +596,17 @@ private fun ViewerControls(
 
 @Composable
 private fun FloatingButton(icon: ImageVector, description: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(40.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape)) {
-        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(20.dp))
+    // Translúcido sobre el video, con un borde fino para que se distinga en cualquier fondo.
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        Box(
+            Modifier
+                .size(40.dp)
+                .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
     }
 }
 
@@ -501,7 +621,7 @@ private fun TrackHeaders(main: Track, layers: List<Track>, actions: EditorAction
             Modifier.align(Alignment.TopCenter).padding(top = MAIN_TRACK_CENTER - 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(FotogramiaIcons.Video, contentDescription = "Pista principal", tint = FotogramiaColors.TextSecondary, modifier = Modifier.size(22.dp))
+            Icon(FotogramiaIcons.Video, contentDescription = "Pista principal", tint = FotogramiaColors.TrackVideo, modifier = Modifier.size(22.dp))
             if (main.muted) Icon(FotogramiaIcons.Mute, contentDescription = "Pista silenciada", tint = FotogramiaColors.Negative, modifier = Modifier.size(16.dp))
             else Text("Video", style = MaterialTheme.typography.labelSmall, color = FotogramiaColors.TextSecondary)
         }
@@ -517,12 +637,19 @@ private fun TrackHeaders(main: Track, layers: List<Track>, actions: EditorAction
             }
             IconButton(
                 onClick = { if (audio) actions.toggleTrackMuted(layer.id) else actions.toggleTrackHidden(layer.id) },
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = laneCenter(index) - 18.dp).size(36.dp),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = laneCenter(index) - 20.dp).size(40.dp),
             ) {
-                Icon(icon, contentDescription = description, tint = if (off) FotogramiaColors.Negative else FotogramiaColors.TextSecondary, modifier = Modifier.size(18.dp))
+                Icon(icon, contentDescription = description, tint = if (off) FotogramiaColors.Negative else trackColor(layer.kind), modifier = Modifier.size(18.dp))
             }
         }
     }
+}
+
+/** Color de cada tipo de pista, el mismo de sus clips. */
+private fun trackColor(kind: TrackKind) = when (kind) {
+    TrackKind.VIDEO -> FotogramiaColors.TrackVideo
+    TrackKind.TEXT -> FotogramiaColors.TrackText
+    TrackKind.AUDIO -> FotogramiaColors.TrackAudio
 }
 
 @Composable
@@ -558,35 +685,48 @@ private fun PreviewError(playback: State<PlaybackState>, modifier: Modifier) {
     Text("No se puede previsualizar: $error", color = FotogramiaColors.Negative, modifier = modifier.padding(FotogramiaSpacing.md))
 }
 
-/** Reproducir a la izquierda, tiempo en el centro y deshacer/rehacer a la derecha. */
+/**
+ * Fila de lecturas (ADR-0023): el tiempo actual grande y el total más tenue a la izquierda, el
+ * botón de reproducir centrado (círculo en pausa, cuadrado redondeado al reproducir) y deshacer y
+ * rehacer agrupados a la derecha.
+ */
 @Composable
 private fun Transport(state: EditorUiState, playbackState: State<PlaybackState>, actions: EditorActions) {
     val playback = playbackState.value
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = FotogramiaSpacing.sm, vertical = FotogramiaSpacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
+    Box(
+        Modifier.fillMaxWidth().height(64.dp).padding(horizontal = FotogramiaSpacing.lg),
+        contentAlignment = Alignment.Center,
     ) {
-        IconButton(onClick = actions.togglePlayback, enabled = playback.durationUs > 0) {
+        Column(Modifier.align(Alignment.CenterStart)) {
+            Text(TimeFormat.precise(playback.positionUs), style = MaterialTheme.typography.titleLarge, color = FotogramiaColors.TextPrimary)
+            Text(TimeFormat.precise(playback.durationUs), style = MaterialTheme.typography.labelMedium, color = FotogramiaColors.TextSecondary)
+        }
+        val corner by animateDpAsState(
+            if (playback.isPlaying) 16.dp else 28.dp,
+            MaterialTheme.motionScheme.fastSpatialSpec(),
+            label = "play",
+        )
+        IconButton(
+            onClick = actions.togglePlayback,
+            enabled = playback.durationUs > 0,
+            modifier = Modifier.size(56.dp).background(FotogramiaColors.SurfaceHigh, RoundedCornerShape(corner)),
+        ) {
             Icon(
                 if (playback.isPlaying) FotogramiaIcons.Pause else FotogramiaIcons.Play,
                 contentDescription = if (playback.isPlaying) "Pausar" else "Reproducir",
                 modifier = Modifier.size(28.dp),
             )
         }
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = FotogramiaColors.TextPrimary, fontWeight = FontWeight.SemiBold)) { append(TimeFormat.precise(playback.positionUs)) }
-                withStyle(SpanStyle(color = FotogramiaColors.TextSecondary)) { append(" / ${TimeFormat.precise(playback.durationUs)}") }
-            },
-            style = MaterialTheme.typography.titleSmall,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.weight(1f),
-        )
-        IconButton(onClick = actions.undo, enabled = state.canUndo) {
-            Icon(FotogramiaIcons.Undo, contentDescription = state.undoLabel?.let { "Deshacer: $it" } ?: "Deshacer")
-        }
-        IconButton(onClick = actions.redo, enabled = state.canRedo) {
-            Icon(FotogramiaIcons.Redo, contentDescription = state.redoLabel?.let { "Rehacer: $it" } ?: "Rehacer")
+        Row(
+            Modifier.align(Alignment.CenterEnd).background(FotogramiaColors.Surface, CircleShape),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = actions.undo, enabled = state.canUndo) {
+                Icon(FotogramiaIcons.Undo, contentDescription = state.undoLabel?.let { "Deshacer: $it" } ?: "Deshacer")
+            }
+            IconButton(onClick = actions.redo, enabled = state.canRedo) {
+                Icon(FotogramiaIcons.Redo, contentDescription = state.redoLabel?.let { "Rehacer: $it" } ?: "Rehacer")
+            }
         }
     }
 }
@@ -609,6 +749,18 @@ private fun EditorBottom(
     val project = state.project ?: return
     val selected = state.selectedClip
     val close = { onPanel(EditorPanel.NONE) }
+    val motion = MaterialTheme.motionScheme
+    // Cambiar de barra o abrir un panel sube el contenido nuevo con un muelle; la clave incluye si
+    // hay selección para animar también el paso de la barra general a la del clip.
+    AnimatedContent(
+        targetState = panel to (selected == null),
+        transitionSpec = {
+            (slideInVertically(motion.defaultSpatialSpec()) { it / 3 } + fadeIn(motion.defaultEffectsSpec()))
+                .togetherWith(fadeOut(motion.fastEffectsSpec()))
+                .using(SizeTransform(clip = false) { _, _ -> motion.defaultSpatialSpec() })
+        },
+        label = "barra inferior",
+    ) { (panel, _) ->
     when {
         panel == EditorPanel.CANVAS -> CanvasPanel(
             canvas = project.canvas,
@@ -684,9 +836,19 @@ private fun EditorBottom(
         panel == EditorPanel.TEXT && selected?.text != null -> TextPanel(selected.text!!, actions.setText, actions.applyTextTemplate, close)
         else -> Toolbar(state, onPanel, onAddMedia, onAddOverlay, onAddAudio, actions)
     }
+    }
 }
 
-/** Barra contextual: herramientas generales sin selección y las del clip cuando hay uno elegido. */
+/**
+ * Barra contextual: herramientas generales sin selección y las del clip cuando hay uno elegido.
+ *
+ * El orden está congelado (ADR-0023): una herramienta nunca cambia de sitio entre versiones.
+ * - General: Añadir, Texto, Audio, Dividir, Capa (las cinco caben en 360 dp), y después Lienzo,
+ *   Mezclador, IA y Sonido.
+ * - Clip: primero una etiqueta con el tipo seleccionado, que quita la selección; luego las
+ *   herramientas de edición de ese tipo, la más usada primero, y tras un divisor las de gestión
+ *   (Duplicar, Unir, Borrar). En el texto, Dividir y Exportar también son de gestión.
+ */
 @Composable
 private fun Toolbar(
     state: EditorUiState,
@@ -697,11 +859,13 @@ private fun Toolbar(
     actions: EditorActions,
 ) {
     val project = state.project ?: return
+    val scroll = rememberScrollState()
     Row(
         Modifier
             .fillMaxWidth()
             .background(FotogramiaColors.Surface)
-            .horizontalScroll(rememberScrollState())
+            .fadingEdge(scroll)
+            .horizontalScroll(scroll)
             .padding(horizontal = FotogramiaSpacing.sm, vertical = FotogramiaSpacing.xs),
         horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -710,53 +874,62 @@ private fun Toolbar(
         val track = state.selectedTrack
         if (selected == null || track == null) {
             ToolButton(FotogramiaIcons.Media, "Añadir", enabled = !state.importing, onClick = onAddMedia)
-            ToolButton(FotogramiaIcons.Layers, "Capa", enabled = state.hasClips && !state.importing, onClick = onAddOverlay)
             ToolButton(FotogramiaIcons.Text, "Texto", enabled = state.hasClips) { if (actions.addText()) onPanel(EditorPanel.TEXT) }
             ToolButton(FotogramiaIcons.Music, "Audio", enabled = state.hasClips && !state.importing, onClick = onAddAudio)
-            ToolButton(FotogramiaIcons.Mixer, "Mezclador", enabled = project.soundTracks.isNotEmpty()) { onPanel(EditorPanel.MIXER) }
-            ToolButton(FotogramiaIcons.AspectRatio, "Lienzo", enabled = true) { onPanel(EditorPanel.CANVAS) }
-            ToolButton(FotogramiaIcons.Sparkle, "IA", enabled = state.hasClips && state.busy == null) { onPanel(EditorPanel.AI) }
             ToolButton(FotogramiaIcons.Split, "Dividir", enabled = state.hasClips, onClick = actions.split)
+            ToolButton(FotogramiaIcons.Layers, "Capa", enabled = state.hasClips && !state.importing, onClick = onAddOverlay)
+            ToolButton(FotogramiaIcons.AspectRatio, "Lienzo", enabled = true) { onPanel(EditorPanel.CANVAS) }
+            ToolButton(FotogramiaIcons.Mixer, "Mezclador", enabled = project.soundTracks.isNotEmpty()) { onPanel(EditorPanel.MIXER) }
+            ToolButton(FotogramiaIcons.Sparkle, "IA", enabled = state.hasClips && state.busy == null) { onPanel(EditorPanel.AI) }
             val muted = state.mainTrack?.muted == true
             ToolButton(if (muted) FotogramiaIcons.Mute else FotogramiaIcons.Volume, if (muted) "Sin sonido" else "Sonido", enabled = state.hasClips, onClick = actions.toggleMute)
         } else {
-            IconButton(onClick = { actions.select(null) }, modifier = Modifier.size(40.dp).background(FotogramiaColors.SurfaceRaised, CircleShape)) {
-                Icon(FotogramiaIcons.Back, contentDescription = "Quitar selección", modifier = Modifier.size(20.dp))
-            }
             val media = project.mediaById(selected.mediaId)
+            val kind = when {
+                selected.text != null -> "Texto"
+                track.kind == TrackKind.AUDIO -> "Audio"
+                state.selectionIsMain -> "Video"
+                else -> "Capa"
+            }
+            SelectionLabel(kind) { actions.select(null) }
             val hasSound = media != null && (media.hasAudio || media.kind == MediaKind.AUDIO)
-            if (selected.text != null) ToolButton(FotogramiaIcons.Text, "Editar", enabled = true) { onPanel(EditorPanel.TEXT) }
-            if (track.kind != TrackKind.AUDIO) ToolButton(FotogramiaIcons.Transform, "Transformar", enabled = true) { onPanel(EditorPanel.TRANSFORM) }
-            if (track.kind == TrackKind.VIDEO) {
-                val styled = selected.effects.isNotEmpty() || selected.blendMode != BlendMode.NORMAL
-                if (selected.text == null) ToolButton(FotogramiaIcons.Effects, "Efectos", enabled = true, highlighted = styled) { onPanel(EditorPanel.EFFECTS) }
-                ToolButton(FotogramiaIcons.Mask, "Máscara", enabled = true, highlighted = selected.mask != null) { onPanel(EditorPanel.MASK) }
-                ToolButton(FotogramiaIcons.Chroma, "Croma", enabled = true, highlighted = selected.key != null) { onPanel(EditorPanel.KEY) }
-                if (media?.kind == MediaKind.VIDEO) {
-                    ToolButton(FotogramiaIcons.Person, "Fondo IA", enabled = true, highlighted = selected.person != null) { onPanel(EditorPanel.PERSON) }
-                }
-                if (media?.kind == MediaKind.IMAGE && maxOf(media.width, media.height) in 1..MediaIntelligence.MAX_UPSCALE_INPUT) {
-                    ToolButton(FotogramiaIcons.Sparkle, "Mejorar", enabled = state.busy == null, onClick = actions.upscale)
-                }
-            }
-            if (hasSound) ToolButton(FotogramiaIcons.Volume, "Volumen", enabled = true) { onPanel(EditorPanel.AUDIO) }
-            if (hasSound && !selected.reversed) {
-                ToolButton(FotogramiaIcons.Subtitles, "Subtítulos", enabled = state.busy == null) { onPanel(EditorPanel.AI) }
-            }
-            if (selected.text != null) {
-                ToolButton(FotogramiaIcons.Subtitles, "Exportar", enabled = true) { onPanel(EditorPanel.AI) }
-            }
             val timed = media != null && media.kind != MediaKind.IMAGE && selected.text == null
-            if (timed) {
-                ToolButton(FotogramiaIcons.Speed, "Velocidad", enabled = true, highlighted = !selected.isNormalSpeed) { onPanel(EditorPanel.SPEED) }
-            }
-            if (media?.kind == MediaKind.VIDEO && track.kind == TrackKind.VIDEO) {
-                ToolButton(FotogramiaIcons.Freeze, "Congelar", enabled = state.busy == null, onClick = actions.freeze)
-                ToolButton(FotogramiaIcons.Reverse, "Reversa", enabled = state.busy == null, highlighted = selected.reversed, onClick = actions.toggleReverse)
-            }
-            ToolButton(FotogramiaIcons.Split, "Dividir", enabled = true, onClick = actions.split)
-            if (state.selectionIsMain) {
-                ToolButton(FotogramiaIcons.Transition, "Transición", enabled = true, highlighted = selected.transitionIn != null) { onPanel(EditorPanel.TRANSITION) }
+            if (selected.text != null) {
+                ToolButton(FotogramiaIcons.Text, "Editar", enabled = true) { onPanel(EditorPanel.TEXT) }
+                ToolButton(FotogramiaIcons.Transform, "Transformar", enabled = true) { onPanel(EditorPanel.TRANSFORM) }
+                ToolDivider()
+                ToolButton(FotogramiaIcons.Split, "Dividir", enabled = true, onClick = actions.split)
+                ToolButton(FotogramiaIcons.Subtitles, "Exportar", enabled = true) { onPanel(EditorPanel.AI) }
+            } else {
+                ToolButton(FotogramiaIcons.Split, "Dividir", enabled = true, onClick = actions.split)
+                if (timed) {
+                    ToolButton(FotogramiaIcons.Speed, "Velocidad", enabled = true, highlighted = !selected.isNormalSpeed) { onPanel(EditorPanel.SPEED) }
+                }
+                if (hasSound) ToolButton(FotogramiaIcons.Volume, "Volumen", enabled = true) { onPanel(EditorPanel.AUDIO) }
+                if (state.selectionIsMain) {
+                    ToolButton(FotogramiaIcons.Transition, "Transición", enabled = true, highlighted = selected.transitionIn != null) { onPanel(EditorPanel.TRANSITION) }
+                }
+                if (track.kind == TrackKind.VIDEO) {
+                    ToolButton(FotogramiaIcons.Transform, "Transformar", enabled = true) { onPanel(EditorPanel.TRANSFORM) }
+                    val styled = selected.effects.isNotEmpty() || selected.blendMode != BlendMode.NORMAL
+                    ToolButton(FotogramiaIcons.Effects, "Efectos", enabled = true, highlighted = styled) { onPanel(EditorPanel.EFFECTS) }
+                    ToolButton(FotogramiaIcons.Mask, "Máscara", enabled = true, highlighted = selected.mask != null) { onPanel(EditorPanel.MASK) }
+                    ToolButton(FotogramiaIcons.Chroma, "Croma", enabled = true, highlighted = selected.key != null) { onPanel(EditorPanel.KEY) }
+                    if (media?.kind == MediaKind.VIDEO) {
+                        ToolButton(FotogramiaIcons.Person, "Fondo IA", enabled = true, highlighted = selected.person != null) { onPanel(EditorPanel.PERSON) }
+                    }
+                    if (media?.kind == MediaKind.IMAGE && maxOf(media.width, media.height) in 1..MediaIntelligence.MAX_UPSCALE_INPUT) {
+                        ToolButton(FotogramiaIcons.Sparkle, "Mejorar", enabled = state.busy == null, onClick = actions.upscale)
+                    }
+                }
+                if (hasSound && !selected.reversed) {
+                    ToolButton(FotogramiaIcons.Subtitles, "Subtítulos", enabled = state.busy == null) { onPanel(EditorPanel.AI) }
+                }
+                if (media?.kind == MediaKind.VIDEO && track.kind == TrackKind.VIDEO) {
+                    ToolButton(FotogramiaIcons.Freeze, "Congelar", enabled = state.busy == null, onClick = actions.freeze)
+                    ToolButton(FotogramiaIcons.Reverse, "Reversa", enabled = state.busy == null, highlighted = selected.reversed, onClick = actions.toggleReverse)
+                }
+                ToolDivider()
             }
             ToolButton(FotogramiaIcons.Duplicate, "Duplicar", enabled = true, onClick = actions.duplicate)
             ToolButton(FotogramiaIcons.Join, "Unir", enabled = true, onClick = actions.join)
@@ -764,6 +937,46 @@ private fun Toolbar(
         }
     }
 }
+
+/** Etiqueta del tipo seleccionado ("Video", "Texto"...) con una X: tocarla quita la selección. */
+@Composable
+private fun SelectionLabel(kind: String, onClear: () -> Unit) {
+    Row(
+        Modifier
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .background(FotogramiaColors.SurfaceRaised)
+            .clickable(onClickLabel = "Quitar selección", role = Role.Button, onClick = onClear)
+            .semantics(mergeDescendants = true) { contentDescription = "$kind seleccionado. Quitar selección" }
+            .padding(start = FotogramiaSpacing.md, end = FotogramiaSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(kind, style = MaterialTheme.typography.labelLarge, color = FotogramiaColors.Accent)
+        Spacer(Modifier.width(FotogramiaSpacing.xs))
+        Icon(FotogramiaIcons.Close, contentDescription = null, tint = FotogramiaColors.TextSecondary, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Separa las herramientas de edición de las de gestión. */
+@Composable
+private fun ToolDivider() {
+    Box(Modifier.padding(horizontal = FotogramiaSpacing.xs).width(1.dp).height(32.dp).background(FotogramiaColors.Outline))
+}
+
+/** Desvanece el borde derecho de una fila desplazable mientras queda contenido por ver. */
+private fun Modifier.fadingEdge(scroll: ScrollState): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (scroll.canScrollForward) {
+            val fade = 32.dp.toPx()
+            drawRect(
+                Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fade, endX = size.width),
+                topLeft = Offset(size.width - fade, 0f),
+                size = Size(fade, size.height),
+                blendMode = GraphicsBlendMode.DstIn,
+            )
+        }
+    }
 
 @Composable
 private fun ToolButton(icon: ImageVector, label: String, enabled: Boolean, highlighted: Boolean = false, onClick: () -> Unit) {
@@ -815,3 +1028,27 @@ private fun BusyBanner(task: BusyTask, modifier: Modifier, onCancel: () -> Unit)
 
 /** Cabezal en tiempo relativo de [clip], limitado a su duración (los keyframes usan esta base). */
 internal fun clipTimeOf(clip: Clip, positionUs: Long): Long = (positionUs - clip.timelineStartUs).coerceIn(0, clip.timelineDurationUs)
+
+internal const val CLIP_HINT = "Toca un clip para editarlo. Mantenlo pulsado para moverlo."
+
+/** Pista de primer uso sobre la barra: un solo mensaje, con X para cerrarla. */
+@Composable
+private fun HintCard(text: String, onDismiss: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(FotogramiaColors.Surface)
+            .padding(horizontal = FotogramiaSpacing.sm, vertical = FotogramiaSpacing.xs)
+            .clip(RoundedCornerShape(12.dp))
+            .background(FotogramiaColors.SurfaceRaised)
+            .padding(start = FotogramiaSpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(FotogramiaIcons.Info, contentDescription = null, tint = FotogramiaColors.Accent, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(FotogramiaSpacing.sm))
+        Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        IconButton(onClick = onDismiss) {
+            Icon(FotogramiaIcons.Close, contentDescription = "Cerrar pista", tint = FotogramiaColors.TextSecondary, modifier = Modifier.size(18.dp))
+        }
+    }
+}

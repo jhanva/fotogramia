@@ -1,6 +1,11 @@
 package dev.fotogramia.feature.projects
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.captureToImage
@@ -12,8 +17,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.fotogramia.core.designsystem.FotogramiaColors
 import dev.fotogramia.core.designsystem.FotogramiaRoot
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.storage.ProjectSummary
@@ -48,9 +55,9 @@ class ProjectsScreenshotTest {
                 FotogramiaRoot {
                     ProjectsScreen(
                         state = state, thumbnails = ThumbnailCache(context),
-                        onOpen = {}, onOpenDiagnostics = {}, onOpenModels = {}, onCreate = { _, _ -> },
+                        onOpen = {}, onOpenSettings = {}, onCreate = { _, _ -> },
                         onRename = { _, _ -> }, onDuplicate = {}, onDelete = {}, onUseTemplate = {},
-                        onDeleteTemplate = {}, onMessageShown = {},
+                        onDeleteTemplate = {}, onMessageShown = {}, nowMs = { NOW_MS },
                     )
                 }
             }
@@ -62,6 +69,17 @@ class ProjectsScreenshotTest {
     fun lista() {
         show()
         Golden.check("proyectos-lista", rule.onRoot().captureToImage().asAndroidBitmap())
+    }
+
+    /** Hoja "Qué cambió" (Fase 6, bloque G), sobre la superficie de la hoja. */
+    @Test
+    fun queCambio() {
+        rule.setContent {
+            FotogramiaRoot {
+                Box(Modifier.background(FotogramiaColors.Surface).safeDrawingPadding().padding(top = 24.dp)) { WhatsNewContent(onDismiss = {}) }
+            }
+        }
+        Golden.check("inicio-que-cambio", rule.onRoot().captureToImage().asAndroidBitmap())
     }
 
     @Test
@@ -87,7 +105,7 @@ class ProjectsScreenshotTest {
     @Test
     fun dialogoDeProyectoNuevo() {
         show()
-        rule.onNodeWithText("Nuevo proyecto").performClick()
+        rule.onNodeWithText("Más formatos").performClick()
         rule.waitForIdle()
         Golden.check("proyectos-nuevo", rule.onNode(isDialog()).captureToImage().asAndroidBitmap())
     }
@@ -100,3 +118,6 @@ class ProjectsScreenshotTest {
         Golden.check("proyectos-danado", rule.onNode(isDialog()).captureToImage().asAndroidBitmap())
     }
 }
+
+/** Dos días después de la fecha de modificación de los proyectos de prueba: "Hace 2 días". */
+private const val NOW_MS = 1_765_000_000_000L + 2 * 86_400_000L

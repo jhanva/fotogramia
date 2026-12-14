@@ -1,6 +1,12 @@
 package dev.fotogramia.app
 
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.IntOffset
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -18,6 +24,7 @@ private object Routes {
     const val PROJECTS = "projects"
     const val EDITOR = "editor/{${EditorViewModel.ARG_PROJECT_ID}}"
     const val EXPORT = "export/{${ExportViewModel.ARG_PROJECT_ID}}"
+    const val SETTINGS = "settings"
     const val DEVICE = "device"
     const val MODELS = "models"
     const val LICENSES = "licenses"
@@ -29,13 +36,24 @@ private object Routes {
 @Composable
 fun FotogramiaNavHost(thumbnails: ThumbnailCache, waveforms: WaveformCache) {
     val navController = rememberNavController()
-    NavHost(navController, startDestination = Routes.PROJECTS) {
+    // Entrar a una pantalla la desliza desde la derecha con un muelle; volver la saca hacia la
+    // derecha. El atrás predictivo usa estas mismas transiciones.
+    val motion = MaterialTheme.motionScheme
+    val slide = motion.defaultSpatialSpec<IntOffset>()
+    val fade = motion.defaultEffectsSpec<Float>()
+    NavHost(
+        navController,
+        startDestination = Routes.PROJECTS,
+        enterTransition = { slideInHorizontally(slide) { it / 4 } + fadeIn(fade) },
+        exitTransition = { slideOutHorizontally(slide) { -it / 8 } + fadeOut(fade) },
+        popEnterTransition = { slideInHorizontally(slide) { -it / 8 } + fadeIn(fade) },
+        popExitTransition = { slideOutHorizontally(slide) { it / 4 } + fadeOut(fade) },
+    ) {
         composable(Routes.PROJECTS) {
             ProjectsRoute(
                 thumbnails = thumbnails,
                 onOpenProject = { navController.navigate(Routes.editor(it)) },
-                onOpenDiagnostics = { navController.navigate(Routes.DEVICE) },
-                onOpenModels = { navController.navigate(Routes.MODELS) },
+                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
             )
         }
         composable(Routes.EDITOR, arguments = listOf(navArgument(EditorViewModel.ARG_PROJECT_ID) { type = NavType.StringType })) {
@@ -49,7 +67,15 @@ fun FotogramiaNavHost(thumbnails: ThumbnailCache, waveforms: WaveformCache) {
         composable(Routes.EXPORT, arguments = listOf(navArgument(ExportViewModel.ARG_PROJECT_ID) { type = NavType.StringType })) {
             ExportRoute(onBack = { navController.popBackStack() })
         }
-        composable(Routes.DEVICE) { CapabilitiesScreen(onOpenLicenses = { navController.navigate(Routes.LICENSES) }) }
+        composable(Routes.SETTINGS) {
+            SettingsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenModels = { navController.navigate(Routes.MODELS) },
+                onOpenDevice = { navController.navigate(Routes.DEVICE) },
+                onOpenLicenses = { navController.navigate(Routes.LICENSES) },
+            )
+        }
+        composable(Routes.DEVICE) { CapabilitiesScreen(onBack = { navController.popBackStack() }) }
         composable(Routes.LICENSES) { LicensesScreen(onBack = { navController.popBackStack() }) }
         composable(Routes.MODELS) { ModelsRoute(onBack = { navController.popBackStack() }) }
     }
