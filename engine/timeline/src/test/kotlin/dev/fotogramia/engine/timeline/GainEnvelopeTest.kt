@@ -21,12 +21,6 @@ class GainEnvelopeTest {
     }
 
     @Test
-    fun `sin cambios es unidad`() {
-        assertThat(GainEnvelope(1f, 1_000_000, 0, 0).isUnity).isTrue()
-        assertThat(envelope.isUnity).isFalse()
-    }
-
-    @Test
     fun `los carriles son transparentes en sus huecos`() {
         val a = Clip("a", "m", 0, 0, 3_000_000)
         val b = Clip("b", "m", 2_000_000, 0, 3_000_000, transitionIn = Transition(TransitionType.CROSSFADE, 1_000_000))

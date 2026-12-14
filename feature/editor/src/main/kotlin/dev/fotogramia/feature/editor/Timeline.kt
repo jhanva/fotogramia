@@ -387,7 +387,7 @@ fun Timeline(
                                     pressed.forEach { it.consume() }
                                 }
                             }
-                            Pending.MOVE -> if (hitLane != null && laneIndex != null) {
+                            Pending.MOVE -> if (hitLane != null) {
                                 val moving = clipUnder ?: return@awaitEachGesture
                                 onSelect(moving.id)
                                 var target: Int = laneIndex

@@ -108,8 +108,6 @@ class EqualizerDsp(eq: Equalizer, sampleRate: Int, channels: Int) {
         if (eq.highDb != 0f) add(Biquad.highShelf(Equalizer.HIGH_HZ.toDouble(), eq.highDb.toDouble(), sampleRate, channels))
     }
 
-    val isBypassed: Boolean get() = filters.isEmpty()
-
     fun process(x: Float, channel: Int): Float {
         var y = x
         for (f in filters) y = f.process(y, channel)

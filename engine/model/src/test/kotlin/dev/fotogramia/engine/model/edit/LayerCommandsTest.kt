@@ -93,8 +93,6 @@ class LayerCommandsTest {
         assertThat(clip.text?.content).isEqualTo("Hola mundo")
         assertThat(clip.mediaId).isEmpty()
         assertThat(ProjectValidator.validate(edited)).isEmpty()
-        val longer = SetLayerDuration("x", 5_000_000).apply(edited)
-        assertThat(longer.track("tx").clips.single().timelineEndUs).isEqualTo(5_000_000)
     }
 
     @Test

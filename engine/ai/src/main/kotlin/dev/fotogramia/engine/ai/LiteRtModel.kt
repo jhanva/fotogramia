@@ -24,7 +24,6 @@ class LiteRtModel private constructor(
     val accelerator: Accelerator,
 ) : Closeable {
 
-    val inputCount: Int get() = interpreter.inputTensorCount
     val outputCount: Int get() = interpreter.outputTensorCount
 
     fun inputShape(index: Int = 0): IntArray = interpreter.getInputTensor(index).shape()

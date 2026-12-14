@@ -14,8 +14,6 @@ data class GainEnvelope(
     constructor(volume: Float, durationUs: Long, fadeInUs: Long, fadeOutUs: Long) :
         this(AnimatedValue.of(volume), durationUs, fadeInUs, fadeOutUs)
 
-    val isUnity: Boolean get() = volume.isOne && fadeInUs == 0L && fadeOutUs == 0L
-
     fun gainAt(clipTimeUs: Long): Float {
         var gain = volume.valueAt(clipTimeUs)
         if (fadeInUs > 0 && clipTimeUs < fadeInUs) gain *= (clipTimeUs.coerceAtLeast(0).toFloat() / fadeInUs)

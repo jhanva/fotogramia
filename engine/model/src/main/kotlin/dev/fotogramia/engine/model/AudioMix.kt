@@ -22,9 +22,6 @@ data class TrackMixer(
         require(pan in -1f..1f) { "Panorama fuera de rango" }
     }
 
-    val isNeutral: Boolean
-        get() = gainDb == 0f && pan == 0f && eq.isFlat && compressor == null && ducking == null
-
     companion object {
         val DEFAULT = TrackMixer()
         const val MIN_GAIN_DB = -60f
@@ -47,8 +44,6 @@ data class Equalizer(
         require(listOf(lowDb, midDb, highDb).all { it in -MAX_DB..MAX_DB }) { "Ganancia de EQ fuera de rango" }
         require(midHz in MIN_MID_HZ..MAX_MID_HZ) { "Frecuencia media fuera de rango" }
     }
-
-    val isFlat: Boolean get() = lowDb == 0f && midDb == 0f && highDb == 0f
 
     companion object {
         val FLAT = Equalizer()

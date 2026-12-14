@@ -2,6 +2,21 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-14 - Limpieza de código muerto
+
+- Revisión de declaraciones sin uso con un conteo de referencias en todo el repo (sin detekt ni
+  ktlint en el proyecto), Lint (sin recursos sin usar) y advertencias del compilador.
+- Borrado lo que nada usaba: icono `Eye`, `LiteRtModel.inputCount`, `TrackMixer.isNeutral`,
+  `SpeedMap.isConstant` y `EqualizerDsp.isBypassed`, y en cascada `Equalizer.isFlat`.
+- Borrado lo que solo usaban las pruebas: el comando `SetLayerDuration` (ninguna pantalla lo usaba),
+  `GainEnvelope.isUnity` (y en cascada `AnimatedValue.isOne`), `SpeedMap.clipDurationOf`,
+  `DeviceCodecs.canDecode` y los alias `CompositionCompiler.EFFECT_BRIGHTNESS` y `PARAM_AMOUNT`
+  (`ExportPocTest` usa `EffectCatalog`). Se quitaron sus aserciones en las pruebas.
+- Se conservan a propósito, aunque solo los usan las pruebas: `MatteMath.keyAlpha` y `spillAmount`
+  (referencia del shader), `Biquad.magnitudeDb` y `ModelIds.ALL`.
+- Quitada una condición siempre verdadera en `Timeline.kt` (advertencia del compilador).
+- Verificación: `gradlew build` correcto; en el S23, export 63 de 63 y editor 18 de 18.
+
 ## 2026-12-14 - Versión 0.7.0
 
 - Versión 0.7.0 (código 7) con la separación de audio (#38): CHANGELOG y estado del README.

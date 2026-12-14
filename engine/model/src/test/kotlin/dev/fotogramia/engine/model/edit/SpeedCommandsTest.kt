@@ -56,9 +56,6 @@ class SpeedCommandsTest {
             val source = map.sourceOffsetAt(clipUs)
             assertThat(abs(map.clipTimeAt(source) - clipUs)).isAtMost(2)
         }
-        // Un tramo dura lo mismo medido con sus escalones que con la diferencia de tiempos.
-        val part = map.clipDurationOf(1_000_000, 4_000_000)
-        assertThat(abs(part - (map.clipTimeAt(4_000_000) - map.clipTimeAt(1_000_000)))).isAtMost(2)
     }
 
     @Test
