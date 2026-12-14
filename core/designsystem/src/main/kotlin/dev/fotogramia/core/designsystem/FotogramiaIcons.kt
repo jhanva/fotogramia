@@ -138,10 +138,6 @@ object FotogramiaIcons {
         moveTo(3f, 3f); lineTo(21f, 3f); lineTo(21f, 21f); lineTo(3f, 21f); close()
         moveTo(8f, 8f); lineTo(16f, 8f); lineTo(16f, 16f); lineTo(8f, 16f); close()
     }
-    val Eye = stroked("eye") {
-        moveTo(2f, 12f); quadTo(12f, 3f, 22f, 12f); quadTo(12f, 21f, 2f, 12f); close()
-        circle(12f, 12f, 3f)
-    }
     val EyeOff = stroked("eye_off") {
         moveTo(2f, 12f); quadTo(12f, 3f, 22f, 12f); quadTo(12f, 21f, 2f, 12f); close()
         moveTo(4f, 4f); lineTo(20f, 20f)

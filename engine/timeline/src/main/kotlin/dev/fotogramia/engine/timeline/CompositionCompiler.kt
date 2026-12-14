@@ -73,9 +73,6 @@ class CompiledComposition(
 @UnstableApi
 object CompositionCompiler {
 
-    const val EFFECT_BRIGHTNESS = EffectCatalog.BRIGHTNESS
-    const val PARAM_AMOUNT = EffectCatalog.AMOUNT
-
     /** Desenfoque de referencia para un lienzo de 1080 de lado corto; se escala con la resolución. */
     private const val BLUR_REFERENCE_SIDE = 1080f
 

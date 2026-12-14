@@ -115,17 +115,8 @@ class SpeedMap(val sourceDurationUs: Long, constantSpeed: Double, ramp: SpeedRam
 
     private fun endOf(index: Int): Long = if (index + 1 < starts.size) starts[index + 1] else sourceDurationUs
 
-    val isConstant: Boolean get() = starts.size == 1
-
     /** Duración en la timeline, igual que `SpeedProviderUtil.getDurationAfterSpeedProviderApplied`. */
     val timelineDurationUs: Long get() = floor(totalClipUs).toLong()
-
-    /** Duración en la timeline del tramo de fuente entre [fromUs] y [toUs] (en orden de reproducción). */
-    fun clipDurationOf(fromUs: Long, toUs: Long): Long {
-        var acc = 0.0
-        stepsBetween(fromUs, toUs).forEach { (start, end, speed) -> acc += (end - start) / speed.toDouble() }
-        return floor(acc).toLong()
-    }
 
     /** Desplazamiento de fuente que se muestra en el tiempo de clip [clipUs]. */
     fun sourceOffsetAt(clipUs: Long): Long {
