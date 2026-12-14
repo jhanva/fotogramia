@@ -2,6 +2,14 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-13 - Versión 0.6.0
+
+- Cierra la Fase 6: versión 0.6.0 (código 6), CHANGELOG, estado del README y del ROADMAP.
+- Publicación solo en el repositorio (etiqueta `v0.6.0`); no se generó AAB ni se firmó para una
+  tienda. La clave de subida sigue pendiente.
+- Verificación: la de cada bloque de la Fase 6 en el S23 y `gradlew build`. La suite instrumentada
+  completa no se repitió en esta publicación: el teléfono no estaba conectado.
+
 ## 2026-12-12 - Fase 6, bloque G: cierre
 
 - Pista de primer uso en el editor ("Toca un clip para editarlo. Mantenlo pulsado para moverlo."):

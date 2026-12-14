@@ -1,8 +1,11 @@
 # Cambios
 
-## Sin publicar
+## 0.6.0 - 2026-12-13
 
-Fase 6: experiencia de usuario.
+Fase 6: experiencia de usuario, sin funciones nuevas. Verificado en un Galaxy S23 Ultra con medios
+sintéticos bloque por bloque: pruebas de editor, inicio y export (capturas, accesibilidad y
+deslizadores) sin fallos ni píxeles distintos, `gradlew build` correcto y arrastre de la línea de
+tiempo sin pérdida de rendimiento frente a la 0.5.0.
 
 - Fuente Inter 4.1 (SIL OFL 1.1) en toda la interfaz, con cifras tabulares para que los tiempos no
   se muevan al reproducir; escala tipográfica completa y esquinas más redondeadas.
