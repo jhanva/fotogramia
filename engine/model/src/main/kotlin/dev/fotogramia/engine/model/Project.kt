@@ -67,7 +67,7 @@ data class Project(
     fun isMainTrack(trackId: String): Boolean = mainTrack?.id == trackId
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 3
+        const val CURRENT_SCHEMA_VERSION = 4
     }
 }
 

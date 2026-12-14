@@ -77,6 +77,24 @@ object FotogramiaIcons {
         moveTo(4f, 9f); lineTo(8f, 9f); lineTo(13f, 5f); lineTo(13f, 19f); lineTo(8f, 15f); lineTo(4f, 15f); close()
         moveTo(16f, 9f); lineTo(21f, 15f); moveTo(21f, 9f); lineTo(16f, 15f)
     }
+    /** Cuadro de video arriba y forma de onda abajo, separados: separar el audio (ADR-0024). */
+    val DetachAudio = stroked("detach_audio") {
+        moveTo(4f, 3f); lineTo(20f, 3f); lineTo(20f, 10f); lineTo(4f, 10f); close()
+        moveTo(3f, 18f); lineTo(6f, 18f); lineTo(8f, 14f); lineTo(11f, 22f); lineTo(14f, 15f)
+        lineTo(16f, 20f); lineTo(18f, 18f); lineTo(21f, 18f)
+    }
+
+    /** Dos eslabones unidos: volver a sincronizar un clip anclado (ADR-0024). */
+    val Link = stroked("link") {
+        moveTo(10f, 14f); lineTo(14f, 10f)
+        moveTo(9f, 8f); lineTo(11f, 6f)
+        arcTo(5f, 5f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 18f, y1 = 13f)
+        lineTo(16f, 15f)
+        moveTo(15f, 16f); lineTo(13f, 18f)
+        arcTo(5f, 5f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 6f, y1 = 11f)
+        lineTo(8f, 9f)
+    }
+
     val Transition = stroked("transition") {
         moveTo(3f, 6f); lineTo(11f, 6f); lineTo(11f, 18f); lineTo(3f, 18f); close()
         moveTo(13f, 6f); lineTo(21f, 6f); lineTo(21f, 18f); lineTo(13f, 18f); close()

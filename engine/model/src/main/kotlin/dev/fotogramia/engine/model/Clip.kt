@@ -41,6 +41,8 @@ data class Clip(
     val blendMode: BlendMode = BlendMode.NORMAL,
     /** Reproducir el tramo al revés, desde un proxy invertido del medio. */
     val reversed: Boolean = false,
+    /** Clip de video al que sigue este clip de una pista libre (ADR-0024). */
+    val anchor: ClipAnchor? = null,
 ) {
     init {
         require(timelineStartUs >= 0) { "El clip no puede empezar antes de cero" }
@@ -112,11 +114,39 @@ data class Clip(
             )
             .distinct().sorted()
 
+    /**
+     * Tiempo de proyecto en que este clip muestra el instante de fuente [sourceUs]. Fuera del tramo
+     * se extrapola con la velocidad del extremo más cercano, como si el clip siguiera.
+     */
+    fun projectTimeOfSource(sourceUs: Long): Long {
+        val offset = if (reversed) sourceEndUs - sourceUs else sourceUs - sourceStartUs
+        val clipUs = when {
+            offset < 0 -> offset / edgeSpeed(atStart = true)
+            offset > sourceDurationUs -> timelineDurationUs + (offset - sourceDurationUs) / edgeSpeed(atStart = false)
+            isNormalSpeed -> offset.toDouble()
+            else -> speedMap.clipTimeAt(offset).toDouble()
+        }
+        return timelineStartUs + Math.round(clipUs)
+    }
+
+    private fun edgeSpeed(atStart: Boolean): Double = when {
+        speedRamp != null -> speedMap.speedAtSource(if (atStart) 0 else sourceDurationUs - 1).toDouble()
+        else -> speed
+    }
+
     companion object {
         /** Volumen máximo: el doble del original (+6 dB). */
         const val MAX_VOLUME = 2f
     }
 }
+
+/**
+ * Ancla de un clip de una pista libre a un clip de video del mismo medio (ADR-0024): el instante de
+ * fuente con que empieza el clip anclado suena [offsetUs] después del momento en que el clip
+ * [clipId] lo muestra. Cuando el clip ancla se mueve, el anclado lo acompaña.
+ */
+@Serializable
+data class ClipAnchor(val clipId: String, val offsetUs: Long = 0)
 
 /**
  * Catálogo de transiciones (ADR-0014). Los nombres son el valor serializado: no se renombran.

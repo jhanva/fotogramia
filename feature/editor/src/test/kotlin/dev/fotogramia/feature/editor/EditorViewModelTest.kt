@@ -277,6 +277,45 @@ class EditorViewModelTest {
     }
 
     @Test
+    fun `separar audio deja el sonido anclado y seleccionado, y se deshace en un paso`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.select("a")
+        vm.detachAudio()
+        advanceUntilIdle()
+        val project = vm.state.value.project!!
+        val audio = vm.state.value.selectedClip!!
+        assertThat(vm.state.value.selectedTrack!!.kind).isEqualTo(TrackKind.AUDIO)
+        assertThat(audio.anchor?.clipId).isEqualTo("a")
+        assertThat(project.clipHasSound(vm.state.value.mainTrack!!.clips.first { it.id == "a" })).isFalse()
+        assertThat(vm.state.value.undoLabel).isEqualTo("Separar audio")
+        assertThat(store.load("p").project.tracks).hasSize(2)
+
+        // Mover el audio a mano deja un desfase; Resincronizar lo quita.
+        vm.moveInTime(audio.id, 500_000, null)
+        assertThat(vm.state.value.selectedClip!!.anchor?.offsetUs).isEqualTo(500_000)
+        vm.resyncAnchor()
+        assertThat(vm.state.value.selectedClip!!.timelineStartUs).isEqualTo(0)
+
+        vm.undo()
+        vm.undo()
+        vm.undo()
+        assertThat(vm.state.value.project!!.tracks).hasSize(1)
+        assertThat(vm.state.value.project!!.clipHasSound(vm.state.value.mainTrack!!.clips.first())).isTrue()
+    }
+
+    @Test
+    fun `quitar audio silencia el clip y otro toque lo devuelve`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.select("a")
+        vm.toggleClipSound()
+        assertThat(vm.state.value.selectedClip!!.volume.isZero).isTrue()
+        vm.toggleClipSound()
+        assertThat(vm.state.value.selectedClip!!.volume).isEqualTo(AnimatedValue.of(1f))
+    }
+
+    @Test
     fun `lienzo y fondo con deshacer`() = runTest(dispatcher) {
         val vm = viewModel()
         advanceUntilIdle()
