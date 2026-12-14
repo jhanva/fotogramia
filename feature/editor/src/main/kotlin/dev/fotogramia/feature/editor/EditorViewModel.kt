@@ -44,6 +44,7 @@ import dev.fotogramia.engine.model.edit.AddToLayer
 import dev.fotogramia.engine.model.edit.MoveInTime
 import dev.fotogramia.engine.model.edit.SetBackground
 import dev.fotogramia.engine.model.edit.SetCanvasSize
+import dev.fotogramia.engine.model.edit.SetAnchorOffset
 import dev.fotogramia.engine.model.edit.SetClipAudio
 import dev.fotogramia.engine.model.edit.SetMatte
 import dev.fotogramia.engine.model.edit.SetText
@@ -70,6 +71,7 @@ import dev.fotogramia.engine.model.Track
 import dev.fotogramia.engine.model.TrackKind
 import dev.fotogramia.engine.model.Transition
 import dev.fotogramia.engine.model.TransitionType
+import dev.fotogramia.engine.model.edit.DetachAudio
 import dev.fotogramia.engine.model.edit.EditCommand
 import dev.fotogramia.engine.model.edit.EditException
 import dev.fotogramia.engine.model.edit.EditHistory
@@ -670,6 +672,32 @@ class EditorViewModel @Inject constructor(
         if (volume != clip.volume || fadeInUs != clip.fadeInUs || fadeOutUs != clip.fadeOutUs) {
             execute(SetClipAudio(clip.id, volume, fadeInUs, fadeOutUs))
         }
+    }
+
+    /**
+     * Separa el audio del clip de video seleccionado (ADR-0024): el video queda mudo y su sonido
+     * pasa a una pista de audio, anclado al video. Queda seleccionado el clip de audio.
+     */
+    fun detachAudio() {
+        val clip = _state.value.selectedClip ?: return
+        val audioId = ids.next()
+        if (execute(DetachAudio(clip.id, audioId, ids.next()))) {
+            select(audioId)
+            _state.update { it.copy(message = "Audio separado") }
+        }
+    }
+
+    /** Quita el sonido del clip seleccionado, o lo devuelve a su volumen original si ya no suena. */
+    fun toggleClipSound() {
+        val clip = _state.value.selectedClip ?: return
+        val volume = AnimatedValue.of(if (clip.volume.isZero) 1f else 0f)
+        execute(SetClipAudio(clip.id, volume, clip.fadeInUs, clip.fadeOutUs))
+    }
+
+    /** Devuelve el clip anclado seleccionado a la sincronía con su video (ADR-0024). */
+    fun resyncAnchor() {
+        val clip = _state.value.selectedClip ?: return
+        if (clip.anchor != null) execute(SetAnchorOffset(clip.id, 0))
     }
 
     /** Canal del mezclador de una pista (ADR-0018). */

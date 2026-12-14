@@ -21,9 +21,12 @@ data class EditHistory(
     val undoLabel: String? get() = undoStack.lastOrNull()?.label
     val redoLabel: String? get() = redoStack.lastOrNull()?.label
 
-    /** Aplica el comando; si falla, el historial no cambia y se propaga [EditException]. */
+    /**
+     * Aplica el comando y recoloca los clips anclados (ADR-0024); si falla, el historial no cambia
+     * y se propaga [EditException].
+     */
     fun execute(command: EditCommand): EditHistory {
-        val next = command.apply(current)
+        val next = Anchors.follow(command.apply(current))
         if (next == current) return this
         val undo = (undoStack + HistoryEntry(command.label, current)).takeLast(capacity)
         return copy(current = next, undoStack = undo, redoStack = emptyList())

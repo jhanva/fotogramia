@@ -186,7 +186,8 @@ fun EditorRoute(
         onAddOverlay = {
             pickOverlay.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
         },
-        onAddAudio = { pickAudio.launch(arrayOf("audio/*")) },
+        // También videos: se añade solo su sonido.
+        onAddAudio = { pickAudio.launch(arrayOf("audio/*", "video/*")) },
         onRelink = { mediaId ->
             val kind = state.project?.mediaById(mediaId)?.kind
             relinkTarget = mediaId
@@ -229,6 +230,9 @@ fun EditorRoute(
             importLut = { pickLut.launch(arrayOf("*/*")) },
             freeze = viewModel::freezeAtPlayhead,
             toggleReverse = viewModel::toggleReverse,
+            detachAudio = viewModel::detachAudio,
+            toggleClipSound = viewModel::toggleClipSound,
+            resyncAnchor = viewModel::resyncAnchor,
             generateSubtitles = viewModel::generateSubtitles,
             exportSubtitles = { vtt ->
                 if (viewModel.subtitleText(vtt) == null) viewModel.exportSubtitles(Uri.EMPTY, vtt)
@@ -284,6 +288,9 @@ class EditorActions(
     val importLut: () -> Unit,
     val freeze: () -> Unit,
     val toggleReverse: () -> Unit,
+    val detachAudio: () -> Unit,
+    val toggleClipSound: () -> Unit,
+    val resyncAnchor: () -> Unit,
     val generateSubtitles: (String, KaraokeStyle?) -> Unit,
     val exportSubtitles: (Boolean) -> Unit,
     val reframe: () -> Unit,
@@ -848,6 +855,8 @@ private fun EditorBottom(
  * - Clip: primero una etiqueta con el tipo seleccionado, que quita la selección; luego las
  *   herramientas de edición de ese tipo, la más usada primero, y tras un divisor las de gestión
  *   (Duplicar, Unir, Borrar). En el texto, Dividir y Exportar también son de gestión.
+ * - Las herramientas nuevas se agregan al final del grupo de edición, sin mover las anteriores:
+ *   Separar audio, Quitar audio y Resincronizar (ADR-0024).
  */
 @Composable
 private fun Toolbar(
@@ -928,6 +937,14 @@ private fun Toolbar(
                 if (media?.kind == MediaKind.VIDEO && track.kind == TrackKind.VIDEO) {
                     ToolButton(FotogramiaIcons.Freeze, "Congelar", enabled = state.busy == null, onClick = actions.freeze)
                     ToolButton(FotogramiaIcons.Reverse, "Reversa", enabled = state.busy == null, highlighted = selected.reversed, onClick = actions.toggleReverse)
+                    if (media.hasAudio) {
+                        val audible = !selected.volume.isZero
+                        ToolButton(FotogramiaIcons.DetachAudio, "Separar audio", enabled = audible, onClick = actions.detachAudio)
+                        ToolButton(FotogramiaIcons.Mute, if (audible) "Quitar audio" else "Sin audio", enabled = true, highlighted = !audible, onClick = actions.toggleClipSound)
+                    }
+                }
+                if ((selected.anchor?.offsetUs ?: 0L) != 0L) {
+                    ToolButton(FotogramiaIcons.Link, "Resincronizar", enabled = true, onClick = actions.resyncAnchor)
                 }
                 ToolDivider()
             }

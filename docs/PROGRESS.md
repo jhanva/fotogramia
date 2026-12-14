@@ -2,6 +2,23 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-14 - Separar el audio de un video
+
+- "Separar audio" en los clips de video con sonido: el video queda mudo y su sonido pasa a un clip
+  de audio en el mismo instante, con el mismo tramo, velocidad, reversa, volumen y fundidos. Los dos
+  se editan, mueven y borran por separado (ADR-0024).
+- El audio separado queda anclado a su video (`Clip.anchor`, esquema 4): lo acompaña cuando la
+  pista principal se reacomoda (borrar, insertar, reordenar, recortar, transiciones). Si choca con
+  otro clip pasa a otra pista de audio; moverlo a mano guarda el desfase y "Resincronizar" lo quita.
+  La línea de tiempo marca el ancla con dos eslabones y el desfase.
+- "Quitar audio" silencia el clip con un toque ("Sin audio" lo devuelve) y el botón Audio acepta
+  videos para usar solo su sonido. Las herramientas nuevas van al final del grupo de edición.
+- Pruebas: `AnchorsTest` (14) y `LayerCommandsTest` (20) en JVM, `EditorViewModelTest` (16) y
+  `gradlew build` correcto. `DetachAudioExportTest` (sincronía y nivel en el export) está escrita
+  y compila, pero no se ha ejecutado: no había dispositivo conectado.
+- Pendiente: ejecutar `:engine:export:connectedDebugAndroidTest` y
+  `:feature:editor:connectedDebugAndroidTest` en el S23 antes de integrar.
+
 ## 2026-12-13 - Versión 0.6.0
 
 - Cierra la Fase 6: versión 0.6.0 (código 6), CHANGELOG, estado del README y del ROADMAP.

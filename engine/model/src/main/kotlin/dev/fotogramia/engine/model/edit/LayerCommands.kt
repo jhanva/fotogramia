@@ -5,6 +5,7 @@ import dev.fotogramia.engine.model.BlendMode
 import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.Canvas
 import dev.fotogramia.engine.model.Clip
+import dev.fotogramia.engine.model.ClipAnchor
 import dev.fotogramia.engine.model.ClipKey
 import dev.fotogramia.engine.model.ClipMask
 import dev.fotogramia.engine.model.ClipTransform
@@ -84,7 +85,8 @@ data class AddToLayer(
 
 /**
  * Mueve un clip de una pista libre a [startUs], opcionalmente a otra pista libre del mismo tipo.
- * Se rechaza si se solapa en el destino.
+ * Se rechaza si se solapa en el destino. Un clip anclado sigue anclado con el desfase nuevo
+ * (ADR-0024).
  */
 data class MoveInTime(val clipId: String, val startUs: Long, val toTrackId: String? = null) : EditCommand {
     override val label = "Mover"
@@ -93,7 +95,10 @@ data class MoveInTime(val clipId: String, val startUs: Long, val toTrackId: Stri
         if (startUs < 0) throw EditException("El clip no puede empezar antes de cero")
         val source = project.trackOf(clipId)
         if (project.isMainTrack(source.id)) throw EditException("En la pista principal se mueve por orden")
-        val clip = source.clips.first { it.id == clipId }.copy(timelineStartUs = startUs)
+        val moved = source.clips.first { it.id == clipId }.copy(timelineStartUs = startUs)
+        val clip = Anchors.anchorOf(project, moved)?.let { anchor ->
+            moved.copy(anchor = moved.anchor?.copy(offsetUs = startUs - Anchors.syncStartUs(moved, anchor)))
+        } ?: moved
         val destinationId = toTrackId ?: source.id
         if (destinationId == source.id) return project.updateClip(clipId) { clip }
         val destination = project.tracks.firstOrNull { it.id == destinationId } ?: throw EditException("Pista inexistente: $destinationId")
@@ -122,6 +127,45 @@ data class SetClipAudio(val clipId: String, val volume: AnimatedValue, val fadeI
             throw EditException("Los fundidos no caben en el clip")
         }
         clip.copy(volume = volume, fadeInUs = fadeInUs, fadeOutUs = fadeOutUs)
+    }
+}
+
+/**
+ * Separa el sonido de un clip de video (ADR-0024): el clip queda mudo y su audio pasa a un clip
+ * nuevo [newClipId] en la primera pista de audio donde quepa (o en la pista nueva [newTrackId]),
+ * con el mismo tramo de fuente, velocidad, reversa, volumen y fundidos. El clip de audio queda
+ * anclado al de video: lo acompaña cuando la pista principal se reacomoda, pero se edita, se mueve
+ * y se borra por su cuenta.
+ */
+data class DetachAudio(val clipId: String, val newClipId: String, val newTrackId: String) : EditCommand {
+    override val label = "Separar audio"
+
+    override fun apply(project: Project): Project {
+        val track = project.trackOf(clipId)
+        val clip = track.clips.first { it.id == clipId }
+        val media = project.mediaById(clip.mediaId) ?: throw EditException("Medio inexistente: ${clip.mediaId}")
+        if (track.kind != TrackKind.VIDEO || media.kind != MediaKind.VIDEO) {
+            throw EditException("Solo se separa el audio de un clip de video")
+        }
+        if (!media.hasAudio) throw EditException("El video no tiene audio")
+        if (clip.volume.isZero) throw EditException("El clip no tiene sonido que separar")
+        val audio = Clip(
+            id = newClipId,
+            mediaId = clip.mediaId,
+            timelineStartUs = clip.timelineStartUs,
+            sourceStartUs = clip.sourceStartUs,
+            sourceDurationUs = clip.sourceDurationUs,
+            speed = clip.speed,
+            volume = clip.volume,
+            fadeInUs = clip.fadeInUs,
+            fadeOutUs = clip.fadeOutUs,
+            speedRamp = clip.speedRamp,
+            keepPitch = clip.keepPitch,
+            reversed = clip.reversed,
+            anchor = ClipAnchor(clipId),
+        )
+        val muted = project.updateClip(clipId) { it.copy(volume = AnimatedValue.of(0f), fadeInUs = 0, fadeOutUs = 0) }
+        return AddToLayer(TrackKind.AUDIO, audio, newTrackId).apply(muted)
     }
 }
 

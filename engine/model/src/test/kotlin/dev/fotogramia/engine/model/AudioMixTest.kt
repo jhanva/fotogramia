@@ -41,7 +41,7 @@ class AudioMixTest {
         assertThat(project.tracks.single().mixer).isEqualTo(TrackMixer.DEFAULT)
         assertThat(project.master).isEqualTo(MasterBus.DEFAULT)
         // Y el documento migrado vuelve igual tras guardarlo.
-        assertThat(ProjectCodec.decode(ProjectCodec.encode(project))).isEqualTo(project.copy(schemaVersion = 3))
+        assertThat(ProjectCodec.decode(ProjectCodec.encode(project))).isEqualTo(project.copy(schemaVersion = 4))
     }
 
     @Test

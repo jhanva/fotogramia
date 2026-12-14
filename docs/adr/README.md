@@ -28,3 +28,4 @@ sustituya; no se reescribe.
 | [0021](0021-alcance-de-ia-y-litert-sin-mediapipe.md) | Alcance de la IA local y LiteRT sin MediaPipe Tasks | Aceptada |
 | [0022](0022-subtitulos-recorte-reencuadre-y-superresolucion.md) | Subtítulos, recorte de persona, reencuadre y superresolución | Aceptada |
 | [0023](0023-rediseno-de-la-experiencia.md) | Rediseño de la experiencia de usuario | Aceptada |
+| [0024](0024-separar-audio-y-clips-anclados.md) | Separar el audio de un video y clips anclados | Aceptada |
