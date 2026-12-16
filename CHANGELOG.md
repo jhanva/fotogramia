@@ -1,5 +1,22 @@
 # Cambios
 
+## 0.8.0 - 2026-12-16
+
+Filtros de un toque (#42), curva de volumen en la línea de tiempo (#43) y limpieza de código muerto
+(#44). Verificado en un Galaxy S23 Ultra con medios sintéticos: export 69 de 69 (el filtro y la
+curva de volumen medidos en el archivo exportado), editor 19 de 19 y pantalla de export 11 de 11;
+`gradlew build` correcto.
+
+- Filtros de un toque: pestaña Filtros en el panel Efectos con diez filtros (Natural, Vivo, Cálido,
+  Frío, Atardecer, Vintage, Desvaído, Película, Noir y Plata) y miniaturas del clip con cada uno.
+  Intensidad de 0 a 100 % animable con keyframes, mantener pulsado para ver el original, Aplicar a
+  todos, Ajustar (convierte el filtro en efectos sueltos) y Quitar.
+- Curva de volumen: el botón Curva de los clips con sonido amplía el clip en la línea de tiempo y
+  muestra la línea de volumen en dB. Un toque añade un punto, arrastrarlo cambia volumen y tiempo,
+  dos toques lo quitan y las asas de las esquinas cambian los fundidos.
+- Limpieza de código muerto sin cambios de comportamiento.
+- El formato de los proyectos no cambia: los de la 0.7.0 se abren igual.
+
 ## 0.7.0 - 2026-12-14
 
 Separar el audio de un video (#38). Verificado en un Galaxy S23 Ultra con medios sintéticos:
