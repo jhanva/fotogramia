@@ -25,6 +25,7 @@ import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.DuckingEnvelope
 import dev.fotogramia.engine.model.GainEnvelope
 import dev.fotogramia.engine.model.dbToGain
+import dev.fotogramia.engine.model.renderEffects
 import dev.fotogramia.engine.timeline.audio.MasterProcessor
 import dev.fotogramia.engine.timeline.audio.StripConfig
 import dev.fotogramia.engine.timeline.audio.StripProcessor
@@ -353,8 +354,9 @@ object CompositionCompiler {
     /**
      * Efectos del catálogo en el orden del clip (ADR-0017), en coordenadas del medio. El radio del
      * desenfoque se escala como el de los demás parámetros en píxeles: referidos a 1080 de lado corto.
+     * El filtro de un toque llega ya expandido en los efectos de su receta (ADR-0025).
      */
-    private fun colorEffects(project: Project, clip: Clip): List<Effect> = clip.effects.map { instance ->
+    private fun colorEffects(project: Project, clip: Clip): List<Effect> = clip.renderEffects.map { instance ->
         val manifest = EffectCatalog.manifest(instance.effectId)
             ?: throw CompilationException("Efecto desconocido: ${instance.effectId}")
         val base = effectPtsBase(clip)

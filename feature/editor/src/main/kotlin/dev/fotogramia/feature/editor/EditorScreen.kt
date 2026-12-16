@@ -54,6 +54,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -75,6 +76,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -97,6 +99,7 @@ import dev.fotogramia.core.designsystem.rememberUxMemory
 import dev.fotogramia.core.media.MediaIntelligence
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.media.WaveformCache
+import dev.fotogramia.engine.rendering.EffectStillRenderer
 import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.BlendMode
@@ -226,6 +229,13 @@ fun EditorRoute(
             setMatte = viewModel::setMatte,
             setSpeed = viewModel::setSpeed,
             setEffects = viewModel::setEffects,
+            filters = FilterActions(
+                pick = viewModel::setFilter,
+                setIntensity = viewModel::setFilterIntensity,
+                applyToAll = viewModel::applyFilterToAll,
+                expand = viewModel::expandFilter,
+                compare = viewModel::compareWithoutFilter,
+            ),
             setBlendMode = viewModel::setBlendMode,
             importLut = { pickLut.launch(arrayOf("*/*")) },
             freeze = viewModel::freezeAtPlayhead,
@@ -284,6 +294,7 @@ class EditorActions(
     val setMatte: (ClipMask?, ClipKey?) -> Unit,
     val setSpeed: (Double, SpeedRamp?, Boolean) -> Unit,
     val setEffects: (List<EffectInstance>) -> Unit,
+    val filters: FilterActions,
     val setBlendMode: (BlendMode) -> Unit,
     val importLut: () -> Unit,
     val freeze: () -> Unit,
@@ -472,6 +483,7 @@ fun EditorScreen(
                         if (hint != null && panel == EditorPanel.NONE && state.selectedClip == null) HintCard(hint, onHintDismiss)
                         EditorBottom(
                             state = state,
+                            thumbnails = thumbnails,
                             panel = panel,
                             onPanel = { panel = it },
                             onAddMedia = onAddMedia,
@@ -745,6 +757,7 @@ enum class EditorPanel { NONE, TRANSITION, TRANSFORM, AUDIO, TEXT, CANVAS, MASK,
 @Composable
 private fun EditorBottom(
     state: EditorUiState,
+    thumbnails: ThumbnailCache,
     panel: EditorPanel,
     onPanel: (EditorPanel) -> Unit,
     onAddMedia: () -> Unit,
@@ -756,6 +769,10 @@ private fun EditorBottom(
     val project = state.project ?: return
     val selected = state.selectedClip
     val close = { onPanel(EditorPanel.NONE) }
+    // Miniaturas de los filtros (ADR-0025): un contexto GL propio mientras el editor está abierto.
+    val appContext = LocalContext.current.applicationContext
+    val stillRenderer = remember(appContext) { EffectStillRenderer(appContext) }
+    DisposableEffect(stillRenderer) { onDispose { stillRenderer.close() } }
     val motion = MaterialTheme.motionScheme
     // Cambiar de barra o abrir un panel sube el contenido nuevo con un muelle; la clave incluye si
     // hay selección para animar también el paso de la barra general a la del clip.
@@ -839,6 +856,8 @@ private fun EditorBottom(
             onImportLut = actions.importLut,
             onSeekClip = { actions.seek(selected.timelineStartUs + it, false) },
             onClose = close,
+            filters = actions.filters,
+            previews = FilterPreviewSource(project.mediaById(selected.mediaId), thumbnails, stillRenderer),
         )
         panel == EditorPanel.TEXT && selected?.text != null -> TextPanel(selected.text!!, actions.setText, actions.applyTextTemplate, close)
         else -> Toolbar(state, onPanel, onAddMedia, onAddOverlay, onAddAudio, actions)
