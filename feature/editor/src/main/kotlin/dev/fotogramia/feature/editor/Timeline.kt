@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -32,7 +33,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -56,6 +59,7 @@ import dev.fotogramia.core.designsystem.TimeFormat
 import dev.fotogramia.core.designsystem.rememberHaptics
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.media.WaveformCache
+import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.GainEnvelope
 import dev.fotogramia.engine.model.MediaRef
@@ -84,6 +88,16 @@ private data class FreeMoveDraft(val clipId: String, val startUs: Long, val lane
 
 private enum class Pending { TAP, SCRUB, ZOOM, MOVE, VERTICAL }
 
+/** Curva de volumen mientras se arrastra un punto o un fundido (ADR-0026); se confirma al soltar. */
+private data class CurveDraft(
+    val volume: AnimatedValue,
+    val fadeInUs: Long,
+    val fadeOutUs: Long,
+    val activeUs: Long?,
+    val readout: String,
+    val readoutX: Float,
+)
+
 private val RULER_HEIGHT = 22.dp
 private val MIN_FRAME_TICK_GAP = 6.dp
 private val TRACK_TOP = 40.dp
@@ -98,6 +112,12 @@ private val LANE_GAP = 6.dp
 
 /** Alto mínimo de la timeline y centro vertical de la pista principal, para alinear su cabecera. */
 val TIMELINE_HEIGHT = 136.dp
+
+private val CURVE_BAND_TOP = RULER_HEIGHT + 9.dp
+private val CURVE_BAND_BOTTOM_MARGIN = 8.dp
+
+/** Radio táctil de un punto o asa de la curva: 48 dp de diámetro. */
+private val CURVE_TOUCH = 24.dp
 val MAIN_TRACK_CENTER = TRACK_TOP + TRACK_HEIGHT / 2
 
 /** Alto de la timeline con [lanes] pistas libres bajo la principal. */
@@ -136,12 +156,19 @@ fun Timeline(
     onTransitionTap: (clipId: String) -> Unit,
     verticalScroll: Boolean = false,
     modifier: Modifier = Modifier,
+    curveClipId: String? = null,
+    onClipAudio: (volume: AnimatedValue, fadeInUs: Long, fadeOutUs: Long) -> Unit = { _, _, _ -> },
+    /** Alto a la vista cuando el contenedor recorta la línea de tiempo; la banda de la curva cabe en él. */
+    visibleHeight: Dp? = null,
 ) {
     val density = LocalDensity.current
     var dpPerSecond by rememberSaveable { mutableFloatStateOf(60f) }
     var trimDraft by remember { mutableStateOf<TrimDraft?>(null) }
     var moveDraft by remember { mutableStateOf<MoveDraft?>(null) }
     var freeMove by remember { mutableStateOf<FreeMoveDraft?>(null) }
+    var curveDraft by remember { mutableStateOf<CurveDraft?>(null) }
+    // Último toque sobre un punto de la curva (tiempo del punto y momento), para el doble toque.
+    var lastPointTap by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     // Posición propia mientras se arrastra: se dibuja a la frecuencia de la pantalla y el
     // reproductor recibe saltos espaciados (SCRUB_SEEK_INTERVAL_MS) para no saturar el hilo principal.
     var scrubUs by remember { mutableStateOf<Long?>(null) }
@@ -167,6 +194,9 @@ fun Timeline(
     val latestLayers by rememberUpdatedState(layers)
     val latestSelected by rememberUpdatedState(selectedClipId)
     val latestVerticalScroll by rememberUpdatedState(verticalScroll)
+    val latestCurveClipId by rememberUpdatedState(curveClipId)
+    val latestOnClipAudio by rememberUpdatedState(onClipAudio)
+    val doubleTapMs = LocalViewConfiguration.current.doubleTapTimeoutMillis
     val height = timelineHeight(layers.size)
 
     BoxWithConstraints(modifier.fillMaxWidth().height(height)) {
@@ -189,6 +219,11 @@ fun Timeline(
             return index.takeIf { it in latestLayers.indices }
         }
         fun geometry() = TimelineGeometry(widthPx, with(density) { dpPerSecond.dp.toPx() }, position())
+        val heightPx = with(density) { (visibleHeight?.let { minOf(it, height) } ?: height).toPx() }
+        val bandTopPx = with(density) { CURVE_BAND_TOP.toPx() }
+        val bandBottomPx = heightPx - with(density) { CURVE_BAND_BOTTOM_MARGIN.toPx() }
+        val curveTouchPx = with(density) { CURVE_TOUCH.toPx() }
+        fun curveClip(): Clip? = latestCurveClipId?.let { id -> (latestLayers + latestTrack).flatMap { it.clips }.firstOrNull { it.id == id } }
 
         /** Botón "+" pegado al final de la pista. */
         fun addButtonRect(g: TimelineGeometry): Rect {
@@ -238,9 +273,10 @@ fun Timeline(
             }
         }
 
-        // Formas de onda de los clips de audio.
-        LaunchedEffect(waveforms, layers) {
-            for (clip in layers.filter { it.kind == TrackKind.AUDIO }.flatMap { it.clips }) {
+        // Formas de onda de los clips de audio y del clip en modo Curva, aunque sea un video.
+        LaunchedEffect(waveforms, layers, curveClipId) {
+            val curve = curveClipId?.let { id -> (layers + track).flatMap { it.clips }.firstOrNull { it.id == id } }
+            for (clip in layers.filter { it.kind == TrackKind.AUDIO }.flatMap { it.clips } + listOfNotNull(curve)) {
                 val media = latestProject.mediaById(clip.mediaId) ?: continue
                 if (media.uri in peaks || media.id in missingMediaIds) continue
                 waveforms.peaks(media)?.let { peaks[media.uri] = it }
@@ -256,6 +292,25 @@ fun Timeline(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val g = geometry()
+                        // Modo Curva (ADR-0026): la banda ampliada recibe los gestos de la curva y
+                        // fuera de ella solo se desplaza el tiempo o se hace zoom.
+                        val curve = curveClip()
+                        if (curve != null) {
+                            val x0 = g.xOf(curve.timelineStartUs)
+                            val x1 = g.xOf(curve.timelineEndUs)
+                            val inBand = down.position.y in (bandTopPx - curveTouchPx)..bandBottomPx &&
+                                down.position.x in (x0 - curveTouchPx)..(x1 + curveTouchPx)
+                            if (inBand && curveGesture(
+                                    down = down, clip = curve, g = g, bandTop = bandTopPx, bandBottom = bandBottomPx,
+                                    touch = curveTouchPx, snapUs = g.durationOf(snapPx), doubleTapMs = doubleTapMs,
+                                    touchSlop = touchSlop, lastTap = lastPointTap, onLastTap = { lastPointTap = it },
+                                    onDraft = { curveDraft = it }, onHaptic = { haptics.perform(it) },
+                                    onCommit = { v, fi, fo -> latestOnClipAudio(v, fi, fo) },
+                                )
+                            ) {
+                                return@awaitEachGesture
+                            }
+                        }
                         val laneIndex = laneAt(down.position.y)
                         val hitLane = laneIndex?.let { latestLayers[it] }
                         val clips = hitLane?.clips ?: latestTrack.clips
@@ -275,7 +330,7 @@ fun Timeline(
                                 else -> null
                             }
                         }
-                        if (selected != null && edge != null) {
+                        if (selected != null && edge != null && curve == null) {
                             val media = latestProject.mediaById(selected.mediaId)
                             if (media == null && selected.text == null) return@awaitEachGesture
                             down.consume()
@@ -324,7 +379,7 @@ fun Timeline(
                                     return@withTimeoutOrNull if (latestVerticalScroll && abs(drift.y) > abs(drift.x)) Pending.VERTICAL else Pending.SCRUB
                                 }
                             }
-                        } ?: if (clipUnder != null) Pending.MOVE else Pending.SCRUB
+                        } ?: if (clipUnder != null && curve == null) Pending.MOVE else Pending.SCRUB
 
                         when (pending) {
                             Pending.TAP -> {
@@ -335,7 +390,9 @@ fun Timeline(
                                     val mx = x0 + (g.xOf(clip.timelineStartUs + transition.durationUs) - x0) / 2
                                     (down.position - Offset(mx, trackTopPx)).getDistance() <= reach
                                 }
-                                if (addButtonRect(g).inflate(with(density) { 6.dp.toPx() }).contains(down.position)) {
+                                if (curve != null) {
+                                    Unit
+                                } else if (addButtonRect(g).inflate(with(density) { 6.dp.toPx() }).contains(down.position)) {
                                     onAddMedia()
                                 } else if (transitionHit != null) {
                                     onSelect(transitionHit.id)
@@ -491,6 +548,10 @@ fun Timeline(
                     val x = g.xOf(if (edge == TrimEdge.START) clip.timelineStartUs else clip.timelineEndUs)
                     drawTrimReadout(TimeFormat.precise(clip.timelineDurationUs), x, textMeasurer)
                 }
+            }
+            shownProject.tracks.flatMap { it.clips }.firstOrNull { it.id == curveClipId }?.let { clip ->
+                val media = project.mediaById(clip.mediaId)
+                drawVolumeCurve(g, clip, media?.let { peaks[it.uri] }, curveDraft, bandTopPx, bandBottomPx, textMeasurer)
             }
             // Cabezal con la píldora de tiempo exacto.
             val cx = g.centerX
@@ -807,4 +868,214 @@ private fun DrawScope.drawTrimReadout(label: String, x: Float, textMeasurer: Tex
     drawRoundRect(FotogramiaColors.SurfaceRaised, Offset(left, top), Size(w, h), CornerRadius(h / 2))
     drawRoundRect(FotogramiaColors.Accent, Offset(left, top), Size(w, h), CornerRadius(h / 2), style = Stroke(1.dp.toPx()))
     drawText(layout, topLeft = Offset(left + 6.dp.toPx(), top + 2.dp.toPx()))
+}
+
+// --- Curva de volumen (ADR-0026) ---
+
+/**
+ * Gesto dentro de la banda del modo Curva. Devuelve `false` si no tocó un punto, la línea ni un
+ * asa de fundido, para que el gesto siga como desplazamiento o zoom.
+ */
+private suspend fun AwaitPointerEventScope.curveGesture(
+    down: PointerInputChange,
+    clip: Clip,
+    g: TimelineGeometry,
+    bandTop: Float,
+    bandBottom: Float,
+    touch: Float,
+    snapUs: Long,
+    doubleTapMs: Long,
+    touchSlop: Float,
+    lastTap: Pair<Long, Long>?,
+    onLastTap: (Pair<Long, Long>?) -> Unit,
+    onDraft: (CurveDraft?) -> Unit,
+    onHaptic: (HapticEvent) -> Unit,
+    onCommit: (AnimatedValue, Long, Long) -> Unit,
+): Boolean {
+    val duration = clip.timelineDurationUs
+    fun xOf(t: Long) = g.xOf(clip.timelineStartUs + t)
+    fun yOf(gain: Float) = VolumeCurve.yOf(gain, bandTop, bandBottom)
+    fun clipTimeAt(x: Float) = (g.timeAt(x) - clip.timelineStartUs).coerceIn(0, duration)
+    val playheadUs = g.positionUs - clip.timelineStartUs
+    fun snapTime(t: Long) = if (playheadUs in 0..duration && abs(t - playheadUs) <= snapUs) playheadUs else t
+    val volume = clip.volume
+    val p = down.position
+
+    // Asas de fundido en las esquinas superiores.
+    val inDistance = (p - Offset(xOf(clip.fadeInUs), bandTop)).getDistance()
+    val outDistance = (p - Offset(xOf(duration - clip.fadeOutUs), bandTop)).getDistance()
+    val fade = when {
+        inDistance <= touch && inDistance <= outDistance -> 0
+        outDistance <= touch -> 1
+        else -> null
+    }
+    if (fade != null) {
+        down.consume()
+        var fadeIn = clip.fadeInUs
+        var fadeOut = clip.fadeOutUs
+        while (true) {
+            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+            val t = clipTimeAt(change.position.x)
+            val label: String
+            val x: Float
+            if (fade == 0) {
+                fadeIn = VolumeCurve.fadeIn(clip.copy(fadeOutUs = fadeOut), t)
+                label = "Entrada ${TimeFormat.precise(fadeIn)}"
+                x = xOf(fadeIn)
+            } else {
+                fadeOut = VolumeCurve.fadeOut(clip.copy(fadeInUs = fadeIn), duration - t)
+                label = "Salida ${TimeFormat.precise(fadeOut)}"
+                x = xOf(duration - fadeOut)
+            }
+            onDraft(CurveDraft(volume, fadeIn, fadeOut, null, label, x))
+            change.consume()
+            if (!change.pressed) break
+        }
+        onDraft(null)
+        if (fadeIn != clip.fadeInUs || fadeOut != clip.fadeOutUs) onCommit(volume, fadeIn, fadeOut)
+        return true
+    }
+
+    val hit = VolumeCurve.hitPoint(volume, p.x, p.y, touch, ::xOf, ::yOf)
+    val lineTime = clipTimeAt(p.x)
+    val onLine = hit == null && p.x in xOf(0)..xOf(duration) && abs(yOf(volume.valueAt(lineTime)) - p.y) <= touch
+    if (hit == null && !onLine) return false
+    down.consume()
+
+    // Doble toque sobre un punto: se quita.
+    if (hit != null && lastTap != null && abs(lastTap.first - hit) <= AnimatedValue.KEYFRAME_TOLERANCE_US &&
+        down.uptimeMillis - lastTap.second <= doubleTapMs
+    ) {
+        while (true) {
+            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+            change.consume()
+            if (!change.pressed) break
+        }
+        onLastTap(null)
+        onHaptic(HapticEvent.Confirm)
+        onCommit(VolumeCurve.removePoint(volume, hit), clip.fadeInUs, clip.fadeOutUs)
+        return true
+    }
+
+    val added = hit == null
+    var time = hit ?: snapTime(lineTime)
+    var current = if (added) VolumeCurve.addPoint(volume, time) else volume
+    val startTime = time
+    val startY = yOf(current.valueAt(time))
+    fun draft() = CurveDraft(current, clip.fadeInUs, clip.fadeOutUs, time, VolumeCurve.label(current.valueAt(time)), xOf(time))
+    onDraft(draft())
+    var dragged = false
+    var unity = VolumeCurve.isUnity(current.valueAt(time))
+    var onPlayhead = time == playheadUs
+    while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+        if (!dragged && (change.position - p).getDistance() > touchSlop) dragged = true
+        if (dragged) {
+            val target = snapTime((startTime + g.durationOf(change.position.x - p.x)).coerceIn(0, duration))
+            val gain = VolumeCurve.gainAt(startY + (change.position.y - p.y), bandTop, bandBottom)
+            // Se siente al llegar a 0 dB y al cabezal, igual que en los deslizadores y los recortes.
+            val nowUnity = VolumeCurve.isUnity(gain)
+            if (nowUnity && !unity) onHaptic(HapticEvent.Snap)
+            unity = nowUnity
+            val nowOnPlayhead = target == playheadUs
+            if (nowOnPlayhead && !onPlayhead) onHaptic(HapticEvent.Snap)
+            onPlayhead = nowOnPlayhead
+            val (moved, at) = VolumeCurve.movePoint(current, time, target, gain, duration)
+            current = moved
+            time = at
+            onDraft(draft())
+        }
+        change.consume()
+        if (!change.pressed) break
+    }
+    onDraft(null)
+    if (dragged || added) onCommit(current, clip.fadeInUs, clip.fadeOutUs)
+    onLastTap(if (dragged) null else time to down.uptimeMillis)
+    return true
+}
+
+/**
+ * Banda ampliada del modo Curva sobre el clip: atenúa lo demás y dibuja la onda con la ganancia
+ * resultante, la guía de 0 dB, los fundidos con sus asas, la línea de volumen y sus puntos.
+ */
+private fun DrawScope.drawVolumeCurve(
+    g: TimelineGeometry,
+    clip: Clip,
+    peaks: FloatArray?,
+    draft: CurveDraft?,
+    top: Float,
+    bottom: Float,
+    textMeasurer: TextMeasurer,
+) {
+    val volume = draft?.volume ?: clip.volume
+    val fadeIn = draft?.fadeInUs ?: clip.fadeInUs
+    val fadeOut = draft?.fadeOutUs ?: clip.fadeOutUs
+    val duration = clip.timelineDurationUs
+    fun xOf(t: Long) = g.xOf(clip.timelineStartUs + t)
+    fun yOf(gain: Float) = VolumeCurve.yOf(gain, top, bottom)
+    val x0 = xOf(0)
+    val x1 = xOf(duration)
+    val rulerBottom = RULER_HEIGHT.toPx()
+    drawRect(Color.Black.copy(alpha = 0.6f), Offset(0f, rulerBottom), Size(size.width, size.height - rulerBottom))
+    val rect = Rect(x0, top, x1, bottom)
+    val corner = CornerRadius(6.dp.toPx())
+    val shape = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(rect, corner)) }
+    val envelope = GainEnvelope(volume, duration, fadeIn, fadeOut)
+    clipPath(shape) {
+        drawRect(FotogramiaColors.TrackAudio, rect.topLeft, rect.size)
+        if (peaks != null && clip.sourceDurationUs > 0) {
+            val step = 3.dp.toPx()
+            val mid = (top + bottom) / 2
+            var x = maxOf(x0, 0f)
+            val end = minOf(x1, size.width)
+            while (x < end) {
+                val t = g.durationOf(x - x0)
+                val sourceUs = clip.sourceStartUs + t
+                val bucket = (sourceUs / WaveformCache.BUCKET_US).toInt()
+                val span = (g.durationOf(step) / WaveformCache.BUCKET_US).toInt().coerceAtLeast(1)
+                var peak = 0f
+                for (i in bucket until minOf(bucket + span, peaks.size)) if (i >= 0) peak = maxOf(peak, peaks[i])
+                val half = ((bottom - top) / 2 - 4.dp.toPx()) * (peak * envelope.gainAt(t)).coerceIn(0f, 1f)
+                drawLine(Color.White.copy(alpha = 0.5f), Offset(x, mid - half), Offset(x, mid + half), 1.5.dp.toPx())
+                x += step
+            }
+        }
+        val fadeColor = Color.Black.copy(alpha = 0.35f)
+        if (fadeIn > 0) drawPath(Path().apply { moveTo(x0, top); lineTo(xOf(fadeIn), top); lineTo(x0, bottom); close() }, fadeColor)
+        if (fadeOut > 0) drawPath(Path().apply { moveTo(x1, top); lineTo(xOf(duration - fadeOut), top); lineTo(x1, bottom); close() }, fadeColor)
+        // Guía de 0 dB.
+        val unityY = yOf(1f)
+        drawLine(
+            Color.White.copy(alpha = 0.25f), Offset(x0, unityY), Offset(x1, unityY), 1.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())),
+        )
+        val zero = textMeasurer.measure("0 dB", TextStyle(fontFamily = InterFamily, color = Color.White.copy(alpha = 0.5f), fontSize = 9.sp))
+        drawText(zero, topLeft = Offset(maxOf(x0, 0f) + 4.dp.toPx(), unityY - zero.size.height - 1.dp.toPx()))
+        // Línea de volumen.
+        val line = Path()
+        var x = maxOf(x0, 0f)
+        val end = minOf(x1, size.width)
+        var first = true
+        while (x <= end) {
+            val y = yOf(volume.valueAt(g.durationOf(x - x0)))
+            if (first) line.moveTo(x, y) else line.lineTo(x, y)
+            first = false
+            x += 2.dp.toPx()
+        }
+        drawPath(line, FotogramiaColors.Accent, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+    drawRoundRect(FotogramiaColors.Accent, rect.topLeft, rect.size, corner, style = Stroke(2.dp.toPx()))
+    for (keyframe in volume.keyframes) {
+        if (keyframe.timeUs !in 0..duration) continue
+        val center = Offset(xOf(keyframe.timeUs), yOf(keyframe.value))
+        val active = draft?.activeUs?.let { abs(it - keyframe.timeUs) <= AnimatedValue.KEYFRAME_TOLERANCE_US } == true
+        val radius = (if (active) 8 else 6).dp.toPx()
+        drawCircle(if (active) FotogramiaColors.Accent else Color.Black, radius, center)
+        drawCircle(FotogramiaColors.Accent, radius, center, style = Stroke(2.5.dp.toPx()))
+    }
+    for (handleX in listOf(xOf(fadeIn), xOf(duration - fadeOut))) {
+        drawCircle(Color.White, 6.dp.toPx(), Offset(handleX, top))
+        drawCircle(Color.Black, 6.dp.toPx(), Offset(handleX, top), style = Stroke(1.dp.toPx()))
+    }
+    draft?.let { drawTrimReadout(it.readout, it.readoutX, textMeasurer) }
 }

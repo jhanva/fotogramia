@@ -2,6 +2,25 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-16 - Curva de volumen
+
+- Botón Curva en los clips con sonido (ADR-0026): abre el panel Curva de volumen y la línea de
+  tiempo dibuja sobre el clip una banda ampliada con su onda, la línea de volumen en dB (de -40 a
+  +6 dB, guía en 0 dB), los puntos y las asas de fundido. Lo demás se atenúa.
+- Gestos: toque en la línea añade un punto sin cambiar el sonido, arrastrar mueve volumen y tiempo
+  sin pasar a los vecinos (se pega a 0 dB y al cabezal con vibración), doble toque lo quita y las
+  asas cambian los fundidos. Cada arrastre es un paso de deshacer. Fuera de la banda solo se
+  desplaza el tiempo o se hace zoom; el clip no se mueve ni se recorta.
+- Sin cambios de modelo: los puntos son los keyframes de `Clip.volume` y se guardan con
+  `SetClipAudio`. La lógica está en `VolumeCurve` (sin Compose). El panel trae la barra de
+  keyframes del cabezal, la lectura en dB y porcentaje, y Restablecer.
+- La banda usa el alto visible de la zona de la línea de tiempo y esta se desplaza arriba al
+  entrar, para que la regla y el cabezal sigan a la vista con el panel abierto.
+- Pruebas: `VolumeCurveTest` (8) en JVM; `MixerExportTest.curvaDeVolumenConFundidos` (bajada a
+  -12 dB y fundidos medidos en el export) y `EditorScreenshotTest.panelCurva`; nueva referencia
+  `editor-clip.png` por el botón Curva.
+- Verificación: `gradlew build` correcto; en el S23, editor 19 de 19 y `MixerExportTest` 7 de 7.
+
 ## 2026-12-16 - Filtros de un toque
 
 - Pestaña Filtros en el panel Efectos (ADR-0025): diez recetas (Natural, Vivo, Cálido, Frío,
