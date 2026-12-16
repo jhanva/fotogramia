@@ -36,8 +36,9 @@ class FilterCatalogTest {
         for (preset in FilterCatalog.all) {
             assertThat(preset.steps).isNotEmpty()
             for (step in preset.steps) {
-                assertThat(FilterCatalog.allowedEffects).contains(step.effectId)
                 val manifest = EffectCatalog.manifest(step.effectId)!!
+                // Solo efectos con un parámetro neutro: la intensidad debe poder escalarlos.
+                assertThat(manifest.params.any { FilterCatalog.neutral(step.effectId, it.id) != null }).isTrue()
                 for ((param, value) in step.values) {
                     val spec = manifest.param(param)
                     assertThat(spec).isNotNull()

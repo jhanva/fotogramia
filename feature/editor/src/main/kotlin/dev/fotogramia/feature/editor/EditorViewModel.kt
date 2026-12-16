@@ -966,7 +966,6 @@ class EditorViewModel @Inject constructor(
             }
         }
         preview.release()
-        super.onCleared()
     }
 
     companion object {

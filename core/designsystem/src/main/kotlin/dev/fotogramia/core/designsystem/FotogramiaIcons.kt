@@ -19,7 +19,6 @@ object FotogramiaIcons {
         moveTo(7f, 5f); lineTo(10f, 5f); lineTo(10f, 19f); lineTo(7f, 19f); close()
         moveTo(14f, 5f); lineTo(17f, 5f); lineTo(17f, 19f); lineTo(14f, 19f); close()
     }
-    val Add = stroked("add") { moveTo(12f, 5f); lineTo(12f, 19f); moveTo(5f, 12f); lineTo(19f, 12f) }
     val Back = stroked("back") { moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f) }
     val Close = stroked("close") { moveTo(6f, 6f); lineTo(18f, 18f); moveTo(18f, 6f); lineTo(6f, 18f) }
     val More = filled("more") {
