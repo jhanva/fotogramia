@@ -208,20 +208,6 @@ data class ApplyTextTemplate(val clipId: String, val template: TextTemplate) : E
     }
 }
 
-/** Cambia la duración de un clip de texto o de imagen en una pista libre manteniendo su inicio. */
-data class SetLayerDuration(val clipId: String, val durationUs: Long) : EditCommand {
-    override val label = "Duración"
-
-    override fun apply(project: Project): Project {
-        if (durationUs < MIN_CLIP_DURATION_US) throw EditException("Duración demasiado corta")
-        val track = project.trackOf(clipId)
-        val clip = track.clips.first { it.id == clipId }
-        val stretchable = clip.text != null || project.mediaById(clip.mediaId)?.kind == MediaKind.IMAGE
-        if (!stretchable) throw EditException("Solo el texto y las imágenes cambian de duración libremente")
-        return EditCommand.Trim(clipId, clip.sourceStartUs, durationUs).apply(project)
-    }
-}
-
 data class SetBackground(val background: Background) : EditCommand {
     override val label = "Fondo"
 

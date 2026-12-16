@@ -477,6 +477,51 @@ fun ClipAudioPanel(
     }
 }
 
+/**
+ * Panel del modo Curva (ADR-0026): mientras está abierto, la línea de tiempo muestra la curva de
+ * volumen del clip para editarla con el dedo. Aquí quedan la barra de keyframes del cabezal (la vía
+ * accesible), la lectura del volumen en el cabezal y Restablecer.
+ */
+@Composable
+fun VolumeCurvePanel(
+    clip: Clip,
+    clipTimeUs: Long,
+    onCommit: (volume: AnimatedValue, fadeInUs: Long, fadeOutUs: Long) -> Unit,
+    onSeekClip: (Long) -> Unit,
+    onClose: () -> Unit,
+) {
+    val volume = clip.volume
+    val t = clipTimeUs
+    Panel("Curva de volumen", onClose) {
+        KeyframeBar(
+            allTimes = volume.keyframes.map { it.timeUs },
+            onKey = volume.keyframeAt(t) != null,
+            clipTimeUs = t,
+            clipDurationUs = clip.timelineDurationUs,
+            onToggle = {
+                val next = if (volume.keyframeAt(t) != null) VolumeCurve.removePoint(volume, t) else VolumeCurve.addPoint(volume, t)
+                onCommit(next, clip.fadeInUs, clip.fadeOutUs)
+            },
+            onSeek = onSeekClip,
+        )
+        Text(
+            "En el cabezal: ${VolumeCurve.label(volume.valueAt(t))}",
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(horizontal = FotogramiaSpacing.lg, vertical = FotogramiaSpacing.xs),
+        )
+        Text(
+            "Toca la línea para añadir un punto, arrástralo para moverlo y tócalo dos veces para quitarlo. Las asas blancas cambian los fundidos.",
+            style = MaterialTheme.typography.labelMedium,
+            color = FotogramiaColors.TextSecondary,
+            modifier = Modifier.padding(horizontal = FotogramiaSpacing.lg),
+        )
+        ChipRow {
+            val neutral = !volume.isAnimated && volume.constant == 1f && clip.fadeInUs == 0L && clip.fadeOutUs == 0L
+            Chip("Restablecer", false) { if (!neutral) onCommit(AnimatedValue.of(1f), 0, 0) }
+        }
+    }
+}
+
 // --- Texto ---
 
 private enum class TextTarget(val label: String) { FILL("Texto"), STROKE("Contorno"), BOX("Fondo") }

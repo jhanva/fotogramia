@@ -15,6 +15,7 @@ import com.google.common.truth.Truth.assertWithMessage
 import dev.fotogramia.core.testing.SyntheticMedia
 import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Clip
+import dev.fotogramia.engine.model.EffectCatalog
 import dev.fotogramia.engine.model.EffectInstance
 import dev.fotogramia.engine.model.Keyframe
 import dev.fotogramia.engine.model.MediaKind
@@ -24,7 +25,6 @@ import dev.fotogramia.engine.model.Track
 import dev.fotogramia.engine.model.TrackKind
 import dev.fotogramia.engine.model.Transition
 import dev.fotogramia.engine.model.TransitionType
-import dev.fotogramia.engine.timeline.CompositionCompiler
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -118,8 +118,8 @@ class ExportPocTest {
                             "g", "gray", timelineStartUs = 1_000_000, sourceStartUs = 0, sourceDurationUs = 3_000_000,
                             effects = listOf(
                                 EffectInstance(
-                                    CompositionCompiler.EFFECT_BRIGHTNESS,
-                                    mapOf(CompositionCompiler.PARAM_AMOUNT to ramp),
+                                    EffectCatalog.BRIGHTNESS,
+                                    mapOf(EffectCatalog.AMOUNT to ramp),
                                 ),
                             ),
                         ),
@@ -159,7 +159,6 @@ class ExportPocTest {
         (report.encoders.map { "codificador $it" } + report.decoders.map { "decodificador $it" })
             .forEach { Log.i(TAG, it) }
         assertThat(report.bestEncoder("video/avc")).isNotNull()
-        assertThat(report.canDecode("video/avc")).isTrue()
     }
 
     /** PoC 5: export 4K60 HEVC de 5 s; se registra el tiempo para docs/PERFORMANCE.md. */
@@ -185,7 +184,7 @@ class ExportPocTest {
                         Clip(
                             "u", "uhd", 0, 0, 5_000_000,
                             effects = listOf(
-                                EffectInstance(CompositionCompiler.EFFECT_BRIGHTNESS, mapOf(CompositionCompiler.PARAM_AMOUNT to ramp)),
+                                EffectInstance(EffectCatalog.BRIGHTNESS, mapOf(EffectCatalog.AMOUNT to ramp)),
                             ),
                         ),
                     ),

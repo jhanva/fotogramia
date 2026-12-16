@@ -54,6 +54,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -75,6 +76,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -97,6 +99,7 @@ import dev.fotogramia.core.designsystem.rememberUxMemory
 import dev.fotogramia.core.media.MediaIntelligence
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.media.WaveformCache
+import dev.fotogramia.engine.rendering.EffectStillRenderer
 import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.BlendMode
@@ -226,6 +229,13 @@ fun EditorRoute(
             setMatte = viewModel::setMatte,
             setSpeed = viewModel::setSpeed,
             setEffects = viewModel::setEffects,
+            filters = FilterActions(
+                pick = viewModel::setFilter,
+                setIntensity = viewModel::setFilterIntensity,
+                applyToAll = viewModel::applyFilterToAll,
+                expand = viewModel::expandFilter,
+                compare = viewModel::compareWithoutFilter,
+            ),
             setBlendMode = viewModel::setBlendMode,
             importLut = { pickLut.launch(arrayOf("*/*")) },
             freeze = viewModel::freezeAtPlayhead,
@@ -284,6 +294,7 @@ class EditorActions(
     val setMatte: (ClipMask?, ClipKey?) -> Unit,
     val setSpeed: (Double, SpeedRamp?, Boolean) -> Unit,
     val setEffects: (List<EffectInstance>) -> Unit,
+    val filters: FilterActions,
     val setBlendMode: (BlendMode) -> Unit,
     val importLut: () -> Unit,
     val freeze: () -> Unit,
@@ -429,9 +440,11 @@ fun EditorScreen(
                             val scrolls = region < content
                             // Al abrir un panel, el carril del clip elegido queda a la vista aunque la zona se encoja.
                             val selectedLane = layers.indexOfFirst { layer -> layer.clips.any { it.id == state.selectedClipId } }
-                            LaunchedEffect(panelOpen, selectedLane) {
+                            val curveMode = panel == EditorPanel.CURVE
+                            LaunchedEffect(panelOpen, selectedLane, curveMode) {
                                 if (panelOpen) {
-                                    val target = if (selectedLane < 0) 0 else with(density) { (laneCenter(selectedLane) - region / 2).toPx().roundToInt() }
+                                    // En el modo Curva la banda ocupa la zona desde la regla: se muestra arriba.
+                                    val target = if (selectedLane < 0 || curveMode) 0 else with(density) { (laneCenter(selectedLane) - region / 2).toPx().roundToInt() }
                                     // El tope crece mientras la zona se encoge: se sigue hasta llegar al carril.
                                     snapshotFlow { timelineScroll.maxValue }.collect { max -> timelineScroll.scrollTo(target.coerceIn(0, max.coerceAtLeast(0))) }
                                 }
@@ -464,6 +477,9 @@ fun EditorScreen(
                                     onTransitionTap = { panel = EditorPanel.TRANSITION },
                                     verticalScroll = scrolls,
                                     modifier = Modifier.weight(1f),
+                                    curveClipId = state.selectedClipId.takeIf { curveMode },
+                                    onClipAudio = actions.clipAudio,
+                                    visibleHeight = animatedRegion.takeIf { scrolls || it < content },
                                 )
                             }
                         } else {
@@ -472,6 +488,7 @@ fun EditorScreen(
                         if (hint != null && panel == EditorPanel.NONE && state.selectedClip == null) HintCard(hint, onHintDismiss)
                         EditorBottom(
                             state = state,
+                            thumbnails = thumbnails,
                             panel = panel,
                             onPanel = { panel = it },
                             onAddMedia = onAddMedia,
@@ -739,12 +756,13 @@ private fun Transport(state: EditorUiState, playbackState: State<PlaybackState>,
 }
 
 /** Panel inferior abierto; reemplaza a la barra de herramientas mientras se edita. */
-enum class EditorPanel { NONE, TRANSITION, TRANSFORM, AUDIO, TEXT, CANVAS, MASK, KEY, SPEED, EFFECTS, MIXER, AI, PERSON }
+enum class EditorPanel { NONE, TRANSITION, TRANSFORM, AUDIO, CURVE, TEXT, CANVAS, MASK, KEY, SPEED, EFFECTS, MIXER, AI, PERSON }
 
 /** Barra contextual o el panel abierto. */
 @Composable
 private fun EditorBottom(
     state: EditorUiState,
+    thumbnails: ThumbnailCache,
     panel: EditorPanel,
     onPanel: (EditorPanel) -> Unit,
     onAddMedia: () -> Unit,
@@ -756,6 +774,10 @@ private fun EditorBottom(
     val project = state.project ?: return
     val selected = state.selectedClip
     val close = { onPanel(EditorPanel.NONE) }
+    // Miniaturas de los filtros (ADR-0025): un contexto GL propio mientras el editor está abierto.
+    val appContext = LocalContext.current.applicationContext
+    val stillRenderer = remember(appContext) { EffectStillRenderer(appContext) }
+    DisposableEffect(stillRenderer) { onDispose { stillRenderer.close() } }
     val motion = MaterialTheme.motionScheme
     // Cambiar de barra o abrir un panel sube el contenido nuevo con un muelle; la clave incluye si
     // hay selección para animar también el paso de la barra general a la del clip.
@@ -811,6 +833,13 @@ private fun EditorBottom(
             onSeekClip = { actions.seek(selected.timelineStartUs + it, false) },
             onClose = close,
         )
+        panel == EditorPanel.CURVE && selected != null -> VolumeCurvePanel(
+            clip = selected,
+            clipTimeUs = clipTimeOf(selected, playback.value.positionUs),
+            onCommit = actions.clipAudio,
+            onSeekClip = { actions.seek(selected.timelineStartUs + it, false) },
+            onClose = close,
+        )
         panel == EditorPanel.MIXER -> MixerPanel(project, actions.setTrackMixer, actions.setMaster, close)
         panel == EditorPanel.MASK && selected != null -> MaskPanel(selected, actions.setMatte, close)
         panel == EditorPanel.KEY && selected != null -> KeyPanel(selected, actions.setMatte, close)
@@ -839,6 +868,8 @@ private fun EditorBottom(
             onImportLut = actions.importLut,
             onSeekClip = { actions.seek(selected.timelineStartUs + it, false) },
             onClose = close,
+            filters = actions.filters,
+            previews = FilterPreviewSource(project.mediaById(selected.mediaId), thumbnails, stillRenderer),
         )
         panel == EditorPanel.TEXT && selected?.text != null -> TextPanel(selected.text!!, actions.setText, actions.applyTextTemplate, close)
         else -> Toolbar(state, onPanel, onAddMedia, onAddOverlay, onAddAudio, actions)
@@ -914,7 +945,10 @@ private fun Toolbar(
                 if (timed) {
                     ToolButton(FotogramiaIcons.Speed, "Velocidad", enabled = true, highlighted = !selected.isNormalSpeed) { onPanel(EditorPanel.SPEED) }
                 }
-                if (hasSound) ToolButton(FotogramiaIcons.Volume, "Volumen", enabled = true) { onPanel(EditorPanel.AUDIO) }
+                if (hasSound) {
+                    ToolButton(FotogramiaIcons.Volume, "Volumen", enabled = true) { onPanel(EditorPanel.AUDIO) }
+                    ToolButton(FotogramiaIcons.VolumeCurve, "Curva", enabled = true, highlighted = selected.volume.isAnimated) { onPanel(EditorPanel.CURVE) }
+                }
                 if (state.selectionIsMain) {
                     ToolButton(FotogramiaIcons.Transition, "Transición", enabled = true, highlighted = selected.transitionIn != null) { onPanel(EditorPanel.TRANSITION) }
                 }

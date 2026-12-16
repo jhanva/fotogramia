@@ -20,8 +20,10 @@ import dev.fotogramia.core.designsystem.FotogramiaRoot
 import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.media.WaveformCache
 import dev.fotogramia.core.testing.Golden
+import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Canvas
 import dev.fotogramia.engine.model.Clip
+import dev.fotogramia.engine.model.Keyframe
 import dev.fotogramia.engine.model.MediaKind
 import dev.fotogramia.engine.model.MediaRef
 import dev.fotogramia.engine.model.Project
@@ -171,6 +173,21 @@ class EditorScreenshotTest {
     fun panelTransicion() {
         show("c2")
         open("Transición", "editor-panel-transicion")
+    }
+
+    /** Modo Curva (ADR-0026): banda ampliada con puntos, fundidos y guía de 0 dB. */
+    @Test
+    fun panelCurva() {
+        val volume = AnimatedValue(
+            keyframes = listOf(Keyframe(1_000_000, 1f), Keyframe(2_000_000, 0.25f), Keyframe(4_000_000, 0.25f), Keyframe(5_000_000, 1.5f)),
+        )
+        val curved = project.copy(
+            tracks = project.tracks.map { track ->
+                track.copy(clips = track.clips.map { if (it.id == "m1") it.copy(volume = volume, fadeInUs = 500_000, fadeOutUs = 700_000) else it })
+            },
+        )
+        show("m1", curved)
+        open("Curva", "editor-panel-curva")
     }
 
     @Test

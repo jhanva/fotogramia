@@ -19,7 +19,6 @@ object FotogramiaIcons {
         moveTo(7f, 5f); lineTo(10f, 5f); lineTo(10f, 19f); lineTo(7f, 19f); close()
         moveTo(14f, 5f); lineTo(17f, 5f); lineTo(17f, 19f); lineTo(14f, 19f); close()
     }
-    val Add = stroked("add") { moveTo(12f, 5f); lineTo(12f, 19f); moveTo(5f, 12f); lineTo(19f, 12f) }
     val Back = stroked("back") { moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f) }
     val Close = stroked("close") { moveTo(6f, 6f); lineTo(18f, 18f); moveTo(18f, 6f); lineTo(6f, 18f) }
     val More = filled("more") {
@@ -72,6 +71,12 @@ object FotogramiaIcons {
     val Volume = stroked("volume") {
         moveTo(4f, 9f); lineTo(8f, 9f); lineTo(13f, 5f); lineTo(13f, 19f); lineTo(8f, 15f); lineTo(4f, 15f); close()
         moveTo(16f, 9f); arcTo(4f, 4f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 16f, y1 = 15f)
+    }
+    /** Línea de volumen con puntos (ADR-0026). */
+    val VolumeCurve = stroked("volume_curve") {
+        moveTo(3f, 15f); lineTo(8f, 15f); lineTo(14f, 8f); lineTo(21f, 8f)
+        circle(8f, 15f, 1.8f); circle(14f, 8f, 1.8f)
+        moveTo(3f, 20f); lineTo(21f, 20f)
     }
     val Mute = stroked("mute") {
         moveTo(4f, 9f); lineTo(8f, 9f); lineTo(13f, 5f); lineTo(13f, 19f); lineTo(8f, 15f); lineTo(4f, 15f); close()
@@ -137,10 +142,6 @@ object FotogramiaIcons {
     val Background = stroked("background") {
         moveTo(3f, 3f); lineTo(21f, 3f); lineTo(21f, 21f); lineTo(3f, 21f); close()
         moveTo(8f, 8f); lineTo(16f, 8f); lineTo(16f, 16f); lineTo(8f, 16f); close()
-    }
-    val Eye = stroked("eye") {
-        moveTo(2f, 12f); quadTo(12f, 3f, 22f, 12f); quadTo(12f, 21f, 2f, 12f); close()
-        circle(12f, 12f, 3f)
     }
     val EyeOff = stroked("eye_off") {
         moveTo(2f, 12f); quadTo(12f, 3f, 22f, 12f); quadTo(12f, 21f, 2f, 12f); close()

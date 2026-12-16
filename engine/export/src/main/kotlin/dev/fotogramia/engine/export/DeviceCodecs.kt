@@ -23,8 +23,6 @@ data class DeviceCodecReport(
         encoders.filter { it.mimeType == mimeType }.maxWithOrNull(
             compareBy<VideoCodecSupport>({ it.hardwareAccelerated }, { it.supports4k60 }, { it.supports4k30 }),
         )
-
-    fun canDecode(mimeType: String): Boolean = decoders.any { it.mimeType == mimeType }
 }
 
 /**

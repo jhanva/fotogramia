@@ -2,6 +2,90 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-16 - Versión 0.8.0
+
+- Versión 0.8.0 (código 8) con los filtros de un toque (#42), la curva de volumen (#43) y la
+  limpieza de código muerto (#44): CHANGELOG y estado del README.
+- Publicación solo en el repositorio (etiqueta `v0.8.0`); no se generó AAB ni se firmó para una
+  tienda. La clave de subida sigue pendiente.
+- Verificación: la de #42, #43 y #44 en el S23 (export 69 de 69, editor 19 de 19, pantalla de
+  export 11 de 11) y `gradlew build`.
+
+## 2026-12-16 - Limpieza de código muerto tras los filtros y la curva
+
+- Revisión con un conteo de referencias en todo el repo, Lint (sin recursos sin usar) y las
+  advertencias del compilador tras una recompilación completa.
+- Borrado lo que nada usaba: icono `FotogramiaIcons.Add` y `ExportJobState.Succeeded.encoderName`
+  (se llenaba en cada export y ninguna pantalla lo leía; se conserva
+  `ExportOutcome.videoEncoderName`, que registran las pruebas de rendimiento).
+- Borrado lo que solo usaban las pruebas: `FilterCatalog.allowedEffects`; `FilterCatalogTest`
+  comprueba lo mismo con `FilterCatalog.neutral`.
+- Quitada la llamada vacía a `super.onCleared()` en `EditorViewModel` (Lint), la rama `Unit` sin
+  efecto del modo Curva en `Timeline.kt` y el `runCatching` descartado al cerrar
+  `EffectStillRenderer` (advertencias del compilador).
+- Se conservan a propósito: `ModelManifest.url` (origen de cada modelo), `ModelIds.ALL`,
+  `MatteMath.keyAlpha` y `spillAmount`, y `Biquad.magnitudeDb`. Quedan advertencias de APIs
+  obsoletas de Hilt y Compose y de `runCatching` en pruebas, que no son código muerto.
+- Verificación: `gradlew build` correcto; en el S23, export 69 de 69, editor 19 de 19 y pantalla
+  de export 11 de 11 (dos pruebas fallaron una vez porque la actividad de prueba se destruyó; al
+  repetir pasaron).
+
+## 2026-12-16 - Curva de volumen
+
+- Botón Curva en los clips con sonido (ADR-0026): abre el panel Curva de volumen y la línea de
+  tiempo dibuja sobre el clip una banda ampliada con su onda, la línea de volumen en dB (de -40 a
+  +6 dB, guía en 0 dB), los puntos y las asas de fundido. Lo demás se atenúa.
+- Gestos: toque en la línea añade un punto sin cambiar el sonido, arrastrar mueve volumen y tiempo
+  sin pasar a los vecinos (se pega a 0 dB y al cabezal con vibración), doble toque lo quita y las
+  asas cambian los fundidos. Cada arrastre es un paso de deshacer. Fuera de la banda solo se
+  desplaza el tiempo o se hace zoom; el clip no se mueve ni se recorta.
+- Sin cambios de modelo: los puntos son los keyframes de `Clip.volume` y se guardan con
+  `SetClipAudio`. La lógica está en `VolumeCurve` (sin Compose). El panel trae la barra de
+  keyframes del cabezal, la lectura en dB y porcentaje, y Restablecer.
+- La banda usa el alto visible de la zona de la línea de tiempo y esta se desplaza arriba al
+  entrar, para que la regla y el cabezal sigan a la vista con el panel abierto.
+- Pruebas: `VolumeCurveTest` (8) en JVM; `MixerExportTest.curvaDeVolumenConFundidos` (bajada a
+  -12 dB y fundidos medidos en el export) y `EditorScreenshotTest.panelCurva`; nueva referencia
+  `editor-clip.png` por el botón Curva.
+- Verificación: `gradlew build` correcto; en el S23, editor 19 de 19 y `MixerExportTest` 7 de 7.
+
+## 2026-12-16 - Filtros de un toque
+
+- Pestaña Filtros en el panel Efectos (ADR-0025): diez recetas (Natural, Vivo, Cálido, Frío,
+  Atardecer, Vintage, Desvaído, Película, Noir y Plata) hechas con efectos del catálogo, sin LUT de
+  terceros. Un filtro por clip, primero en la lista, con intensidad de 0 a 100 % animable.
+- El filtro se guarda como `EffectInstance("filter")` con el id de la receta; `Clip.renderEffects`
+  lo expande y el compilador solo ve efectos del catálogo. Validador, `ProjectSanity` (el recurso
+  del filtro no es una URI) y el comando `ApplyFilterToAll` (un solo paso de deshacer).
+- Miniaturas con `EffectStillRenderer` (`engine:rendering`): contexto EGL propio con los mismos
+  shaders y uniforms que el export (`CatalogEffect.setUniforms`).
+- Acciones: Mantener para ver el original (solo la vista previa), Aplicar a todos, Ajustar (pasa a
+  efectos sueltos) y Quitar filtro.
+- Pruebas: `FilterCatalogTest` (8) en JVM; `EffectCatalogExportTest.filtroIgualaASuCadena` y
+  `EffectStillRendererTest` (4: copia, cadena, orientación y receta desde otro hilo) en dispositivo.
+  Nueva referencia `editor-panel-efectos.png`: el panel abre en la pestaña Filtros.
+- Verificación: `gradlew build` correcto. En el S23 por depuración inalámbrica: export 68 de 68,
+  editor 18 de 18, playback 3, voz 6, IA 11, medios 7, export (pantalla) 11 y proyectos 11, sin
+  fallos. No se corrieron las pruebas de `:app`: la app de depuración del teléfono está firmada con
+  la clave anterior y reinstalarla borraría sus proyectos.
+- Entorno: el SDK de Android se reinstaló (cmdline-tools 24.0, plataforma 37.1, build-tools 37.0.0,
+  NDK 30.0.16248370 y CMake 4.1.2) tras borrarse con Android Studio; la clave de depuración es nueva.
+
+## 2026-12-14 - Limpieza de código muerto
+
+- Revisión de declaraciones sin uso con un conteo de referencias en todo el repo (sin detekt ni
+  ktlint en el proyecto), Lint (sin recursos sin usar) y advertencias del compilador.
+- Borrado lo que nada usaba: icono `Eye`, `LiteRtModel.inputCount`, `TrackMixer.isNeutral`,
+  `SpeedMap.isConstant` y `EqualizerDsp.isBypassed`, y en cascada `Equalizer.isFlat`.
+- Borrado lo que solo usaban las pruebas: el comando `SetLayerDuration` (ninguna pantalla lo usaba),
+  `GainEnvelope.isUnity` (y en cascada `AnimatedValue.isOne`), `SpeedMap.clipDurationOf`,
+  `DeviceCodecs.canDecode` y los alias `CompositionCompiler.EFFECT_BRIGHTNESS` y `PARAM_AMOUNT`
+  (`ExportPocTest` usa `EffectCatalog`). Se quitaron sus aserciones en las pruebas.
+- Se conservan a propósito, aunque solo los usan las pruebas: `MatteMath.keyAlpha` y `spillAmount`
+  (referencia del shader), `Biquad.magnitudeDb` y `ModelIds.ALL`.
+- Quitada una condición siempre verdadera en `Timeline.kt` (advertencia del compilador).
+- Verificación: `gradlew build` correcto; en el S23, export 63 de 63 y editor 18 de 18.
+
 ## 2026-12-14 - Versión 0.7.0
 
 - Versión 0.7.0 (código 7) con la separación de audio (#38): CHANGELOG y estado del README.

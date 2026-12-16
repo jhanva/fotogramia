@@ -19,6 +19,7 @@ import dev.fotogramia.engine.model.ClipTransform
 import dev.fotogramia.engine.model.CubeLut
 import dev.fotogramia.engine.model.EffectCatalog
 import dev.fotogramia.engine.model.EffectInstance
+import dev.fotogramia.engine.model.FilterCatalog
 import dev.fotogramia.engine.model.MediaRef
 import dev.fotogramia.engine.model.Project
 import dev.fotogramia.engine.model.Track
@@ -207,6 +208,23 @@ class EffectCatalogExportTest {
         assertColor("lut", pixelAt(full, sample, 0.5f, 0.5f), mapped)
         val half = exportWith("lut-media", solid, effect(EffectCatalog.LUT, "intensity" to 0.5f, resource = uri))
         assertColor("lut a medias", pixelAt(half, sample, 0.5f, 0.5f), FloatArray(3) { (c[it] + mapped[it]) / 2f })
+    }
+
+    @Test
+    fun filtroIgualaASuCadena() {
+        // Desvaído a media intensidad (ADR-0025): contraste, brillo y saturación a mitad de camino.
+        val solid = SyntheticMedia.solidPng(context, "effects-base", base)
+        val preset = FilterCatalog.preset("faded")!!
+        val filtered = exportWith("filtro", solid, preset.instance(0.5f))
+        val chain = exportWith("filtro-cadena", solid, *preset.expand(AnimatedValue.of(0.5f)).toTypedArray())
+        val c = rgb(base)
+        val contrasted = FloatArray(3) { ((c[it] - 0.5f) * (1f - 0.15f) + 0.5f).coerceIn(0f, 1f) }
+        val brighter = FloatArray(3) { (contrasted[it] + 0.03f).coerceIn(0f, 1f) }
+        val l = luma(brighter)
+        val expected = FloatArray(3) { l + (brighter[it] - l) * (1f - 0.175f) }
+        val pixel = pixelAt(filtered, sample, 0.5f, 0.5f)
+        assertColor("filtro", pixel, expected)
+        assertColor("filtro frente a su cadena", pixel, rgb(pixelAt(chain, sample, 0.5f, 0.5f)), tolerance = 3)
     }
 
     @Test

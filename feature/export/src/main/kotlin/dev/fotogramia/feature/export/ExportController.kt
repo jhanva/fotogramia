@@ -38,7 +38,6 @@ sealed interface ExportJobState {
         val uri: Uri,
         val displayName: String,
         val sizeBytes: Long,
-        val encoderName: String?,
         /** Tipo MIME del archivo guardado: `video/mp4` o `audio/mp4`. */
         val mimeType: String = MIME_VIDEO,
     ) : ExportJobState
@@ -117,7 +116,7 @@ class ExportController @Inject constructor(
             val name = ExportPlanning.displayName(LocalDateTime.now(), settings.audioOnly)
             val uri = withContext(dispatchers.io) { if (settings.audioOnly) saveAudio(temp, name) else saveToGallery(temp, name) }
             val mime = if (settings.audioOnly) MIME_AUDIO else MIME_VIDEO
-            _state.value = ExportJobState.Succeeded(projectId, uri, name, outcome.fileSizeBytes, outcome.videoEncoderName, mime)
+            _state.value = ExportJobState.Succeeded(projectId, uri, name, outcome.fileSizeBytes, mime)
         } catch (e: CancellationException) {
             _state.value = ExportJobState.Cancelled(projectId)
         } catch (e: ExportFailedException) {

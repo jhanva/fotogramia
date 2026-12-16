@@ -24,7 +24,8 @@ sealed interface ValidationError {
 
     /**
      * Efecto desconocido, en un clip que no lo admite (texto o audio), LUT sin tabla o parámetro no
-     * animable con keyframes (ADR-0017).
+     * animable con keyframes (ADR-0017). También un filtro con receta desconocida, parámetros
+     * ajenos, intensidad fuera de 0 a 1 o repetido en el clip (ADR-0025).
      */
     data class InvalidEffect(val clipId: String, val effectId: String) : ValidationError
 
@@ -99,8 +100,15 @@ object ProjectValidator {
     }
 
     private fun effectErrors(track: Track, clip: Clip): List<ValidationError> = clip.effects.mapNotNull { effect ->
+        val allowed = track.kind == TrackKind.VIDEO && clip.text == null
+        if (effect.isFilter) {
+            val valid = allowed && FilterCatalog.preset(effect.resource) != null &&
+                effect.params.keys.all { it == FilterCatalog.INTENSITY } && effect.filterIntensity.inRange(0f, 1f) &&
+                clip.effects.count { it.isFilter } == 1
+            return@mapNotNull ValidationError.InvalidEffect(clip.id, effect.effectId).takeUnless { valid }
+        }
         val manifest = EffectCatalog.manifest(effect.effectId)
-        val valid = manifest != null && track.kind == TrackKind.VIDEO && clip.text == null &&
+        val valid = manifest != null && allowed &&
             (effect.effectId != EffectCatalog.LUT || effect.resource.isNotEmpty()) &&
             effect.params.all { (id, value) -> manifest.param(id)?.let { it.animatable || !value.isAnimated } == true }
         ValidationError.InvalidEffect(clip.id, effect.effectId).takeUnless { valid }

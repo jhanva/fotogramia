@@ -18,6 +18,13 @@ import dev.fotogramia.engine.model.CubeLut
 import dev.fotogramia.engine.model.CubeLutException
 import dev.fotogramia.engine.model.EffectCatalog
 import dev.fotogramia.engine.model.EffectInstance
+import dev.fotogramia.engine.model.FilterCatalog
+import dev.fotogramia.engine.model.filter
+import dev.fotogramia.engine.model.filterIntensity
+import dev.fotogramia.engine.model.isFilter
+import dev.fotogramia.engine.model.withFilter
+import dev.fotogramia.engine.model.edit.ApplyFilterToAll
+import dev.fotogramia.engine.model.edit.MainTrack.updateClip
 import dev.fotogramia.engine.model.edit.SetBlendMode
 import dev.fotogramia.engine.model.edit.SetEffects
 import dev.fotogramia.engine.model.MasterBus
@@ -607,6 +614,50 @@ class EditorViewModel @Inject constructor(
         if (effects != clip.effects) execute(SetEffects(clip.id, effects))
     }
 
+    // --- Filtros de un toque (ADR-0025) ---
+
+    /** Pone el filtro [presetId] en el clip seleccionado, a intensidad completa; `null` lo quita. */
+    fun setFilter(presetId: String?) {
+        val clip = _state.value.selectedClip ?: return
+        val preset = presetId?.let { FilterCatalog.preset(it) ?: return }
+        setEffects(clip.effects.withFilter(preset?.instance()))
+    }
+
+    /** Intensidad (con sus keyframes) del filtro del clip seleccionado. */
+    fun setFilterIntensity(intensity: AnimatedValue) {
+        val clip = _state.value.selectedClip ?: return
+        val filter = clip.filter ?: return
+        setEffects(clip.effects.withFilter(filter.copy(params = mapOf(FilterCatalog.INTENSITY to intensity))))
+    }
+
+    /** Copia el filtro del clip seleccionado, o su ausencia, a todos los clips que admiten efectos. */
+    fun applyFilterToAll() {
+        val clip = _state.value.selectedClip ?: return
+        execute(ApplyFilterToAll(clip.filter))
+    }
+
+    /** Sustituye el filtro por los efectos de su receta, para ajustarlos uno por uno. */
+    fun expandFilter() {
+        val clip = _state.value.selectedClip ?: return
+        val filter = clip.filter ?: return
+        val preset = FilterCatalog.preset(filter.resource) ?: return
+        setEffects(preset.expand(filter.filterIntensity) + clip.effects.filterNot { it.isFilter })
+    }
+
+    /**
+     * Mientras [on], la vista previa muestra el clip seleccionado sin su filtro. No toca el
+     * historial ni el proyecto guardado.
+     */
+    fun compareWithoutFilter(on: Boolean) {
+        val project = history?.current ?: return
+        val clip = _state.value.selectedClip
+        if (!on || clip?.filter == null) {
+            updatePreview(project)
+            return
+        }
+        updatePreview(project.updateClip(clip.id) { it.copy(effects = it.effects.withFilter(null)) })
+    }
+
     /** Modo de fusión de la imagen seleccionada. */
     fun setBlendMode(mode: BlendMode) {
         val clip = _state.value.selectedClip ?: return
@@ -915,7 +966,6 @@ class EditorViewModel @Inject constructor(
             }
         }
         preview.release()
-        super.onCleared()
     }
 
     companion object {

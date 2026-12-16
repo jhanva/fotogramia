@@ -136,4 +136,6 @@ Bloques:
 Decisión del 2026-12-12: no se agregan funciones durante esta fase; las de la Fase 6 propuesta
 antes (voz, stickers, filtros de un toque, seguimiento) quedan pendientes.
 
+Los filtros de un toque se retoman después de la Fase 6 (ADR-0025, 2026-12-16).
+
 Estado al 2026-12-12: bloques A (#29), B (#30), C (#31), D (#32), E (#33), F (#34) y G (#35) completos. Fase 6 cerrada; publicada como 0.6.0.
