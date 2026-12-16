@@ -73,6 +73,12 @@ object FotogramiaIcons {
         moveTo(4f, 9f); lineTo(8f, 9f); lineTo(13f, 5f); lineTo(13f, 19f); lineTo(8f, 15f); lineTo(4f, 15f); close()
         moveTo(16f, 9f); arcTo(4f, 4f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 16f, y1 = 15f)
     }
+    /** Línea de volumen con puntos (ADR-0026). */
+    val VolumeCurve = stroked("volume_curve") {
+        moveTo(3f, 15f); lineTo(8f, 15f); lineTo(14f, 8f); lineTo(21f, 8f)
+        circle(8f, 15f, 1.8f); circle(14f, 8f, 1.8f)
+        moveTo(3f, 20f); lineTo(21f, 20f)
+    }
     val Mute = stroked("mute") {
         moveTo(4f, 9f); lineTo(8f, 9f); lineTo(13f, 5f); lineTo(13f, 19f); lineTo(8f, 15f); lineTo(4f, 15f); close()
         moveTo(16f, 9f); lineTo(21f, 15f); moveTo(21f, 9f); lineTo(16f, 15f)

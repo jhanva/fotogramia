@@ -429,9 +429,11 @@ fun EditorScreen(
                             val scrolls = region < content
                             // Al abrir un panel, el carril del clip elegido queda a la vista aunque la zona se encoja.
                             val selectedLane = layers.indexOfFirst { layer -> layer.clips.any { it.id == state.selectedClipId } }
-                            LaunchedEffect(panelOpen, selectedLane) {
+                            val curveMode = panel == EditorPanel.CURVE
+                            LaunchedEffect(panelOpen, selectedLane, curveMode) {
                                 if (panelOpen) {
-                                    val target = if (selectedLane < 0) 0 else with(density) { (laneCenter(selectedLane) - region / 2).toPx().roundToInt() }
+                                    // En el modo Curva la banda ocupa la zona desde la regla: se muestra arriba.
+                                    val target = if (selectedLane < 0 || curveMode) 0 else with(density) { (laneCenter(selectedLane) - region / 2).toPx().roundToInt() }
                                     // El tope crece mientras la zona se encoge: se sigue hasta llegar al carril.
                                     snapshotFlow { timelineScroll.maxValue }.collect { max -> timelineScroll.scrollTo(target.coerceIn(0, max.coerceAtLeast(0))) }
                                 }
@@ -464,6 +466,9 @@ fun EditorScreen(
                                     onTransitionTap = { panel = EditorPanel.TRANSITION },
                                     verticalScroll = scrolls,
                                     modifier = Modifier.weight(1f),
+                                    curveClipId = state.selectedClipId.takeIf { curveMode },
+                                    onClipAudio = actions.clipAudio,
+                                    visibleHeight = animatedRegion.takeIf { scrolls || it < content },
                                 )
                             }
                         } else {
@@ -739,7 +744,7 @@ private fun Transport(state: EditorUiState, playbackState: State<PlaybackState>,
 }
 
 /** Panel inferior abierto; reemplaza a la barra de herramientas mientras se edita. */
-enum class EditorPanel { NONE, TRANSITION, TRANSFORM, AUDIO, TEXT, CANVAS, MASK, KEY, SPEED, EFFECTS, MIXER, AI, PERSON }
+enum class EditorPanel { NONE, TRANSITION, TRANSFORM, AUDIO, CURVE, TEXT, CANVAS, MASK, KEY, SPEED, EFFECTS, MIXER, AI, PERSON }
 
 /** Barra contextual o el panel abierto. */
 @Composable
@@ -805,6 +810,13 @@ private fun EditorBottom(
             onClose = close,
         )
         panel == EditorPanel.AUDIO && selected != null -> ClipAudioPanel(
+            clip = selected,
+            clipTimeUs = clipTimeOf(selected, playback.value.positionUs),
+            onCommit = actions.clipAudio,
+            onSeekClip = { actions.seek(selected.timelineStartUs + it, false) },
+            onClose = close,
+        )
+        panel == EditorPanel.CURVE && selected != null -> VolumeCurvePanel(
             clip = selected,
             clipTimeUs = clipTimeOf(selected, playback.value.positionUs),
             onCommit = actions.clipAudio,
@@ -914,7 +926,10 @@ private fun Toolbar(
                 if (timed) {
                     ToolButton(FotogramiaIcons.Speed, "Velocidad", enabled = true, highlighted = !selected.isNormalSpeed) { onPanel(EditorPanel.SPEED) }
                 }
-                if (hasSound) ToolButton(FotogramiaIcons.Volume, "Volumen", enabled = true) { onPanel(EditorPanel.AUDIO) }
+                if (hasSound) {
+                    ToolButton(FotogramiaIcons.Volume, "Volumen", enabled = true) { onPanel(EditorPanel.AUDIO) }
+                    ToolButton(FotogramiaIcons.VolumeCurve, "Curva", enabled = true, highlighted = selected.volume.isAnimated) { onPanel(EditorPanel.CURVE) }
+                }
                 if (state.selectionIsMain) {
                     ToolButton(FotogramiaIcons.Transition, "Transición", enabled = true, highlighted = selected.transitionIn != null) { onPanel(EditorPanel.TRANSITION) }
                 }

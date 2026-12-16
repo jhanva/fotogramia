@@ -155,4 +155,34 @@ class MixerExportTest {
         assertWithMessage(message).that(half).isWithin(full * 0.06).of(full * 0.5)
         assertWithMessage(message).that(end).isWithin(full * 0.1).of(full)
     }
+
+    /**
+     * Curva de la línea de tiempo (ADR-0026): bajada a -12 dB entre dos pares de puntos, con
+     * fundidos de entrada y de salida, como la deja el modo Curva.
+     */
+    @Test
+    fun curvaDeVolumenConFundidos() {
+        val music = tone("dip", 440.0, 0.5)
+        val dip = 0.25f
+        val volume = AnimatedValue(
+            keyframes = listOf(Keyframe(1_000_000, 1f), Keyframe(1_500_000, dip), Keyframe(3_500_000, dip), Keyframe(4_000_000, 1f)),
+        )
+        val track = Track(
+            "a", TrackKind.AUDIO,
+            listOf(Clip("a-c", "dip", 0, 0, durationUs, volume = volume, fadeInUs = 500_000, fadeOutUs = 500_000)),
+        )
+        val file = export("volume-curve", listOf(music), listOf(track))
+        val full = 0.5 / sqrt(2.0)
+        val fadingIn = rms(file, 100_000, 200_000)
+        val before = rms(file, 600_000, 900_000)
+        val low = rms(file, 2_000_000, 3_000_000)
+        val after = rms(file, 4_300_000, 5_300_000)
+        val fadingOut = rms(file, 5_850_000, 5_950_000)
+        val message = "entrada=$fadingIn antes=$before bajada=$low despues=$after salida=$fadingOut"
+        assertWithMessage(message).that(before).isWithin(full * 0.1).of(full)
+        assertWithMessage(message).that(low).isWithin(full * 0.06).of(full * dip)
+        assertWithMessage(message).that(after).isWithin(full * 0.1).of(full)
+        assertWithMessage(message).that(fadingIn).isLessThan(full * 0.45)
+        assertWithMessage(message).that(fadingOut).isLessThan(full * 0.3)
+    }
 }
