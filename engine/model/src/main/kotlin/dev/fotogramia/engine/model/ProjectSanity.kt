@@ -42,7 +42,8 @@ object ProjectSanity {
                 problems += "Tiempos fuera de rango en ${clip.id}"
             }
             if (clip.anchor != null && clip.anchor.offsetUs !in -MAX_DURATION_US..MAX_DURATION_US) problems += "Ancla fuera de rango en ${clip.id}"
-            if (clip.effects.any { it.resource.isNotEmpty() && !allowedUri(it.resource) }) problems += "Recurso no admitido en ${clip.id}"
+            // El recurso de un filtro es el id de su receta (ADR-0025), no una URI.
+            if (clip.effects.any { !it.isFilter && it.resource.isNotEmpty() && !allowedUri(it.resource) }) problems += "Recurso no admitido en ${clip.id}"
         }
         return problems
     }

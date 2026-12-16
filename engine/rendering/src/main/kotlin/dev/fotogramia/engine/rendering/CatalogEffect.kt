@@ -2,6 +2,7 @@ package dev.fotogramia.engine.rendering
 
 import android.content.Context
 import androidx.media3.common.VideoFrameProcessingException
+import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.GlEffect
@@ -39,19 +40,34 @@ class CatalogEffect(
 
         override fun updateUniforms(presentationTimeUs: Long) {
             val clipUs = presentationTimeUs - clipPtsStartUs
-            glProgram.setFloatsUniformIfPresent("uTexelSize", texel)
-            glProgram.setFloatsUniformIfPresent("uTime", floatArrayOf(clipUs / 1_000_000f))
-            for (param in manifest.params) {
-                val value = (params[param.id] ?: AnimatedValue.of(param.default)).valueAt(clipUs).coerceIn(param.min, param.max)
-                val scaled = if (param.unit == EffectUnit.PIXELS) value * pixelScale else value
-                glProgram.setFloatsUniformIfPresent("u_${param.id}", floatArrayOf(scaled))
-            }
+            setUniforms(glProgram, manifest, params, clipUs, texel, pixelScale)
         }
     }
 
     companion object {
         /** Los parámetros en píxeles se refieren a un cuadro de 1080 de lado corto. */
-        private const val REFERENCE_SIDE = 1080f
+        const val REFERENCE_SIDE = 1080f
+
+        /**
+         * Uniforms del shader de [manifest] en el tiempo de clip [clipUs]: `uTexelSize`, `uTime` y
+         * `u_<param>`. Lo comparten el pipeline de Media3 y [EffectStillRenderer].
+         */
+        fun setUniforms(
+            program: GlProgram,
+            manifest: EffectManifest,
+            params: Map<String, AnimatedValue>,
+            clipUs: Long,
+            texel: FloatArray,
+            pixelScale: Float,
+        ) {
+            program.setFloatsUniformIfPresent("uTexelSize", texel)
+            program.setFloatsUniformIfPresent("uTime", floatArrayOf(clipUs / 1_000_000f))
+            for (param in manifest.params) {
+                val value = (params[param.id] ?: AnimatedValue.of(param.default)).valueAt(clipUs).coerceIn(param.min, param.max)
+                val scaled = if (param.unit == EffectUnit.PIXELS) value * pixelScale else value
+                program.setFloatsUniformIfPresent("u_${param.id}", floatArrayOf(scaled))
+            }
+        }
 
         /** Texto del shader de [effectId] en los assets del módulo. */
         fun loadShader(context: Context, effectId: String): String = try {
