@@ -114,12 +114,9 @@ object FilterCatalog {
 
     /**
      * Valor con el que cada parámetro deja la imagen igual; `null` en los parámetros de forma, que
-     * no se escalan con la intensidad. Solo estos efectos pueden entrar en una receta.
+     * no se escalan con la intensidad. Solo los efectos que tienen alguno pueden entrar en una receta.
      */
     fun neutral(effectId: String, paramId: String): Float? = NEUTRAL[effectId]?.get(paramId)
-
-    /** Efectos que una receta puede usar: los que tienen parámetro neutro y un shader propio. */
-    val allowedEffects: Set<String> get() = NEUTRAL.keys
 
     private val NEUTRAL: Map<String, Map<String, Float>> = mapOf(
         EffectCatalog.BRIGHTNESS to mapOf(EffectCatalog.AMOUNT to 0f),

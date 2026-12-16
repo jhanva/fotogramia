@@ -112,7 +112,13 @@ class EffectStillRenderer(private val context: Context) : AutoCloseable {
     override fun close() {
         val currentDisplay = display ?: return
         EGL14.eglMakeCurrent(currentDisplay, surface, surface, eglContext)
-        programs.values.forEach { runCatching { it.delete() } }
+        for (program in programs.values) {
+            try {
+                program.delete()
+            } catch (e: GlUtil.GlException) {
+                // El contexto se destruye igual y libera el programa.
+            }
+        }
         programs.clear()
         EGL14.eglMakeCurrent(currentDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         surface?.let { GlUtil.destroyEglSurface(currentDisplay, it) }

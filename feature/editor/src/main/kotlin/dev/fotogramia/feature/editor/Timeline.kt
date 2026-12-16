@@ -391,7 +391,7 @@ fun Timeline(
                                     (down.position - Offset(mx, trackTopPx)).getDistance() <= reach
                                 }
                                 if (curve != null) {
-                                    Unit
+                                    // En el modo Curva, un toque fuera de los puntos y la línea no hace nada.
                                 } else if (addButtonRect(g).inflate(with(density) { 6.dp.toPx() }).contains(down.position)) {
                                     onAddMedia()
                                 } else if (transitionHit != null) {

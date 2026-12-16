@@ -2,6 +2,25 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-16 - Limpieza de código muerto tras los filtros y la curva
+
+- Revisión con un conteo de referencias en todo el repo, Lint (sin recursos sin usar) y las
+  advertencias del compilador tras una recompilación completa.
+- Borrado lo que nada usaba: icono `FotogramiaIcons.Add` y `ExportJobState.Succeeded.encoderName`
+  (se llenaba en cada export y ninguna pantalla lo leía; se conserva
+  `ExportOutcome.videoEncoderName`, que registran las pruebas de rendimiento).
+- Borrado lo que solo usaban las pruebas: `FilterCatalog.allowedEffects`; `FilterCatalogTest`
+  comprueba lo mismo con `FilterCatalog.neutral`.
+- Quitada la llamada vacía a `super.onCleared()` en `EditorViewModel` (Lint), la rama `Unit` sin
+  efecto del modo Curva en `Timeline.kt` y el `runCatching` descartado al cerrar
+  `EffectStillRenderer` (advertencias del compilador).
+- Se conservan a propósito: `ModelManifest.url` (origen de cada modelo), `ModelIds.ALL`,
+  `MatteMath.keyAlpha` y `spillAmount`, y `Biquad.magnitudeDb`. Quedan advertencias de APIs
+  obsoletas de Hilt y Compose y de `runCatching` en pruebas, que no son código muerto.
+- Verificación: `gradlew build` correcto; en el S23, export 69 de 69, editor 19 de 19 y pantalla
+  de export 11 de 11 (dos pruebas fallaron una vez porque la actividad de prueba se destruyó; al
+  repetir pasaron).
+
 ## 2026-12-16 - Curva de volumen
 
 - Botón Curva en los clips con sonido (ADR-0026): abre el panel Curva de volumen y la línea de

@@ -69,7 +69,7 @@ class ExportScreenshotTest {
     @Test
     fun terminado() = capture(
         "export-terminado",
-        base.copy(job = ExportJobState.Succeeded("p", Uri.EMPTY, "fotogramia_1.mp4", 24_000_000, null)),
+        base.copy(job = ExportJobState.Succeeded("p", Uri.EMPTY, "fotogramia_1.mp4", 24_000_000)),
     )
 
     @Test

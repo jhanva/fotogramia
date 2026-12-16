@@ -84,7 +84,7 @@ class ExportAccessibilityTest {
             }
         }
         rule.onRoot().tryPerformAccessibilityChecks()
-        state = state.copy(job = ExportJobState.Succeeded("p", android.net.Uri.EMPTY, "fotogramia_1.mp4", 1_000_000, null))
+        state = state.copy(job = ExportJobState.Succeeded("p", android.net.Uri.EMPTY, "fotogramia_1.mp4", 1_000_000))
         rule.waitForIdle()
         rule.onRoot().tryPerformAccessibilityChecks()
         state = state.copy(job = ExportJobState.Failed("p", "Espacio insuficiente"))
