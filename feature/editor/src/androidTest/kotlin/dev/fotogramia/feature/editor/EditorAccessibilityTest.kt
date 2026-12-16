@@ -156,6 +156,7 @@ internal fun noopActions(select: (String?) -> Unit = {}) = EditorActions(
     seek = { _, _ -> }, select = select, trim = { _, _, _, _ -> }, move = { _, _ -> }, moveInTime = { _, _, _ -> },
     addText = { false }, setText = {}, applyTextTemplate = {}, saveAsTemplate = {}, setTransform = {},
     setMatte = { _, _ -> }, setSpeed = { _, _, _ -> }, setEffects = {}, setBlendMode = {}, importLut = {},
+    filters = FilterActions(pick = {}, setIntensity = {}, applyToAll = {}, expand = {}, compare = {}),
     freeze = {}, toggleReverse = {}, detachAudio = {}, toggleClipSound = {}, resyncAnchor = {}, generateSubtitles = { _, _ -> }, exportSubtitles = {}, reframe = {},
     upscale = {}, setPerson = {}, cancelBusy = {}, splitScreen = {}, clipAudio = { _, _, _ -> },
     setTrackMixer = { _, _ -> }, setMaster = {}, setBackground = {}, setCanvas = {}, setCanvasSize = { _, _ -> },

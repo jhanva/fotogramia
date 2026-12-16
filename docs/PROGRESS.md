@@ -2,6 +2,28 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-16 - Filtros de un toque
+
+- Pestaña Filtros en el panel Efectos (ADR-0025): diez recetas (Natural, Vivo, Cálido, Frío,
+  Atardecer, Vintage, Desvaído, Película, Noir y Plata) hechas con efectos del catálogo, sin LUT de
+  terceros. Un filtro por clip, primero en la lista, con intensidad de 0 a 100 % animable.
+- El filtro se guarda como `EffectInstance("filter")` con el id de la receta; `Clip.renderEffects`
+  lo expande y el compilador solo ve efectos del catálogo. Validador, `ProjectSanity` (el recurso
+  del filtro no es una URI) y el comando `ApplyFilterToAll` (un solo paso de deshacer).
+- Miniaturas con `EffectStillRenderer` (`engine:rendering`): contexto EGL propio con los mismos
+  shaders y uniforms que el export (`CatalogEffect.setUniforms`).
+- Acciones: Mantener para ver el original (solo la vista previa), Aplicar a todos, Ajustar (pasa a
+  efectos sueltos) y Quitar filtro.
+- Pruebas: `FilterCatalogTest` (8) en JVM; `EffectCatalogExportTest.filtroIgualaASuCadena` y
+  `EffectStillRendererTest` (4: copia, cadena, orientación y receta desde otro hilo) en dispositivo.
+  Nueva referencia `editor-panel-efectos.png`: el panel abre en la pestaña Filtros.
+- Verificación: `gradlew build` correcto. En el S23 por depuración inalámbrica: export 68 de 68,
+  editor 18 de 18, playback 3, voz 6, IA 11, medios 7, export (pantalla) 11 y proyectos 11, sin
+  fallos. No se corrieron las pruebas de `:app`: la app de depuración del teléfono está firmada con
+  la clave anterior y reinstalarla borraría sus proyectos.
+- Entorno: el SDK de Android se reinstaló (cmdline-tools 24.0, plataforma 37.1, build-tools 37.0.0,
+  NDK 30.0.16248370 y CMake 4.1.2) tras borrarse con Android Studio; la clave de depuración es nueva.
+
 ## 2026-12-14 - Limpieza de código muerto
 
 - Revisión de declaraciones sin uso con un conteo de referencias en todo el repo (sin detekt ni
