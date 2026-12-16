@@ -2,6 +2,15 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-16 - Versión 0.8.0
+
+- Versión 0.8.0 (código 8) con los filtros de un toque (#42), la curva de volumen (#43) y la
+  limpieza de código muerto (#44): CHANGELOG y estado del README.
+- Publicación solo en el repositorio (etiqueta `v0.8.0`); no se generó AAB ni se firmó para una
+  tienda. La clave de subida sigue pendiente.
+- Verificación: la de #42, #43 y #44 en el S23 (export 69 de 69, editor 19 de 19, pantalla de
+  export 11 de 11) y `gradlew build`.
+
 ## 2026-12-16 - Limpieza de código muerto tras los filtros y la curva
 
 - Revisión con un conteo de referencias en todo el repo, Lint (sin recursos sin usar) y las
