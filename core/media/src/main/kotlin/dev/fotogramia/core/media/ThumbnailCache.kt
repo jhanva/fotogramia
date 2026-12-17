@@ -17,8 +17,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * Miniaturas para la timeline. Los tiempos se cuantizan a [stepUs] para reutilizar cuadros al
- * hacer zoom, y la caché se limita por bytes. Los decodificadores se crean bajo demanda y se
- * liberan con [release].
+ * hacer zoom, y la caché se limita por bytes. Las imágenes se guardan a la altura pedida, no a la
+ * de su decodificación reducida, y las peticiones simultáneas del mismo cuadro comparten una sola
+ * decodificación. Los decodificadores se crean bajo demanda y se liberan con [release].
  */
 class ThumbnailCache(
     private val context: Context,
@@ -30,6 +31,7 @@ class ThumbnailCache(
     }
     private val retrievers = LinkedHashMap<String, MediaMetadataRetriever>()
     private val mutex = Mutex()
+    private val inFlight = SingleFlight<String, Bitmap> { cache.get(it) }
     private val decodeDispatcher = Dispatchers.IO.limitedParallelism(2)
 
     fun quantize(timeUs: Long): Long = (timeUs / stepUs) * stepUs
@@ -39,17 +41,19 @@ class ThumbnailCache(
     suspend fun frame(media: MediaRef, timeUs: Long, heightPx: Int): Bitmap? {
         val key = key(media, timeUs, heightPx)
         cache.get(key)?.let { return it }
-        val bitmap = withContext(decodeDispatcher) {
-            runCatching {
-                when (media.kind) {
-                    MediaKind.IMAGE -> decodeImage(media, heightPx)
-                    MediaKind.VIDEO -> decodeVideo(media, quantize(timeUs), heightPx)
-                    MediaKind.AUDIO -> null
-                }
-            }.getOrNull()
-        } ?: return null
-        cache.put(key, bitmap)
-        return bitmap
+        return inFlight.get(key) {
+            decode(media, timeUs, heightPx)?.also { cache.put(key, it) }
+        }
+    }
+
+    private suspend fun decode(media: MediaRef, timeUs: Long, heightPx: Int): Bitmap? = withContext(decodeDispatcher) {
+        runCatching {
+            when (media.kind) {
+                MediaKind.IMAGE -> decodeImage(media, heightPx)
+                MediaKind.VIDEO -> decodeVideo(media, quantize(timeUs), heightPx)
+                MediaKind.AUDIO -> null
+            }
+        }.getOrNull()
     }
 
     suspend fun release() = mutex.withLock {
@@ -93,10 +97,19 @@ class ThumbnailCache(
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
         } ?: return null
         val rotation = runCatching { resolver.openInputStream(uri)?.use { ExifInterface(it).rotationDegreesCompat() } ?: 0 }.getOrDefault(0)
-        if (rotation == 0) return decoded
-        val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, Matrix().apply { postRotate(rotation.toFloat()) }, true)
-        if (rotated !== decoded) decoded.recycle()
-        return rotated
+        // inSampleSize solo reduce en potencias de dos: la imagen puede quedar hasta el doble de la
+        // altura pedida (cuatro veces los bytes). Se escala a la altura final en la misma pasada
+        // que la rotación, con filtrado, para no guardar en la caché más píxeles de los que se dibujan.
+        val rotatedHeight = if (rotation % 180 == 0) decoded.height else decoded.width
+        val scale = if (rotatedHeight > heightPx) heightPx.toFloat() / rotatedHeight else 1f
+        if (rotation == 0 && scale == 1f) return decoded
+        val matrix = Matrix().apply {
+            postRotate(rotation.toFloat())
+            postScale(scale, scale)
+        }
+        val transformed = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+        if (transformed !== decoded) decoded.recycle()
+        return transformed
     }
 
     private companion object {

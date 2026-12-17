@@ -60,6 +60,7 @@ class PersonMatteEffect(private val person: PersonMatte, private val realtime: B
         private var segmenter: PersonSegmenter? = null
         private var mask = FloatArray(0)
         private var previous = FloatArray(0)
+        private var maskLevels = ByteArray(0)
         private var lastSegmentedPtsUs = Long.MIN_VALUE
 
         // Solo del hilo de GL.
@@ -101,6 +102,7 @@ class PersonMatteEffect(private val person: PersonMatte, private val realtime: B
                         segmenter = s
                         mask = FloatArray(s.width * s.height)
                         previous = FloatArray(s.width * s.height)
+                        maskLevels = ByteArray(s.width * s.height)
                         intArrayOf(s.width, s.height)
                     },
                     C.TIME_UNSET,
@@ -194,13 +196,17 @@ class PersonMatteEffect(private val person: PersonMatte, private val realtime: B
             // Suavizado temporal: evita que el borde tiemble entre cuadros seguidos; tras un salto se reinicia.
             val continuous = lastSegmentedPtsUs != Long.MIN_VALUE && presentationTimeUs > lastSegmentedPtsUs &&
                 presentationTimeUs - lastSegmentedPtsUs < MAX_GAP_US
-            val out = maskBytes
-            out.rewind()
+            // Se calcula en un arreglo del montón y se copia en bloque al búfer directo, en lugar de
+            // escribirlo byte a byte.
+            val levels = maskLevels
             for (i in mask.indices) {
                 val value = if (continuous) previous[i] + (mask[i] - previous[i]) * TEMPORAL_WEIGHT else mask[i]
                 previous[i] = value
-                out.put((value.coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte())
+                levels[i] = (value.coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte()
             }
+            val out = maskBytes
+            out.rewind()
+            out.put(levels)
             lastSegmentedPtsUs = presentationTimeUs
             synchronized(lock) {
                 maskBytes = readyBytes
