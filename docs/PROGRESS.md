@@ -2,6 +2,71 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-16 - Versión 0.8.1
+
+- Versión 0.8.1 (código 9) con el rendimiento integral (#47): CHANGELOG y estado del README.
+- Publicación en el repositorio (etiqueta `v0.8.1`) y APK de release instalado sobre la app del
+  S23 con `adb install -r` y el mismo certificado; sin desinstalar ni borrar datos. No se generó
+  AAB ni se firmó para una tienda. La clave de subida sigue pendiente.
+- Verificación: `gradlew build` y `assembleRelease` correctos; manifiesto de release sin
+  `INTERNET`.
+
+## 2026-12-16 - Rendimiento integral
+
+- Pruebas de medición nuevas, solo registran (etiqueta `PERF`) y usan medios sintéticos en los
+  paquetes de prueba de cada módulo: `PreviewLatencyTest` (salto y edición hasta el primer cuadro
+  correcto con uno y dos carriles, detectado con PixelCopy; memoria PSS, Java, nativa y gráficos;
+  proyecto idéntico sin recarga) y `ThumbnailPerfTest` (miniaturas de video en frío y en caché,
+  imagen de 4000x3000 con ocho peticiones simultáneas y bytes por miniatura).
+- Segmentación: `PersonSegmenter` convierte la entrada en bloque con una tabla de 256 niveles en
+  lugar de leer y escribir valor a valor en búferes directos; `PersonMatteEffect` escribe la
+  máscara en bloque. Resultado idéntico (prueba JVM `SegmenterInputTest`). Sin cambios de modelo,
+  hilos ni acelerador.
+- Miniaturas: las peticiones simultáneas del mismo cuadro comparten una decodificación
+  (`SingleFlight`: registro de claves en una sección sincronizada corta que no suspende; la clave
+  se retira antes de notificar el fallo o la cancelación, se revalida la caché al tomar la
+  propiedad y, si se cancela quien decodifica, otra petición toma el relevo; prueba JVM
+  `SingleFlightTest` con cancelación, fallo y reintento concurrentes) y las
+  imágenes se guardan a la altura pedida (antes hasta el doble por `inSampleSize`, cuatro veces los
+  bytes), escaladas con filtrado junto con la rotación EXIF.
+- Vista previa: publicar de nuevo un proyecto idéntico (comando sin efecto, soltar la comparación
+  sin filtro) ya no recompila ni recarga el reproductor. Segunda ronda: la comparación usa
+  `PreviewKey` (`engine/timeline`), la parte del documento que lee el compilador; renombrar,
+  bloquear una pista o importar un medio sin usarlo tampoco recargan (prueba JVM
+  `PreviewKeyTest`: lo que se ve o se oye sí cambia la clave; prueba instrumentada
+  `bloquearYRenombrarNoRecarga`, que además comprueba que el visor sigue en el cuadro correcto).
+- Segunda ronda, descartado: la caché de maquetación de texto de 64 entradas en la línea de tiempo
+  no mostró mejora medible en el arrastre y se retiró. Experimentos medidos y descartados (detalle en
+  `docs/PERFORMANCE.md`): reutilizar el reproductor con dos carriles (el visor no redibuja tras salto
+  ni edición en Media3 1.11.1, sigue PoC 1), modo de arrastre en saltos de un carril y búfer inicial
+  de 100 ms (ambos dentro del ruido). Nueva medición `PreviewLatencyTest.saltoArrastreUnCarril`.
+- Medición antes y después en el S23 Ultra (tabla en `docs/PERFORMANCE.md`): segmentación
+  256x256 de 105-121 ms a 17 ms de mediana; ocho miniaturas simultáneas de 634-1164 ms y ocho
+  decodificaciones a 302-305 ms y una, con 108 KB en lugar de 182 KB; salto, edición, video en
+  frío, arrastre y memoria sin diferencia fuera del ruido (la caché de texto no muestra mejora
+  medible); proyecto idéntico sin recarga (0,1 ms).
+- `PreviewLatencyTest.mismoProyectoNoRecarga` espera a que el reproductor esté listo antes de
+  comprobar que no se recarga: el cuadro rojo puede verse antes de STATE_READY y la prueba fallaba
+  de forma intermitente.
+- Verificación: `gradlew build` correcto (incluye `SingleFlightTest` y `SegmenterInputTest`) y
+  `connectedDebugAndroidTest` en el S23 Ultra (Android 17) de `core:media` (9), `engine:playback`
+  (8), `engine:ai` (11) y `feature:editor` (19), todas correctas; `engine:rendering` no tiene
+  pruebas instrumentadas (`PersonMatteEffect` lo recorre `PersonPreviewFpsTest` de
+  `engine:playback`). Solo se instalaron paquetes de prueba de módulos; la app no se tocó.
+- Limitaciones: mediciones en debug, un solo dispositivo de gama alta en uso, ADB inalámbrico y
+  estado térmico 2; sin medición en gama media, energía ni release.
+- Segunda ronda, verificación: `gradlew build` correcto (incluye `PreviewKeyTest`) y en el S23 Ultra
+  (Android 17, ADB inalámbrico, estado térmico 0) `:engine:playback:connectedDebugAndroidTest`
+  (10 pruebas: latencia 7, coherencia con el export 2, recorte de persona 1) y `ScrubbingFrameTest`
+  de `feature:editor`, todas correctas. `bloquearYRenombrarNoRecarga`: 0,1 ms sin recarga y con el
+  cuadro correcto. Solo se instalaron paquetes de prueba de módulos.
+- Verificación previa al PR: `gradlew build` correcto con JDK 17; `SingleFlightTest` (5),
+  `SegmenterInputTest` (1) y `PreviewKeyTest` (2) reejecutadas; en el S23 Ultra (Android 17, ADB
+  inalámbrico, estado térmico 0), cada módulo por separado: `core:media` (9), `engine:ai` (11) y
+  `engine:playback` (10), todas correctas (`engine:timeline` y `engine:rendering` no tienen
+  pruebas instrumentadas). Manifiesto fusionado de release y APK sin `INTERNET`; el APK de
+  release local y la app instalada tienen el mismo certificado. La app instalada no se tocó.
+
 ## 2026-12-16 - Versión 0.8.0
 
 - Versión 0.8.0 (código 8) con los filtros de un toque (#42), la curva de volumen (#43) y la
