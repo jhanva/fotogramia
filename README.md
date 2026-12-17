@@ -4,7 +4,8 @@ Editor de video profesional para Android que funciona 100 % sin conexión: sin s
 cuentas, sin publicidad, sin marcas de agua y sin telemetría. Todo el procesamiento, incluida la
 IA, ocurre en el dispositivo y nunca se modifican los archivos originales.
 
-Estado: **versión 0.8.0** (filtros de un toque y curva de volumen, sobre la Fase 6 cerrada).
+Estado: **versión 0.8.1** (rendimiento de segmentación, miniaturas y vista previa, sobre la Fase 6
+cerrada).
 Cambios por versión en [CHANGELOG.md](CHANGELOG.md); ver también
 [docs/ROADMAP.md](docs/ROADMAP.md) y [docs/PROGRESS.md](docs/PROGRESS.md).
 
