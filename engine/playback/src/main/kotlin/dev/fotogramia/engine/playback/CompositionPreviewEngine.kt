@@ -17,6 +17,7 @@ import androidx.media3.transformer.CompositionPlayer
 import dev.fotogramia.engine.model.Project
 import dev.fotogramia.engine.timeline.CompilationException
 import dev.fotogramia.engine.timeline.CompositionCompiler
+import dev.fotogramia.engine.timeline.PreviewKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,6 +44,8 @@ class CompositionPreviewEngine(private val context: Context) : PreviewEngine {
     private var multiSequence = false
     private var player: CompositionPlayer = createPlayer(multiSequence = false)
     private var composition: Composition? = null
+    /** Clave ([PreviewKey]) del último proyecto cargado sin error; evita recompilar y recargar si no cambió. */
+    private var loaded: Project? = null
     private var lastRecoveryAt = 0L
 
     private val listener = object : Player.Listener {
@@ -110,6 +113,13 @@ class CompositionPreviewEngine(private val context: Context) : PreviewEngine {
     }
 
     override fun setProject(project: Project) {
+        // Una edición sin efecto, deshacer hasta el mismo estado o soltar la comparación sin filtro
+        // vuelven a publicar el mismo documento, y bloquear una pista o importar un medio sin
+        // usarlo no cambian la composición: recargarla dejaría el visor sin cuadro mientras el
+        // reproductor se prepara de nuevo.
+        val key = PreviewKey.of(project)
+        if (key == loaded && composition != null && _state.value.error == null) return
+        loaded = null
         // Sin clips en la pista principal no hay nada que reproducir, aunque haya textos (un
         // proyecto recién creado desde una plantilla, ADR-0019): el editor lo muestra vacío.
         if (project.mainTrack?.clips.isNullOrEmpty()) {
@@ -142,6 +152,7 @@ class CompositionPreviewEngine(private val context: Context) : PreviewEngine {
             return
         }
         _state.update { it.copy(durationUs = project.durationUs, positionUs = keepUs, error = null) }
+        loaded = key
     }
 
     private fun recreateAt(current: Composition, positionUs: Long) {
