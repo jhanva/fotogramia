@@ -1,5 +1,18 @@
 # Cambios
 
+## 0.8.1 - 2026-12-16
+
+Rendimiento integral (#47), sin cambios de funciones ni de formato. Verificado en un Galaxy S23
+Ultra con pruebas instrumentadas de `core:media`, `engine:ai` y `engine:playback`; `gradlew build`
+correcto.
+
+- Segmentación de personas: la entrada y la máscara se convierten en bloque; resultado idéntico.
+- Miniaturas: las peticiones simultáneas del mismo cuadro comparten una decodificación y las
+  imágenes se guardan a la altura pedida, con menos memoria.
+- Vista previa: un proyecto sin cambios visibles o audibles (renombrar, bloquear una pista,
+  importar un medio sin usarlo, comandos sin efecto) ya no recompila ni recarga el reproductor.
+- Los proyectos de la 0.8.0 se abren igual.
+
 ## 0.8.0 - 2026-12-16
 
 Filtros de un toque (#42), curva de volumen en la línea de tiempo (#43) y limpieza de código muerto

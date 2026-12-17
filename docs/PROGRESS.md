@@ -2,6 +2,15 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-16 - Versión 0.8.1
+
+- Versión 0.8.1 (código 9) con el rendimiento integral (#47): CHANGELOG y estado del README.
+- Publicación en el repositorio (etiqueta `v0.8.1`) y APK de release instalado sobre la app del
+  S23 con `adb install -r` y el mismo certificado; sin desinstalar ni borrar datos. No se generó
+  AAB ni se firmó para una tienda. La clave de subida sigue pendiente.
+- Verificación: `gradlew build` y `assembleRelease` correctos; manifiesto de release sin
+  `INTERNET`.
+
 ## 2026-12-16 - Rendimiento integral
 
 - Pruebas de medición nuevas, solo registran (etiqueta `PERF`) y usan medios sintéticos en los
