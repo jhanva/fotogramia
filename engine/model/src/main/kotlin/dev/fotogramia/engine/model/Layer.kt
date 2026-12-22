@@ -182,20 +182,38 @@ enum class KaraokeStyle {
 
     /** Las palabras ya dichas quedan resaltadas, como un relleno que avanza. */
     FILL,
+
+    /**
+     * Sin resaltado: el texto conserva el tiempo de cada palabra para poder agruparlo de otra forma
+     * o activar el karaoke después, sin volver a transcribir.
+     */
+    NONE,
 }
 
-/** Resaltado palabra a palabra de un texto, en el color [highlightColor] (ADR-0022). */
+/**
+ * Resaltado palabra a palabra de un texto, en el color [highlightColor] (ADR-0022). La palabra que
+ * suena puede llevar además una caja de color [highlightBackground] (0 sin caja) y crecer a
+ * [highlightScale] veces su tamaño.
+ */
 @Serializable
 data class Karaoke(
     val words: List<KaraokeWord>,
     val highlightColor: Int = YELLOW,
     val style: KaraokeStyle = KaraokeStyle.WORD,
+    val highlightBackground: Int = 0,
+    val highlightScale: Float = 1f,
 ) {
+    init {
+        require(highlightScale in MIN_SCALE..MAX_SCALE) { "Tamaño de la palabra activa fuera de rango" }
+    }
+
     /**
      * Rangos de caracteres resaltados en [clipTimeUs], ya recortados a [length]. Una palabra sigue
-     * resaltada hasta que empieza la siguiente para que el resaltado no parpadee en las pausas.
+     * resaltada hasta que empieza la siguiente para que el resaltado no parpadee en las pausas. El
+     * último rango es siempre la palabra activa.
      */
     fun highlightedRanges(clipTimeUs: Long, length: Int): List<IntRange> {
+        if (style == KaraokeStyle.NONE) return emptyList()
         val result = mutableListOf<IntRange>()
         for ((index, word) in words.withIndex()) {
             if (clipTimeUs < word.startUs) break
@@ -211,5 +229,7 @@ data class Karaoke(
 
     companion object {
         const val YELLOW = 0xFFFFD54F.toInt()
+        const val MIN_SCALE = 1f
+        const val MAX_SCALE = 1.5f
     }
 }

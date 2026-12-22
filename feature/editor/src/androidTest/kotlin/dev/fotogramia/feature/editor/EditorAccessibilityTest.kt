@@ -157,8 +157,10 @@ internal fun noopActions(select: (String?) -> Unit = {}) = EditorActions(
     addText = { false }, setText = {}, applyTextTemplate = {}, saveAsTemplate = {}, setTransform = {},
     setMatte = { _, _ -> }, setSpeed = { _, _, _ -> }, setEffects = {}, setBlendMode = {}, importLut = {},
     filters = FilterActions(pick = {}, setIntensity = {}, applyToAll = {}, expand = {}, compare = {}),
-    freeze = {}, toggleReverse = {}, detachAudio = {}, toggleClipSound = {}, resyncAnchor = {}, generateSubtitles = { _, _ -> }, exportSubtitles = {}, reframe = {},
+    freeze = {}, toggleReverse = {}, detachAudio = {}, toggleClipSound = {}, resyncAnchor = {}, generateSubtitles = { _, _ -> }, restyleSubtitles = {}, exportSubtitles = {}, reframe = {},
     upscale = {}, setPerson = {}, cancelBusy = {}, splitScreen = {}, clipAudio = { _, _, _ -> },
     setTrackMixer = { _, _ -> }, setMaster = {}, setBackground = {}, setCanvas = {}, setCanvasSize = { _, _ -> },
-    toggleTrackMuted = {}, toggleTrackHidden = {}, attach = {}, redraw = {}, detach = {}, messageShown = {},
+    toggleTrackMuted = {}, toggleTrackHidden = {},
+    tracks = TrackActions(toggleLocked = {}, move = { _, _ -> }, rename = { _, _ -> }, delete = {}, add = {}, locked = {}),
+    attach = {}, redraw = {}, detach = {}, messageShown = {},
 )

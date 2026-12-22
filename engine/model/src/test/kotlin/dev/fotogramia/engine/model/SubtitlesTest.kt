@@ -73,4 +73,85 @@ class SubtitlesTest {
         val shifted = Clip("t", "", 0, 0, 2_000_000, text = spec).animationShifted(-1_000_000)
         assertThat(shifted.text!!.karaoke!!.words).containsExactly(KaraokeWord(200_000, 500_000, 5, 10))
     }
+
+    @Test
+    fun `las palabras por linea limitan cada linea y cada subtitulo`() {
+        val text = "uno dos tres cuatro cinco seis siete".split(" ")
+        val words = text.mapIndexed { i, w -> SpokenWord(i * 300_000L, i * 300_000L + 250_000, w) }
+        val twoByLine = SubtitleBuilder.cues(words, maxLines = 1, maxWordsPerLine = 2)
+        assertThat(twoByLine.map { it.text }).containsExactly("uno dos", "tres cuatro", "cinco seis", "siete").inOrder()
+        val twoLines = SubtitleBuilder.cues(words, maxLines = 2, maxWordsPerLine = 3)
+        assertThat(twoLines.map { it.text }).containsExactly("uno dos tres\ncuatro cinco seis", "siete").inOrder()
+        twoLines.forEach { cue -> assertThat(cue.text.lines().all { it.split(" ").size <= 3 }).isTrue() }
+    }
+
+    @Test
+    fun `una palabra por linea y la mejor agrupacion no pierden palabras`() {
+        val words = (0 until 9).map { SpokenWord(it * 300_000L, it * 300_000L + 250_000, "p$it") }
+        val cues = SubtitleBuilder.cues(words, maxLines = 1, maxWordsPerLine = 1)
+        assertThat(cues).hasSize(9)
+        cues.forEachIndexed { i, cue ->
+            assertThat(cue.text).isEqualTo("p$i")
+            assertThat(cue.words.single().let { cue.text.substring(it.start, it.end) }).isEqualTo("p$i")
+        }
+    }
+
+    @Test
+    fun `los inicios son crecientes aunque dos palabras compartan instante`() {
+        val cues = SubtitleBuilder.cues(listOf(SpokenWord(1000, 1000, "Sí."), SpokenWord(1000, 1000, "Vale.")))
+        assertThat(cues).hasSize(2)
+        assertThat(cues[1].startUs).isAtLeast(cues[0].endUs)
+        assertThat(cues[0].endUs).isGreaterThan(cues[0].startUs)
+    }
+
+    @Test
+    fun `el cierre de comillas o parentesis tambien termina la frase`() {
+        val cues = SubtitleBuilder.cues(listOf(SpokenWord(0, 300_000, "dijo \"hola.\""), SpokenWord(400_000, 700_000, "luego")))
+        assertThat(cues.map { it.text }).containsExactly("dijo \"hola.\"", "luego").inOrder()
+    }
+
+    @Test
+    fun `agrupar de nuevo las palabras guardadas da los mismos subtitulos`() {
+        val text = "esta frase es bastante larga para una sola linea de subtitulo y sigue un poco más".split(" ")
+        val words = text.mapIndexed { i, w -> SpokenWord(i * 300_000L, i * 300_000L + 250_000, w) }
+        val cues = SubtitleBuilder.cues(words)
+        val clips = cues.mapIndexed { i, cue ->
+            Clip("c$i", "", cue.startUs, 0, cue.durationUs, text = SubtitleStyle.DEFAULT.specFor(cue))
+        }
+        val recovered = SubtitleBuilder.wordsOf(Track("t", TrackKind.TEXT, clips))
+        assertThat(recovered).isEqualTo(words)
+        assertThat(SubtitleBuilder.cues(recovered!!)).isEqualTo(cues)
+    }
+
+    @Test
+    fun `el estilo NONE no resalta y la plantilla vertical se valida`() {
+        val words = listOf(KaraokeWord(0, 300_000, 0, 4))
+        assertThat(Karaoke(words, style = KaraokeStyle.NONE).highlightedRanges(100_000, 4)).isEmpty()
+        SubtitleStyles.all.forEach { style ->
+            val cues = SubtitleSample.cues(style)
+            assertThat(cues).isNotEmpty()
+            cues.forEach { cue ->
+                assertThat(cue.text.lines().size).isAtMost(style.maxLines)
+                if (style.maxWordsPerLine > 0) cue.text.lines().forEach { assertThat(it.split(" ").size).isAtMost(style.maxWordsPerLine) }
+            }
+        }
+        assertThat(SubtitleStyles.all.map { it.id }).containsNoDuplicates()
+    }
+
+    @Test
+    fun `la palabra activa admite caja y tamano dentro del rango`() {
+        Karaoke(words = emptyList(), highlightBackground = 0xFFFFD54F.toInt(), highlightScale = 1.3f)
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { Karaoke(emptyList(), highlightScale = 0.8f) }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { Karaoke(emptyList(), highlightScale = 2f) }
+    }
+
+    @Test
+    fun `un proyecto con subtitulos karaoke se guarda y se lee igual`() {
+        val cues = SubtitleSample.cues(SubtitleStyles.byId("pastilla")!!)
+        val style = SubtitleStyles.byId("pastilla")!!
+        val clip = Clip("c", "", cues[0].startUs, 0, cues[0].durationUs, text = style.specFor(cues[0]))
+        val project = Project(id = "p", name = "p", canvas = Canvas(1080, 1920), tracks = listOf(Track("subs", TrackKind.TEXT, listOf(clip))))
+        val json = ProjectCodec.encode(project)
+        assertThat(ProjectCodec.decode(json)).isEqualTo(project)
+    }
 }

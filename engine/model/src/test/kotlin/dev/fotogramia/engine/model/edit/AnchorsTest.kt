@@ -158,7 +158,7 @@ class AnchorsTest {
         val project = detached().current
         assertThat(ProjectCodec.decode(ProjectCodec.encode(project))).isEqualTo(project)
         val plain = EditHistory(project).execute(EditCommand.Delete("b-audio")).current
-        val v3 = ProjectCodec.encode(plain).replace("\"schemaVersion\": 4", "\"schemaVersion\": 3")
+        val v3 = ProjectCodec.encode(plain).replace("\"schemaVersion\": ${Project.CURRENT_SCHEMA_VERSION}", "\"schemaVersion\": 3")
         assertThat(ProjectCodec.decode(v3)).isEqualTo(plain)
     }
 

@@ -12,6 +12,9 @@ dependencies {
 }
 
 dependencies {
+    testImplementation(libs.junit4)
+    testImplementation(libs.truth)
+
     androidTestImplementation(projects.core.testing)
     androidTestImplementation(libs.truth)
     androidTestImplementation(libs.kotlinx.coroutines.test)

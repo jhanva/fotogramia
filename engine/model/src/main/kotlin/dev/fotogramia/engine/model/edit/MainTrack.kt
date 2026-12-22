@@ -40,7 +40,7 @@ object MainTrack {
     /**
      * Aplica [transform] a los clips de una pista. La principal se reacomoda con [relayout]; las
      * libres (ADR-0013) conservan las posiciones, se ordenan, no pueden solaparse y desaparecen
-     * al quedar vacías.
+     * al quedar vacías, salvo las creadas a mano (ADR-0027).
      */
     fun Project.updateTrack(trackId: String, transform: (List<Clip>) -> List<Clip>): Project {
         val track = tracks.firstOrNull { it.id == trackId } ?: throw EditException("Pista inexistente: $trackId")
@@ -50,7 +50,7 @@ object MainTrack {
             return copy(tracks = tracks.map { if (it.id == trackId) updated else it })
         }
         val clips = FreeTrack.arrange(transform(track.clips))
-        if (clips.isEmpty()) return copy(tracks = tracks.filterNot { it.id == trackId })
+        if (clips.isEmpty() && !track.manual) return copy(tracks = tracks.filterNot { it.id == trackId })
         return copy(tracks = tracks.map { if (it.id == trackId) track.copy(clips = clips) else it })
     }
 

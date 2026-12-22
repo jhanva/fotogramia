@@ -109,7 +109,8 @@ import dev.fotogramia.engine.model.ClipKey
 import dev.fotogramia.engine.model.ClipMask
 import dev.fotogramia.engine.model.ClipTransform
 import dev.fotogramia.engine.model.EffectInstance
-import dev.fotogramia.engine.model.KaraokeStyle
+import dev.fotogramia.engine.model.SubtitleStyle
+import dev.fotogramia.engine.model.SubtitleTracks
 import dev.fotogramia.engine.model.MasterBus
 import dev.fotogramia.engine.model.MediaKind
 import dev.fotogramia.engine.model.PersonMatte
@@ -122,6 +123,8 @@ import dev.fotogramia.engine.model.TrackMixer
 import dev.fotogramia.engine.model.TransitionType
 import dev.fotogramia.engine.playback.PlaybackState
 import java.util.Locale
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 @Composable
@@ -244,6 +247,7 @@ fun EditorRoute(
             toggleClipSound = viewModel::toggleClipSound,
             resyncAnchor = viewModel::resyncAnchor,
             generateSubtitles = viewModel::generateSubtitles,
+            restyleSubtitles = viewModel::restyleSubtitles,
             exportSubtitles = { vtt ->
                 if (viewModel.subtitleText(vtt) == null) viewModel.exportSubtitles(Uri.EMPTY, vtt)
                 else if (vtt) createVtt.launch("subtitulos.vtt") else createSrt.launch("subtitulos.srt")
@@ -261,6 +265,14 @@ fun EditorRoute(
             setCanvasSize = viewModel::setCanvasSize,
             toggleTrackMuted = viewModel::toggleTrackMuted,
             toggleTrackHidden = viewModel::toggleTrackHidden,
+            tracks = TrackActions(
+                toggleLocked = viewModel::toggleTrackLocked,
+                move = viewModel::moveTrack,
+                rename = viewModel::renameTrack,
+                delete = viewModel::deleteTrack,
+                add = { viewModel.addTrack(it) },
+                locked = viewModel::notifyTrackLocked,
+            ),
             attach = viewModel::attachSurface,
             redraw = viewModel::redrawAfterResize,
             detach = viewModel::detachSurface,
@@ -302,7 +314,8 @@ class EditorActions(
     val detachAudio: () -> Unit,
     val toggleClipSound: () -> Unit,
     val resyncAnchor: () -> Unit,
-    val generateSubtitles: (String, KaraokeStyle?) -> Unit,
+    val generateSubtitles: (String, SubtitleStyle) -> Unit,
+    val restyleSubtitles: (SubtitleStyle) -> Unit,
     val exportSubtitles: (Boolean) -> Unit,
     val reframe: () -> Unit,
     val upscale: () -> Unit,
@@ -317,6 +330,7 @@ class EditorActions(
     val setCanvasSize: (Int, Int) -> Unit,
     val toggleTrackMuted: (String) -> Unit,
     val toggleTrackHidden: (String) -> Unit,
+    val tracks: TrackActions,
     val attach: (SurfaceView) -> Unit,
     val redraw: () -> Unit,
     val detach: (SurfaceView) -> Unit,
@@ -428,8 +442,9 @@ fun EditorScreen(
                         Transport(state, playback, actions)
                         val track = state.mainTrack
                         if (track != null && track.clips.isNotEmpty()) {
-                            val layers = state.layerTracks
-                            val content = timelineHeight(layers.size)
+                            val rows = state.timelineTracks
+                            val layout = TimelineRows(rows.map { it.id == track.id }, density.density)
+                            val content = layout.contentHeightDp.dp
                             val compactCap = timelineHeight(EditorLayout.COMPACT_LANES)
                             // Con un panel abierto la línea de tiempo cede su alto (solo la pista principal y el
                             // resto se desplaza) para que el panel no baje la vista previa.
@@ -438,16 +453,39 @@ fun EditorScreen(
                             val panelCap = if (panelOpen) timelineHeight(0).value else null
                             val region = EditorLayout.regionHeight(content.value, compactCap.value, sharedHeight.value, timelineSize, panelCap).dp
                             val scrolls = region < content
-                            // Al abrir un panel, el carril del clip elegido queda a la vista aunque la zona se encoja.
-                            val selectedLane = layers.indexOfFirst { layer -> layer.clips.any { it.id == state.selectedClipId } }
+                            // Fila del clip elegido (o la principal): queda a la vista aunque la zona se encoja o se desplace.
+                            val mainRow = rows.indexOfFirst { it.id == track.id }
+                            val selectedRow = rows.indexOfFirst { row -> row.clips.any { it.id == state.selectedClipId } }
+                            val focusRow = if (selectedRow >= 0) selectedRow else mainRow
                             val curveMode = panel == EditorPanel.CURVE
-                            LaunchedEffect(panelOpen, selectedLane, curveMode) {
+                            LaunchedEffect(panelOpen, focusRow, curveMode) {
                                 if (panelOpen) {
                                     // En el modo Curva la banda ocupa la zona desde la regla: se muestra arriba.
-                                    val target = if (selectedLane < 0 || curveMode) 0 else with(density) { (laneCenter(selectedLane) - region / 2).toPx().roundToInt() }
-                                    // El tope crece mientras la zona se encoge: se sigue hasta llegar al carril.
+                                    val target = if (curveMode) 0 else (layout.center(focusRow) - with(density) { region.toPx() } / 2).roundToInt()
+                                    // El tope crece mientras la zona se encoge: se sigue hasta llegar a la fila.
                                     snapshotFlow { timelineScroll.maxValue }.collect { max -> timelineScroll.scrollTo(target.coerceIn(0, max.coerceAtLeast(0))) }
                                 }
+                            }
+                            // Sin panel: la principal se muestra al abrir la zona, la fila elegida al seleccionar y la
+                            // fila nueva al crearse una pista, manual o automática al añadir un clip.
+                            val stickyPx = with(density) { TIMELINE_STICKY_HEIGHT.toPx() }
+                            val regionPx = with(density) { region.toPx() }
+                            suspend fun reveal(row: Int) {
+                                if (panelOpen || !scrolls) return
+                                val target = TimelineRows.scrollToReveal(layout, row, timelineScroll.value, regionPx, stickyPx) ?: return
+                                // El tope crece cuando la zona acaba de ampliarse: se espera a que alcance el destino.
+                                withTimeoutOrNull(300) { snapshotFlow { timelineScroll.maxValue }.first { it >= target } }
+                                timelineScroll.animateScrollTo(target.coerceIn(0, timelineScroll.maxValue))
+                            }
+                            LaunchedEffect(scrolls) { reveal(mainRow) }
+                            LaunchedEffect(selectedRow) { if (selectedRow >= 0) reveal(selectedRow) }
+                            val rowIds = rows.map { it.id }
+                            var knownIds by remember { mutableStateOf<List<String>?>(null) }
+                            LaunchedEffect(rowIds) {
+                                val before = knownIds
+                                knownIds = rowIds
+                                val added = before?.let { known -> rowIds.indexOfFirst { it !in known } } ?: -1
+                                if (added >= 0) reveal(added)
                             }
                             val animatedRegion by animateDpAsState(region, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "timeline")
                             if (expandable) {
@@ -457,11 +495,10 @@ fun EditorScreen(
                                 Modifier.fillMaxWidth()
                                     .then(if (scrolls || animatedRegion < content) Modifier.height(animatedRegion).verticalScroll(timelineScroll) else Modifier),
                             ) {
-                                TrackHeaders(track, layers, actions)
+                                TrackHeaders(project, rows, actions)
                                 Timeline(
                                     project = project,
-                                    track = track,
-                                    layers = layers,
+                                    rows = rows,
                                     positionUs = { playback.value.positionUs },
                                     selectedClipId = state.selectedClipId,
                                     missingMediaIds = state.missingMediaIds,
@@ -480,6 +517,8 @@ fun EditorScreen(
                                     curveClipId = state.selectedClipId.takeIf { curveMode },
                                     onClipAudio = actions.clipAudio,
                                     visibleHeight = animatedRegion.takeIf { scrolls || it < content },
+                                    scrollOffset = { timelineScroll.value },
+                                    onLocked = actions.tracks.locked,
                                 )
                             }
                         } else {
@@ -632,48 +671,6 @@ private fun FloatingButton(icon: ImageVector, description: String, onClick: () -
             Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(20.dp))
         }
     }
-}
-
-/**
- * Columna de cabeceras alineada con la timeline: la pista principal con su estado de audio y una
- * fila por pista libre con su tipo y un botón para ocultarla (video y texto) o silenciarla (audio).
- */
-@Composable
-private fun TrackHeaders(main: Track, layers: List<Track>, actions: EditorActions) {
-    Box(Modifier.width(44.dp).height(timelineHeight(layers.size))) {
-        Column(
-            Modifier.align(Alignment.TopCenter).padding(top = MAIN_TRACK_CENTER - 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(FotogramiaIcons.Video, contentDescription = "Pista principal", tint = FotogramiaColors.TrackVideo, modifier = Modifier.size(22.dp))
-            if (main.muted) Icon(FotogramiaIcons.Mute, contentDescription = "Pista silenciada", tint = FotogramiaColors.Negative, modifier = Modifier.size(16.dp))
-            else Text("Video", style = MaterialTheme.typography.labelSmall, color = FotogramiaColors.TextSecondary)
-        }
-        layers.forEachIndexed { index, layer ->
-            val audio = layer.kind == TrackKind.AUDIO
-            val off = if (audio) layer.muted else layer.hidden
-            val (icon, description) = when {
-                audio && off -> FotogramiaIcons.Mute to "Activar pista de audio"
-                audio -> FotogramiaIcons.Music to "Silenciar pista de audio"
-                off -> FotogramiaIcons.EyeOff to "Mostrar pista"
-                layer.kind == TrackKind.TEXT -> FotogramiaIcons.Text to "Ocultar pista de texto"
-                else -> FotogramiaIcons.Layers to "Ocultar superposición"
-            }
-            IconButton(
-                onClick = { if (audio) actions.toggleTrackMuted(layer.id) else actions.toggleTrackHidden(layer.id) },
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = laneCenter(index) - 20.dp).size(40.dp),
-            ) {
-                Icon(icon, contentDescription = description, tint = if (off) FotogramiaColors.Negative else trackColor(layer.kind), modifier = Modifier.size(18.dp))
-            }
-        }
-    }
-}
-
-/** Color de cada tipo de pista, el mismo de sus clips. */
-private fun trackColor(kind: TrackKind) = when (kind) {
-    TrackKind.VIDEO -> FotogramiaColors.TrackVideo
-    TrackKind.TEXT -> FotogramiaColors.TrackText
-    TrackKind.AUDIO -> FotogramiaColors.TrackAudio
 }
 
 @Composable
@@ -846,9 +843,14 @@ private fun EditorBottom(
         panel == EditorPanel.PERSON && selected != null -> PersonPanel(selected, actions.setPerson, close)
         panel == EditorPanel.AI -> AiPanel(
             canExportSubtitles = project.tracks.any { it.kind == TrackKind.TEXT && it.clips.isNotEmpty() },
-            onSubtitles = { language, karaoke ->
+            canRestyleSubtitles = SubtitleTracks.find(project, state.selectedTrack?.id, onlyTranscribed = true) != null,
+            onSubtitles = { language, style ->
                 close()
-                actions.generateSubtitles(language, karaoke)
+                actions.generateSubtitles(language, style)
+            },
+            onRestyleSubtitles = { style ->
+                close()
+                actions.restyleSubtitles(style)
             },
             onExportSubtitles = actions.exportSubtitles,
             onReframe = {

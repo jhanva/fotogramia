@@ -5,8 +5,9 @@ import dev.fotogramia.engine.model.Project
 /**
  * Parte del documento que [CompositionCompiler] lee. Dos proyectos con la misma clave producen la
  * misma composición, así que el preview no necesita recompilar ni recargar el reproductor: el
- * nombre y el identificador del proyecto, el bloqueo de pistas y los medios importados que ningún
- * clip usa no cambian ni un píxel ni una muestra de audio.
+ * nombre y el identificador del proyecto, el bloqueo, el nombre y la marca de creada a mano de las
+ * pistas, las pistas libres vacías y los medios importados que ningún clip usa no cambian ni un
+ * píxel ni una muestra de audio. El orden de las pistas sí cuenta: es el de composición.
  */
 object PreviewKey {
     fun of(project: Project): Project {
@@ -15,7 +16,9 @@ object PreviewKey {
             id = "",
             name = "",
             media = project.media.filter { it.id in used },
-            tracks = project.tracks.map { if (it.locked) it.copy(locked = false) else it },
+            tracks = project.tracks
+                .filter { it.clips.isNotEmpty() || project.isMainTrack(it.id) }
+                .map { it.copy(locked = false, name = "", manual = false) },
         )
     }
 }

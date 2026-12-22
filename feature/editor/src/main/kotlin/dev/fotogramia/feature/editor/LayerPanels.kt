@@ -341,7 +341,7 @@ private fun IconChip(icon: ImageVector, label: String, selected: Boolean = false
 
 /** Fila de colores; [none] añade una opción "sin color" al principio (valor 0). */
 @Composable
-private fun SwatchRow(selected: Int, none: Boolean = false, onPick: (Int) -> Unit) {
+internal fun SwatchRow(selected: Int, none: Boolean = false, onPick: (Int) -> Unit) {
     ChipRow {
         if (none) Swatch(0, selected == 0, onPick)
         SWATCHES.forEach { Swatch(it, it == selected, onPick) }

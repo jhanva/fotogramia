@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -66,6 +67,7 @@ import dev.fotogramia.engine.model.MediaRef
 import dev.fotogramia.engine.model.Project
 import dev.fotogramia.engine.model.Track
 import dev.fotogramia.engine.model.TrackKind
+import dev.fotogramia.engine.model.TrackOrder
 import dev.fotogramia.engine.model.edit.EditCommand
 import java.util.Locale
 import kotlin.math.abs
@@ -100,47 +102,40 @@ private data class CurveDraft(
 
 private val RULER_HEIGHT = 22.dp
 private val MIN_FRAME_TICK_GAP = 6.dp
-private val TRACK_TOP = 40.dp
-private val TRACK_HEIGHT = 72.dp
+private val TRACK_HEIGHT = TimelineRows.MAIN_HEIGHT_DP.dp
 private val HANDLE_WIDTH = 16.dp
 
 // Mitad del área táctil de 48 dp de cada asa: hacia fuera del clip y hacia dentro.
 private val HANDLE_TOUCH_HALF = 24.dp
-private val LANES_TOP = 122.dp
-private val LANE_HEIGHT = 34.dp
-private val LANE_GAP = 6.dp
+private val LANE_HEIGHT = TimelineRows.LANE_HEIGHT_DP.dp
 
-/** Alto mínimo de la timeline y centro vertical de la pista principal, para alinear su cabecera. */
-val TIMELINE_HEIGHT = 136.dp
+/** Alto mínimo de la timeline, con solo la pista principal. */
+val TIMELINE_HEIGHT = TimelineRows.MIN_HEIGHT_DP.dp
 
 private val CURVE_BAND_TOP = RULER_HEIGHT + 9.dp
 private val CURVE_BAND_BOTTOM_MARGIN = 8.dp
 
 /** Radio táctil de un punto o asa de la curva: 48 dp de diámetro. */
 private val CURVE_TOUCH = 24.dp
-val MAIN_TRACK_CENTER = TRACK_TOP + TRACK_HEIGHT / 2
 
-/** Alto de la timeline con [lanes] pistas libres bajo la principal. */
-fun timelineHeight(lanes: Int): Dp = maxOf(TIMELINE_HEIGHT, LANES_TOP + (LANE_HEIGHT + LANE_GAP) * lanes + 4.dp)
-
-/** Centro vertical del carril libre [index], para alinear su cabecera. */
-fun laneCenter(index: Int): Dp = LANES_TOP + (LANE_HEIGHT + LANE_GAP) * index + LANE_HEIGHT / 2
-val LANE_ROW_HEIGHT: Dp = LANE_HEIGHT + LANE_GAP
+/** Alto de la timeline con la pista principal y [lanes] pistas más, estén donde estén. */
+fun timelineHeight(lanes: Int): Dp = TimelineRows.heightDp(lanes).dp
 private const val SCRUB_SEEK_INTERVAL_MS = 50L
 
 /**
- * Timeline de la pista principal y de las pistas libres (superposiciones, texto y audio) debajo.
- * El cabezal queda fijo en el centro; arrastrar desplaza el tiempo, pellizcar cambia el zoom,
- * tocar selecciona, las asas del clip seleccionado recortan y una pulsación larga permite moverlo
- * (por orden en la principal, por tiempo y entre carriles del mismo tipo en las libres). Las
- * ediciones solo se confirman al soltar. El botón "+" al final de la pista añade medios, y una
- * píldora sobre el cabezal muestra el tiempo exacto.
+ * Timeline de todas las pistas en [rows], de arriba abajo en el orden visual (ADR-0027): texto,
+ * superposiciones, la pista principal y el audio. El cabezal queda fijo en el centro; arrastrar
+ * desplaza el tiempo, pellizcar cambia el zoom, tocar selecciona, las asas del clip seleccionado
+ * recortan y una pulsación larga permite moverlo (por orden en la principal, por tiempo y entre
+ * carriles del mismo tipo en las libres). Las pistas bloqueadas se pueden seleccionar pero no
+ * editar. Las ediciones solo se confirman al soltar. El botón "+" al final de la pista principal
+ * añade medios, y una píldora sobre el cabezal muestra el tiempo exacto; la regla y la píldora
+ * siguen a la vista aunque la zona se desplace en vertical ([scrollOffset]).
  */
 @Composable
 fun Timeline(
     project: Project,
-    track: Track,
-    layers: List<Track>,
+    rows: List<Track>,
     positionUs: () -> Long,
     selectedClipId: String?,
     missingMediaIds: Set<String>,
@@ -160,6 +155,10 @@ fun Timeline(
     onClipAudio: (volume: AnimatedValue, fadeInUs: Long, fadeOutUs: Long) -> Unit = { _, _, _ -> },
     /** Alto a la vista cuando el contenedor recorta la línea de tiempo; la banda de la curva cabe en él. */
     visibleHeight: Dp? = null,
+    /** Desplazamiento vertical actual de la zona, en píxeles, para fijar la regla y la píldora arriba. */
+    scrollOffset: () -> Int = { 0 },
+    /** Se toca o se intenta editar un clip de una pista bloqueada. */
+    onLocked: () -> Unit = {},
 ) {
     val density = LocalDensity.current
     var dpPerSecond by rememberSaveable { mutableFloatStateOf(60f) }
@@ -186,50 +185,53 @@ fun Timeline(
     val shownProject = if (draft == null) project else runCatching {
         EditCommand.Trim(draft.clipId, draft.sourceStartUs, draft.sourceDurationUs, draft.timelineStartUs).apply(project)
     }.getOrDefault(project)
-    val shownTrack = shownProject.tracks.firstOrNull { it.id == track.id } ?: track
-    val shownLayers = layers.map { layer -> shownProject.tracks.firstOrNull { it.id == layer.id } ?: layer }
+    val shownRows = rows.map { row -> shownProject.tracks.firstOrNull { it.id == row.id } ?: row }
+    val mainId = project.mainTrack?.id
+    val main = shownRows.firstOrNull { it.id == mainId }
 
     val latestProject by rememberUpdatedState(project)
-    val latestTrack by rememberUpdatedState(track)
-    val latestLayers by rememberUpdatedState(layers)
+    val latestRows by rememberUpdatedState(rows)
+    val latestScroll by rememberUpdatedState(scrollOffset)
+    val latestOnLocked by rememberUpdatedState(onLocked)
     val latestSelected by rememberUpdatedState(selectedClipId)
     val latestVerticalScroll by rememberUpdatedState(verticalScroll)
     val latestCurveClipId by rememberUpdatedState(curveClipId)
     val latestOnClipAudio by rememberUpdatedState(onClipAudio)
     val doubleTapMs = LocalViewConfiguration.current.doubleTapTimeoutMillis
-    val height = timelineHeight(layers.size)
+    val layout = TimelineRows(rows.map { it.id == mainId }, density.density)
+    val height = with(density) { layout.contentHeight.toDp() }
 
     BoxWithConstraints(modifier.fillMaxWidth().height(height)) {
         val widthPx = with(density) { maxWidth.toPx() }
-        val trackTopPx = with(density) { TRACK_TOP.toPx() }
         val trackHeightPx = with(density) { TRACK_HEIGHT.toPx() }
         val handlePx = with(density) { HANDLE_WIDTH.toPx() }
         val handleOutPx = with(density) { HANDLE_TOUCH_HALF.toPx() }
         val handleInPx = handleOutPx
         val snapPx = with(density) { TimelineSnap.THRESHOLD_DP.dp.toPx() }
         val thumbHeightPx = trackHeightPx.roundToInt()
-        val lanesTopPx = with(density) { LANES_TOP.toPx() }
         val laneHeightPx = with(density) { LANE_HEIGHT.toPx() }
-        val laneRowPx = with(density) { LANE_ROW_HEIGHT.toPx() }
         val laneThumbPx = laneHeightPx.roundToInt()
-        fun laneTop(index: Int) = lanesTopPx + index * laneRowPx
-        fun laneAt(y: Float): Int? {
-            if (y < lanesTopPx - LANE_GAP.value) return null
-            val index = ((y - lanesTopPx) / laneRowPx).toInt()
-            return index.takeIf { it in latestLayers.indices }
+        val rulerPx = with(density) { RULER_HEIGHT.toPx() }
+        val mainIndex = rows.indexOfFirst { it.id == mainId }
+        // Con la regla fija arriba, un toque sobre ella no llega a las filas que pasan por debajo.
+        fun rowAt(y: Float): Int? {
+            val scroll = latestScroll()
+            if (scroll > 0 && y <= scroll + rulerPx) return null
+            return layout.indexAt(y)
         }
+        fun mainTop() = if (mainIndex >= 0) layout.top(mainIndex) else 0f
         fun geometry() = TimelineGeometry(widthPx, with(density) { dpPerSecond.dp.toPx() }, position())
         val heightPx = with(density) { (visibleHeight?.let { minOf(it, height) } ?: height).toPx() }
         val bandTopPx = with(density) { CURVE_BAND_TOP.toPx() }
         val bandBottomPx = heightPx - with(density) { CURVE_BAND_BOTTOM_MARGIN.toPx() }
         val curveTouchPx = with(density) { CURVE_TOUCH.toPx() }
-        fun curveClip(): Clip? = latestCurveClipId?.let { id -> (latestLayers + latestTrack).flatMap { it.clips }.firstOrNull { it.id == id } }
+        fun curveClip(): Clip? = latestCurveClipId?.let { id -> latestRows.flatMap { it.clips }.firstOrNull { it.id == id } }
 
-        /** Botón "+" pegado al final de la pista. */
+        /** Botón "+" pegado al final de la pista principal. */
         fun addButtonRect(g: TimelineGeometry): Rect {
             val side = trackHeightPx * 0.7f
             val left = g.xOf(latestProject.durationUs) + with(density) { 10.dp.toPx() }
-            val top = trackTopPx + (trackHeightPx - side) / 2
+            val top = mainTop() + (trackHeightPx - side) / 2
             return Rect(left, top, left + side, top + side)
         }
 
@@ -243,7 +245,7 @@ fun Timeline(
         LaunchedEffect(thumbnails, widthPx) {
             snapshotFlow {
                 val g = TimelineGeometry(widthPx, with(density) { dpPerSecond.dp.toPx() }, position())
-                latestTrack.clips.filter { g.isVisible(it.timelineStartUs, it.timelineEndUs, widthPx / 2) }.flatMap { clip ->
+                latestProject.mainTrack?.clips.orEmpty().filter { g.isVisible(it.timelineStartUs, it.timelineEndUs, widthPx / 2) }.flatMap { clip ->
                     val media = latestProject.mediaById(clip.mediaId) ?: return@flatMap emptyList()
                     if (media.id in missingMediaIds) return@flatMap emptyList()
                     g.tiles(clip, media, tileWidth(media), widthPx / 2).map { tile ->
@@ -252,7 +254,7 @@ fun Timeline(
                     }
                 }.distinctBy { it.first }
                     .plus(
-                        latestLayers.filter { it.kind == TrackKind.VIDEO }.flatMap { it.clips }
+                        latestRows.filter { it.kind == TrackKind.VIDEO && !latestProject.isMainTrack(it.id) }.flatMap { it.clips }
                             .filter { g.isVisible(it.timelineStartUs, it.timelineEndUs, widthPx / 2) }
                             .mapNotNull { clip ->
                                 val media = latestProject.mediaById(clip.mediaId) ?: return@mapNotNull null
@@ -274,9 +276,9 @@ fun Timeline(
         }
 
         // Formas de onda de los clips de audio y del clip en modo Curva, aunque sea un video.
-        LaunchedEffect(waveforms, layers, curveClipId) {
-            val curve = curveClipId?.let { id -> (layers + track).flatMap { it.clips }.firstOrNull { it.id == id } }
-            for (clip in layers.filter { it.kind == TrackKind.AUDIO }.flatMap { it.clips } + listOfNotNull(curve)) {
+        LaunchedEffect(waveforms, rows, curveClipId) {
+            val curve = curveClipId?.let { id -> rows.flatMap { it.clips }.firstOrNull { it.id == id } }
+            for (clip in rows.filter { it.kind == TrackKind.AUDIO }.flatMap { it.clips } + listOfNotNull(curve)) {
                 val media = latestProject.mediaById(clip.mediaId) ?: continue
                 if (media.uri in peaks || media.id in missingMediaIds) continue
                 waveforms.peaks(media)?.let { peaks[media.uri] = it }
@@ -311,15 +313,20 @@ fun Timeline(
                                 return@awaitEachGesture
                             }
                         }
-                        val laneIndex = laneAt(down.position.y)
-                        val hitLane = laneIndex?.let { latestLayers[it] }
-                        val clips = hitLane?.clips ?: latestTrack.clips
-                        val onTrack = hitLane != null || down.position.y in trackTopPx..(trackTopPx + trackHeightPx)
+                        val rowIndex = rowAt(down.position.y)
+                        val hitRow = rowIndex?.let { latestRows[it] }
+                        val mainRow = latestProject.mainTrack
+                        // Fuera de las filas se consideran los clips de la principal, para el rombo de transición.
+                        val hitIsMain = hitRow == null || hitRow.id == mainRow?.id
+                        val hitLane = hitRow?.takeIf { !hitIsMain }
+                        val clips = hitRow?.clips ?: mainRow?.clips.orEmpty()
+                        val onTrack = hitRow != null
+                        val locked = hitRow?.locked == true
                         val clipUnder = if (onTrack) clips.lastOrNull { down.position.x in g.xOf(it.timelineStartUs)..g.xOf(it.timelineEndUs) } else null
 
                         // Asas del clip seleccionado.
                         val selected = clips.firstOrNull { it.id == latestSelected }
-                        val edge = selected?.takeIf { onTrack }?.let { clip ->
+                        val edge = selected?.takeIf { onTrack && !locked }?.let { clip ->
                             val start = g.xOf(clip.timelineStartUs)
                             val end = g.xOf(clip.timelineEndUs)
                             // Área táctil de 48 dp por asa (hacia dentro, sin pasar de un tercio del clip).
@@ -347,7 +354,7 @@ fun Timeline(
                                 if (snap != null && snap != snappedTo) haptics.perform(HapticEvent.Snap)
                                 snappedTo = snap
                                 val delta = snap?.let { it - edgeUs } ?: raw
-                                trimDraft = if (hitLane == null && media != null) {
+                                trimDraft = if (hitIsMain && media != null) {
                                     val (start, duration) = trimmedRange(selected, media, edge, delta)
                                     TrimDraft(selected.id, start, duration, edge = edge)
                                 } else {
@@ -384,11 +391,14 @@ fun Timeline(
                         when (pending) {
                             Pending.TAP -> {
                                 val reach = with(density) { 18.dp.toPx() }
-                                val transitionHit = clips.firstOrNull { clip ->
+                                // El rombo sobresale por encima de la principal: con otra fila arriba, el toque no llega más allá.
+                                val diamondUp = if (mainIndex > 0) with(density) { 7.dp.toPx() } else reach
+                                val transitionHit = if (!hitIsMain) null else clips.firstOrNull { clip ->
                                     val transition = clip.transitionIn ?: return@firstOrNull false
                                     val x0 = g.xOf(clip.timelineStartUs)
                                     val mx = x0 + (g.xOf(clip.timelineStartUs + transition.durationUs) - x0) / 2
-                                    (down.position - Offset(mx, trackTopPx)).getDistance() <= reach
+                                    val dy = down.position.y - mainTop()
+                                    (down.position - Offset(mx, mainTop())).getDistance() <= reach && dy >= -diamondUp
                                 }
                                 if (curve != null) {
                                     // En el modo Curva, un toque fuera de los puntos y la línea no hace nada.
@@ -444,10 +454,15 @@ fun Timeline(
                                     pressed.forEach { it.consume() }
                                 }
                             }
-                            Pending.MOVE -> if (hitLane != null) {
+                            Pending.MOVE -> if (locked) {
+                                // Una pista bloqueada se selecciona, pero no se mueve.
+                                clipUnder?.let { onSelect(it.id) }
+                                haptics.perform(HapticEvent.Reject)
+                                latestOnLocked()
+                            } else if (hitLane != null) {
                                 val moving = clipUnder ?: return@awaitEachGesture
                                 onSelect(moving.id)
-                                var target: Int = laneIndex
+                                var target: Int = rowIndex
                                 var startUs = moving.timelineStartUs
                                 haptics.perform(HapticEvent.Lift)
                                 val targets = TimelineSnap.targets(latestProject, moving.id, g.positionUs, g.timeAt(0f)..g.timeAt(widthPx))
@@ -463,14 +478,16 @@ fun Timeline(
                                     if (snap != null && snap.second != snappedTo) haptics.perform(HapticEvent.Snap)
                                     snappedTo = snap?.second
                                     startUs = snap?.first ?: raw
-                                    // Solo se cambia a carriles del mismo tipo.
-                                    target = laneAt(change.position.y)?.takeIf { latestLayers[it].kind == hitLane.kind } ?: target
+                                    // Solo se cambia a carriles libres del mismo tipo y sin bloquear.
+                                    target = rowAt(change.position.y)?.takeIf { index ->
+                                        latestRows[index].let { it.kind == hitLane.kind && !it.locked && it.id != mainRow?.id }
+                                    } ?: target
                                     freeMove = FreeMoveDraft(moving.id, startUs, target)
                                     change.consume()
                                     if (!change.pressed) break
                                 }
                                 freeMove = null
-                                val destination = latestLayers[target].id.takeIf { it != hitLane.id }
+                                val destination = latestRows[target].id.takeIf { it != hitLane.id }
                                 if (startUs != moving.timelineStartUs || destination != null) onMoveInTime(moving.id, startUs, destination)
                             } else {
                                 val moving = clipUnder ?: return@awaitEachGesture
@@ -495,58 +512,66 @@ fun Timeline(
                 },
         ) {
             val g = TimelineGeometry(size.width, with(density) { dpPerSecond.dp.toPx() }, position())
-            drawRuler(g, textMeasurer, project.durationUs, project.canvas.frameDurationUs)
+            val scroll = scrollOffset().toFloat()
             val moving = moveDraft
-            // El clip seleccionado se dibuja al final para que sus asas queden encima de los vecinos.
-            for (clip in shownTrack.clips.sortedBy { it.id == selectedClipId }) {
-                if (!g.isVisible(clip.timelineStartUs, clip.timelineEndUs)) continue
-                val media = project.mediaById(clip.mediaId) ?: continue
-                val alpha = if (moving?.clipId == clip.id) 0.35f else 1f
-                drawClip(g, clip, media, clip.mediaId in missingMediaIds, clip.id == selectedClipId && moving == null, trackTopPx, trackHeightPx, handlePx, alpha, bitmaps, thumbHeightPx, thumbnails, textMeasurer, ::tileWidth)
-            }
             val moved = freeMove
-            shownLayers.forEachIndexed { index, layer ->
-                val top = laneTop(index)
-                drawRoundRect(FotogramiaColors.Surface, Offset(0f, top), Size(size.width, laneHeightPx), CornerRadius(4.dp.toPx()))
-                for (clip in layer.clips.sortedBy { it.id == selectedClipId }) {
-                    val shown = if (moved?.clipId == clip.id) clip.copy(timelineStartUs = moved.startUs) else clip
-                    val laneTopPx = if (moved?.clipId == clip.id) laneTop(moved.laneIndex) else top
-                    if (!g.isVisible(shown.timelineStartUs, shown.timelineEndUs)) continue
-                    val media = project.mediaById(clip.mediaId)
-                    drawLaneClip(
-                        g, shown, layer, media, laneTopPx, laneHeightPx, handlePx,
-                        selected = clip.id == selectedClipId && moved == null,
-                        dragging = moved?.clipId == clip.id,
-                        missing = clip.mediaId in missingMediaIds,
-                        thumbnail = media?.let { bitmaps["${it.uri}|${thumbnails.quantize(clip.sourceStartUs)}|$laneThumbPx"] },
-                        peaks = media?.let { peaks[it.uri] },
-                        textMeasurer = textMeasurer,
-                    )
+            shownRows.forEachIndexed { index, row ->
+                val top = layout.top(index)
+                if (row.id == mainId) {
+                    // El clip seleccionado se dibuja al final para que sus asas queden encima de los vecinos.
+                    for (clip in row.clips.sortedBy { it.id == selectedClipId }) {
+                        if (!g.isVisible(clip.timelineStartUs, clip.timelineEndUs)) continue
+                        val media = project.mediaById(clip.mediaId) ?: continue
+                        val alpha = if (moving?.clipId == clip.id) 0.35f else 1f
+                        drawClip(g, clip, media, clip.mediaId in missingMediaIds, clip.id == selectedClipId && moving == null, top, trackHeightPx, handlePx, alpha, bitmaps, thumbHeightPx, thumbnails, textMeasurer, ::tileWidth)
+                    }
+                } else {
+                    drawRoundRect(FotogramiaColors.Surface, Offset(0f, top), Size(size.width, laneHeightPx), CornerRadius(4.dp.toPx()))
+                    if (row.clips.isEmpty() || row.name.isNotBlank()) {
+                        drawLaneName(TrackOrder.displayName(project, row) + if (row.clips.isEmpty()) " (vacía)" else "", top, laneHeightPx, textMeasurer)
+                    }
+                    for (clip in row.clips.sortedBy { it.id == selectedClipId }) {
+                        if (moved?.clipId == clip.id) continue
+                        if (!g.isVisible(clip.timelineStartUs, clip.timelineEndUs)) continue
+                        drawLaneClipOf(g, project, clip, row, top, laneHeightPx, handlePx, clip.id == selectedClipId && moved == null, false, missingMediaIds, bitmaps, thumbnails, laneThumbPx, peaks, textMeasurer)
+                    }
+                }
+                if (row.locked) drawLockedRow(top, if (row.id == mainId) trackHeightPx else laneHeightPx)
+            }
+            // El clip que se arrastra entre carriles va el último, sobre las demás filas.
+            if (moved != null) {
+                shownRows.firstNotNullOfOrNull { row -> row.clips.firstOrNull { it.id == moved.clipId }?.let { row to it } }?.let { (row, clip) ->
+                    drawLaneClipOf(g, project, clip.copy(timelineStartUs = moved.startUs), row, layout.top(moved.laneIndex), laneHeightPx, handlePx, false, true, missingMediaIds, bitmaps, thumbnails, laneThumbPx, peaks, textMeasurer)
                 }
             }
             drawAddButton(addButtonRect(g))
-            if (moving != null) {
-                shownTrack.clips.firstOrNull { it.id == moving.clipId }?.let { clip ->
+            if (moving != null && main != null) {
+                main.clips.firstOrNull { it.id == moving.clipId }?.let { clip ->
                     val width = (g.xOf(clip.timelineEndUs) - g.xOf(clip.timelineStartUs)).coerceAtMost(size.width / 3)
-                    val lifted = liftRect(Rect(Offset(moving.x - width / 2, trackTopPx - 6.dp.toPx()), Size(width, trackHeightPx)), true)
+                    val lifted = liftRect(Rect(Offset(moving.x - width / 2, mainTop() - 6.dp.toPx()), Size(width, trackHeightPx)), true)
                     drawLiftShadow(lifted, CornerRadius(6.dp.toPx()))
                     drawRoundRect(FotogramiaColors.Accent.copy(alpha = 0.85f), lifted.topLeft, lifted.size, CornerRadius(6.dp.toPx()))
-                    val target = dropIndex(shownTrack.clips, clip.id, g.timeAt(moving.x))
-                    val others = shownTrack.clips.filter { it.id != clip.id }
+                    val target = dropIndex(main.clips, clip.id, g.timeAt(moving.x))
+                    val others = main.clips.filter { it.id != clip.id }
                     val markerUs = when {
                         others.isEmpty() -> 0L
                         target >= others.size -> others.last().timelineEndUs
                         else -> others[target].timelineStartUs
                     }
                     val mx = g.xOf(markerUs)
-                    drawLine(FotogramiaColors.Accent, Offset(mx, trackTopPx - 4.dp.toPx()), Offset(mx, trackTopPx + trackHeightPx + 4.dp.toPx()), 3.dp.toPx())
+                    drawLine(FotogramiaColors.Accent, Offset(mx, mainTop() - 4.dp.toPx()), Offset(mx, mainTop() + trackHeightPx + 4.dp.toPx()), 3.dp.toPx())
                 }
             }
-            trimDraft?.edge?.let { edge ->
-                val clip = (shownLayers + shownTrack).flatMap { it.clips }.firstOrNull { it.id == trimDraft?.clipId }
-                if (clip != null) {
-                    val x = g.xOf(if (edge == TrimEdge.START) clip.timelineStartUs else clip.timelineEndUs)
-                    drawTrimReadout(TimeFormat.precise(clip.timelineDurationUs), x, textMeasurer)
+            // La regla, la lectura de recorte y la píldora del cabezal quedan fijas arriba al desplazar en vertical.
+            if (scroll > 0f) drawRect(FotogramiaColors.Background, Offset(0f, scroll), Size(size.width, TIMELINE_STICKY_HEIGHT.toPx()))
+            translate(top = scroll) {
+                drawRuler(g, textMeasurer, project.durationUs, project.canvas.frameDurationUs)
+                trimDraft?.edge?.let { edge ->
+                    val clip = shownRows.flatMap { it.clips }.firstOrNull { it.id == trimDraft?.clipId }
+                    if (clip != null) {
+                        val x = g.xOf(if (edge == TrimEdge.START) clip.timelineStartUs else clip.timelineEndUs)
+                        drawTrimReadout(TimeFormat.precise(clip.timelineDurationUs), x, textMeasurer)
+                    }
                 }
             }
             shownProject.tracks.flatMap { it.clips }.firstOrNull { it.id == curveClipId }?.let { clip ->
@@ -558,18 +583,77 @@ fun Timeline(
             val pill = textMeasurer.measure(TimeFormat.precise(g.positionUs), TextStyle(fontFamily = InterFamily, fontFeatureSettings = TABULAR_FIGURES, color = FotogramiaColors.OnAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
             val pillW = pill.size.width + 12.dp.toPx()
             val pillH = pill.size.height + 2.dp.toPx()
-            drawLine(Color.White, Offset(cx, pillH), Offset(cx, size.height), 2.dp.toPx())
-            val head = Path().apply {
-                moveTo(cx - 5.dp.toPx(), pillH - 1f)
-                lineTo(cx + 5.dp.toPx(), pillH - 1f)
-                lineTo(cx, pillH + 6.dp.toPx())
-                close()
+            drawLine(Color.White, Offset(cx, scroll + pillH), Offset(cx, size.height), 2.dp.toPx())
+            translate(top = scroll) {
+                val head = Path().apply {
+                    moveTo(cx - 5.dp.toPx(), pillH - 1f)
+                    lineTo(cx + 5.dp.toPx(), pillH - 1f)
+                    lineTo(cx, pillH + 6.dp.toPx())
+                    close()
+                }
+                drawPath(head, FotogramiaColors.Accent)
+                drawRoundRect(FotogramiaColors.Accent, Offset(cx - pillW / 2, 0f), Size(pillW, pillH), CornerRadius(pillH / 2))
+                drawText(pill, topLeft = Offset(cx - pill.size.width / 2f, 1.dp.toPx()))
             }
-            drawPath(head, FotogramiaColors.Accent)
-            drawRoundRect(FotogramiaColors.Accent, Offset(cx - pillW / 2, 0f), Size(pillW, pillH), CornerRadius(pillH / 2))
-            drawText(pill, topLeft = Offset(cx - pill.size.width / 2f, 1.dp.toPx()))
         }
     }
+}
+
+/** Alto de la franja opaca que sostiene la regla y la píldora cuando la zona se desplaza en vertical. */
+internal val TIMELINE_STICKY_HEIGHT = 30.dp
+
+/** Nombre de la pista sobre su fondo, a la izquierda; los clips lo tapan donde pasan. */
+private fun DrawScope.drawLaneName(label: String, top: Float, height: Float, textMeasurer: TextMeasurer) {
+    val layout = textMeasurer.measure(label, TextStyle(fontFamily = InterFamily, color = FotogramiaColors.TextSecondary.copy(alpha = 0.8f), fontSize = 10.sp), maxLines = 1)
+    drawText(layout, topLeft = Offset(8.dp.toPx(), top + (height - layout.size.height) / 2))
+}
+
+/** Pista bloqueada: velo sobre la fila y un candado a la derecha, para que se vea que no admite cambios. */
+private fun DrawScope.drawLockedRow(top: Float, height: Float) {
+    drawRoundRect(Color.Black.copy(alpha = 0.28f), Offset(0f, top), Size(size.width, height), CornerRadius(4.dp.toPx()))
+    val w = 9.dp.toPx()
+    val h = 7.dp.toPx()
+    val left = size.width - w - 8.dp.toPx()
+    val bodyTop = top + height / 2 - 1.dp.toPx()
+    val color = Color.White.copy(alpha = 0.85f)
+    drawRoundRect(color, Offset(left, bodyTop), Size(w, h), CornerRadius(1.5.dp.toPx()))
+    val shackle = Path().apply {
+        moveTo(left + 2.dp.toPx(), bodyTop)
+        lineTo(left + 2.dp.toPx(), bodyTop - 2.5.dp.toPx())
+        quadraticTo(left + w / 2, bodyTop - 8.dp.toPx(), left + w - 2.dp.toPx(), bodyTop - 2.5.dp.toPx())
+        lineTo(left + w - 2.dp.toPx(), bodyTop)
+    }
+    drawPath(shackle, color, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+/** Dibuja [clip] en una fila libre con su miniatura y su forma de onda, si ya están cargadas. */
+private fun DrawScope.drawLaneClipOf(
+    g: TimelineGeometry,
+    project: Project,
+    clip: Clip,
+    row: Track,
+    top: Float,
+    height: Float,
+    handlePx: Float,
+    selected: Boolean,
+    dragging: Boolean,
+    missingMediaIds: Set<String>,
+    bitmaps: Map<String, ImageBitmap>,
+    thumbnails: ThumbnailCache,
+    thumbnailHeightPx: Int,
+    peaks: Map<String, FloatArray>,
+    textMeasurer: TextMeasurer,
+) {
+    val media = project.mediaById(clip.mediaId)
+    drawLaneClip(
+        g, clip, row, media, top, height, handlePx,
+        selected = selected,
+        dragging = dragging,
+        missing = clip.mediaId in missingMediaIds,
+        thumbnail = media?.let { bitmaps["${it.uri}|${thumbnails.quantize(clip.sourceStartUs)}|$thumbnailHeightPx"] },
+        peaks = media?.let { peaks[it.uri] },
+        textMeasurer = textMeasurer,
+    )
 }
 
 private val TICK_STEPS_US = longArrayOf(
