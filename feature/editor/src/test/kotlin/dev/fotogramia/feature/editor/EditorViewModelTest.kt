@@ -216,6 +216,105 @@ class EditorViewModelTest {
         assertThat(preview.projects).isEmpty()
     }
 
+    // --- Orden visual y gestión de pistas (ADR-0027) ---
+
+    @Test
+    fun `la timeline muestra texto y superposiciones sobre la principal y el audio debajo`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        val audio = vm.addTrack(TrackKind.AUDIO)!!
+        val overlay = vm.addTrack(TrackKind.VIDEO)!!
+        val text = vm.addTrack(TrackKind.TEXT)!!
+        val state = vm.state.value
+        assertThat(state.timelineTracks.map { it.id }).containsExactly(text, overlay, "main", audio).inOrder()
+        assertThat(state.layerTracks.map { it.id }).containsExactly(text, overlay, audio).inOrder()
+        // El documento no se reordena: la principal sigue siendo la primera de video.
+        assertThat(state.project!!.tracks.map { it.id }).containsExactly("main", audio, overlay, text).inOrder()
+        assertThat(state.mainTrack?.id).isEqualTo("main")
+    }
+
+    @Test
+    fun `crear, renombrar, reordenar, bloquear y eliminar pistas se deshace paso a paso`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        val first = vm.addTrack(TrackKind.TEXT)!!
+        val second = vm.addTrack(TrackKind.TEXT)!!
+        assertThat(vm.state.value.timelineTracks.take(2).map { it.id }).containsExactly(second, first).inOrder()
+        vm.moveTrack(first, -1)
+        assertThat(vm.state.value.timelineTracks.take(2).map { it.id }).containsExactly(first, second).inOrder()
+        assertThat(vm.state.value.undoLabel).isEqualTo("Subir pista")
+        vm.renameTrack(first, "  Rótulos ")
+        assertThat(vm.state.value.timelineTracks.first().name).isEqualTo("Rótulos")
+        vm.toggleTrackLocked(first)
+        assertThat(vm.state.value.timelineTracks.first().locked).isTrue()
+        vm.toggleTrackLocked(first)
+        vm.deleteTrack(second)
+        assertThat(vm.state.value.project!!.tracks.map { it.id }).doesNotContain(second)
+        assertThat(vm.state.value.undoLabel).isEqualTo("Eliminar pista")
+
+        listOf("Eliminar pista", "Desbloquear pista", "Bloquear pista", "Renombrar pista", "Subir pista").forEach { label ->
+            assertThat(vm.state.value.undoLabel).isEqualTo(label)
+            vm.undo()
+        }
+        assertThat(vm.state.value.timelineTracks.take(2).map { it.id }).containsExactly(second, first).inOrder()
+        vm.redo()
+        assertThat(vm.state.value.timelineTracks.take(2).map { it.id }).containsExactly(first, second).inOrder()
+    }
+
+    @Test
+    fun `las pistas creadas a mano se guardan vacias y se reabren`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        val id = vm.addTrack(TrackKind.VIDEO)!!
+        vm.renameTrack(id, "Logo")
+        advanceUntilIdle()
+        val saved = store.load("p").project
+        assertThat(saved.tracks.first { it.id == id }.let { it.name to it.manual }).isEqualTo("Logo" to true)
+        assertThat(saved.mainTrack?.id).isEqualTo("main")
+    }
+
+    @Test
+    fun `una pista bloqueada no admite mover clips y avisa`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.addText()
+        val clip = vm.state.value.selectedClip!!
+        val track = vm.state.value.selectedTrack!!
+        vm.toggleTrackLocked(track.id)
+        vm.moveInTime(clip.id, 1_000_000, null)
+        assertThat(vm.state.value.message).isEqualTo("La pista está bloqueada")
+        assertThat(vm.state.value.selectedClip?.timelineStartUs).isEqualTo(clip.timelineStartUs)
+        vm.toggleTrackLocked(track.id)
+        vm.moveInTime(clip.id, 1_000_000, null)
+        assertThat(vm.state.value.selectedClip?.timelineStartUs).isEqualTo(1_000_000)
+    }
+
+    @Test
+    fun `eliminar rechaza pistas con clips y la principal`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.addText()
+        val track = vm.state.value.selectedTrack!!
+        vm.deleteTrack(track.id)
+        assertThat(vm.state.value.message).isEqualTo("Solo se eliminan pistas vacías")
+        assertThat(vm.state.value.project!!.tracks.map { it.id }).contains(track.id)
+        vm.deleteTrack("main")
+        assertThat(vm.state.value.message).isEqualTo("La pista principal no se elimina")
+    }
+
+    @Test
+    fun `el clip de texto sigue seleccionado al reordenar su pista`() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.addText()
+        val clipId = vm.state.value.selectedClipId
+        val track = vm.state.value.selectedTrack!!
+        vm.addTrack(TrackKind.TEXT)
+        vm.moveTrack(track.id, -1)
+        assertThat(vm.state.value.selectedClipId).isEqualTo(clipId)
+        assertThat(vm.state.value.timelineTracks.first().id).isEqualTo(track.id)
+    }
+
     @Test
     fun `silenciar la pista principal es deshacible`() = runTest(dispatcher) {
         val vm = viewModel()

@@ -14,6 +14,7 @@ import android.text.TextPaint
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.CanvasOverlay
 import dev.fotogramia.engine.model.ClipTransform
+import dev.fotogramia.engine.model.Karaoke
 import dev.fotogramia.engine.model.TextAlignment
 import dev.fotogramia.engine.model.TextSpec
 import dev.fotogramia.engine.model.TextFrame
@@ -116,18 +117,18 @@ object TextPainter {
             // Se dibuja siempre el texto entero recortado hasta lo revelado, para que cada letra
             // aparezca ya en su sitio final y la caja no cambie.
             if (visible < spec.content.length) canvas.clipPath(revealedArea(layout, visible, outer))
-            if (spec.strokeWidth > 0f) {
-                val stroke = paint(spec, sizePx).apply {
-                    style = Paint.Style.STROKE
-                    strokeJoin = Paint.Join.ROUND
-                    strokeWidth = spec.strokeWidth * sizePx
-                    color = spec.strokeColor
-                    clearShadowLayer()
-                }
-                layout(spec.content, stroke, textWidth, alignment).draw(canvas)
+            val frame = KaraokeFrame.at(spec, layout, clipTimeUs, sizePx)
+            frame?.drawBox(canvas)
+            // La palabra activa crecida se dibuja aparte y entera: debajo no debe quedar la normal.
+            val replaced = frame?.takeIf { it.scale > 1f }
+            if (replaced != null) {
+                canvas.save()
+                canvas.clipOutRect(replaced.clipBounds)
             }
+            if (spec.strokeWidth > 0f) layout(spec.content, strokePaint(spec, sizePx), textWidth, alignment).draw(canvas)
             layout.draw(canvas)
-            drawKaraoke(canvas, spec, layout, clipTimeUs, sizePx, textWidth, alignment)
+            if (replaced != null) canvas.restore()
+            if (frame != null) drawKaraoke(canvas, spec, frame, sizePx, textWidth, alignment)
         }
         canvas.restore()
         canvas.restore()
@@ -152,35 +153,95 @@ object TextPainter {
 
     /**
      * Resaltado karaoke (ADR-0022): vuelve a dibujar en el color de resalte solo las palabras
-     * activas, recortando a su zona del layout, para que coincidan letra a letra con el texto.
+     * activas, recortando a su zona del layout, para que coincidan letra a letra con el texto. La
+     * palabra que suena puede además llevar caja (dibujada antes que el texto) y crecer.
      */
     private fun drawKaraoke(
         canvas: Canvas,
         spec: TextSpec,
-        layout: StaticLayout,
-        clipTimeUs: Long,
+        frame: KaraokeFrame,
         sizePx: Float,
         textWidth: Int,
         alignment: Layout.Alignment,
     ) {
-        val karaoke = spec.karaoke ?: return
-        val ranges = karaoke.highlightedRanges(clipTimeUs, spec.content.length)
-        if (ranges.isEmpty()) return
-        val area = Path()
-        val piece = Path()
-        for (range in ranges) {
-            piece.reset()
-            layout.getSelectionPath(range.first, range.last + 1, piece)
-            area.addPath(piece)
-        }
         val highlight = paint(spec, sizePx).apply {
-            color = karaoke.highlightColor
+            color = frame.karaoke.highlightColor
             clearShadowLayer()
         }
+        // Las palabras ya dichas (relleno) solo cambian de color.
+        frame.earlier?.let { earlier ->
+            canvas.save()
+            canvas.clipPath(earlier)
+            layout(spec.content, highlight, textWidth, alignment).draw(canvas)
+            canvas.restore()
+        }
         canvas.save()
-        canvas.clipPath(area)
+        if (frame.scale > 1f) {
+            // Crece desde su centro: se recorta al rectángulo de la palabra con holgura para el contorno.
+            canvas.scale(frame.scale, frame.scale, frame.bounds.centerX(), frame.bounds.centerY())
+            canvas.clipRect(frame.clipBounds)
+            if (spec.strokeWidth > 0f) layout(spec.content, strokePaint(spec, sizePx), textWidth, alignment).draw(canvas)
+        } else {
+            canvas.clipPath(frame.active)
+        }
         layout(spec.content, highlight, textWidth, alignment).draw(canvas)
         canvas.restore()
+    }
+
+    /**
+     * Zonas del resaltado karaoke en un instante. [active] es la palabra que suena y [earlier] las
+     * ya dichas cuando el estilo es de relleno; [bounds] es el rectángulo de la palabra activa y
+     * [clipBounds] el mismo con holgura para el contorno y el tamaño extra.
+     */
+    private class KaraokeFrame(
+        val karaoke: Karaoke,
+        val active: Path,
+        val earlier: Path?,
+        val bounds: RectF,
+        val clipBounds: RectF,
+        private val sizePx: Float,
+    ) {
+        val scale: Float get() = karaoke.highlightScale
+
+        /** Caja de color tras la palabra activa, ya con el tamaño extra aplicado. */
+        fun drawBox(canvas: Canvas) {
+            if (Color.alpha(karaoke.highlightBackground) == 0) return
+            val pad = sizePx * 0.12f
+            val box = RectF(bounds)
+            val grow = scale - 1f
+            box.inset(-(bounds.width() * grow / 2f + pad), -(bounds.height() * grow / 2f + pad * 0.5f))
+            canvas.drawRoundRect(box, pad, pad, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = karaoke.highlightBackground })
+        }
+
+        companion object {
+            fun at(spec: TextSpec, layout: StaticLayout, clipTimeUs: Long, sizePx: Float): KaraokeFrame? {
+                val karaoke = spec.karaoke ?: return null
+                val ranges = karaoke.highlightedRanges(clipTimeUs, spec.content.length)
+                if (ranges.isEmpty()) return null
+                fun area(list: List<IntRange>) = Path().also { path ->
+                    val piece = Path()
+                    for (range in list) {
+                        piece.reset()
+                        layout.getSelectionPath(range.first, range.last + 1, piece)
+                        path.addPath(piece)
+                    }
+                }
+                val active = area(ranges.takeLast(1))
+                val bounds = RectF().also { active.computeBounds(it, true) }
+                val stroke = spec.strokeWidth * sizePx / 2f
+                val clipBounds = RectF(bounds).apply { inset(-stroke - sizePx * 0.05f, -stroke) }
+                val earlier = ranges.dropLast(1).takeIf { it.isNotEmpty() }?.let(::area)
+                return KaraokeFrame(karaoke, active, earlier, bounds, clipBounds, sizePx)
+            }
+        }
+    }
+
+    private fun strokePaint(spec: TextSpec, sizePx: Float) = paint(spec, sizePx).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+        strokeWidth = spec.strokeWidth * sizePx
+        color = spec.strokeColor
+        clearShadowLayer()
     }
 
     private fun paint(spec: TextSpec, sizePx: Float) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {

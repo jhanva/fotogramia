@@ -56,18 +56,26 @@ import dev.fotogramia.engine.model.edit.SetClipAudio
 import dev.fotogramia.engine.model.edit.SetMatte
 import dev.fotogramia.engine.model.edit.SetText
 import dev.fotogramia.engine.model.edit.SetTrackHidden
+import dev.fotogramia.engine.model.edit.AddEmptyTrack
+import dev.fotogramia.engine.model.edit.DeleteEmptyTrack
+import dev.fotogramia.engine.model.edit.MoveTrack
+import dev.fotogramia.engine.model.edit.RenameTrack
+import dev.fotogramia.engine.model.edit.SetTrackLocked
 import dev.fotogramia.engine.model.edit.SetTransforms
 import dev.fotogramia.engine.model.MediaKind
 import dev.fotogramia.core.media.MediaIntelligence
 import dev.fotogramia.engine.model.Canvas
 import dev.fotogramia.engine.model.FaceReframe
 import dev.fotogramia.engine.model.FaceSample
-import dev.fotogramia.engine.model.KaraokeStyle
 import dev.fotogramia.engine.model.PersonMatte
 import dev.fotogramia.engine.model.SpokenWord
 import dev.fotogramia.engine.model.SubtitleBuilder
 import dev.fotogramia.engine.model.SubtitleFormats
+import dev.fotogramia.engine.model.SubtitleStyle
+import dev.fotogramia.engine.model.SubtitleTracks
 import dev.fotogramia.engine.model.edit.AddSubtitles
+import dev.fotogramia.engine.model.edit.RegroupSubtitles
+import dev.fotogramia.engine.model.edit.RestyleSubtitles
 import dev.fotogramia.engine.model.edit.Reframe
 import dev.fotogramia.engine.model.edit.ReplaceImage
 import dev.fotogramia.engine.model.edit.SetPersonMatte
@@ -76,6 +84,7 @@ import dev.fotogramia.engine.model.MediaRef
 import dev.fotogramia.engine.model.Project
 import dev.fotogramia.engine.model.Track
 import dev.fotogramia.engine.model.TrackKind
+import dev.fotogramia.engine.model.TrackOrder
 import dev.fotogramia.engine.model.Transition
 import dev.fotogramia.engine.model.TransitionType
 import dev.fotogramia.engine.model.edit.DetachAudio
@@ -120,18 +129,15 @@ data class EditorUiState(
     val hasClips: Boolean get() = mainTrack?.clips?.isNotEmpty() == true
 
     /**
-     * Pistas libres en el orden de la timeline: superposiciones de la más alta a la más baja,
-     * luego texto y luego audio.
+     * Todas las pistas en el orden visual de la timeline (ADR-0027): texto y superposiciones
+     * encima de la principal, de la capa más alta a la más baja, y el audio debajo.
      */
+    val timelineTracks: List<Track>
+        get() = project?.let(TrackOrder::visual).orEmpty()
+
+    /** Las pistas libres, es decir, todas menos la principal, en el orden visual. */
     val layerTracks: List<Track>
-        get() {
-            val project = project ?: return emptyList()
-            val mainId = project.mainTrack?.id
-            val free = project.tracks.filter { it.id != mainId }
-            return free.filter { it.kind == TrackKind.VIDEO }.reversed() +
-                free.filter { it.kind == TrackKind.TEXT } +
-                free.filter { it.kind == TrackKind.AUDIO }
-        }
+        get() = timelineTracks.filter { it.id != mainTrack?.id }
 
     /**
      * Duración máxima de la transición de entrada del clip seleccionado: los dos clips deben
@@ -446,9 +452,10 @@ class EditorViewModel @Inject constructor(
 
     /**
      * Transcribe con whisper el clip seleccionado (si suena) o los clips de la pista principal y
-     * añade los subtítulos en una pista de texto nueva; con [karaoke] resaltan cada palabra.
+     * añade los subtítulos en una pista de texto nueva con el aspecto de [style]; si es de karaoke
+     * resaltan cada palabra.
      */
-    fun generateSubtitles(language: String, karaoke: KaraokeStyle?) {
+    fun generateSubtitles(language: String, style: SubtitleStyle) {
         val state = _state.value
         val project = state.project ?: return
         if (state.busy != null) return
@@ -466,13 +473,40 @@ class EditorViewModel @Inject constructor(
                 }
                 words += found.mapNotNull { toTimeline(clip, it) }
             }
-            val cues = SubtitleBuilder.cues(words)
+            val cues = style.cues(words)
             if (cues.isEmpty()) {
                 _state.update { it.copy(message = "No se reconoció ninguna voz") }
-            } else if (execute(AddSubtitles(ids.next(), cues, cues.map { ids.next() }, karaoke = karaoke))) {
+            } else if (execute(AddSubtitles(ids.next(), cues, cues.map { ids.next() }, style))) {
                 _state.update { it.copy(message = "${cues.size} subtítulos añadidos") }
             }
         }
+    }
+
+    /**
+     * Cambia el aspecto de los subtítulos que ya hay (estilo, posición, palabra activa, líneas y
+     * palabras por línea) sin transcribir de nuevo: parte de las palabras y los tiempos guardados
+     * en cada clip. Un texto editado a mano ya no tiene tiempos de palabras: no se vuelve a agrupar,
+     * solo cambia de estilo si conservaba el de los subtítulos. Los títulos de la misma pista no
+     * se tocan. Con la pista bloqueada no cambia nada y se avisa.
+     */
+    fun restyleSubtitles(style: SubtitleStyle) {
+        val state = _state.value
+        val project = state.project ?: return
+        if (state.busy != null) return
+        val track = SubtitleTracks.find(project, state.selectedTrack?.id, onlyTranscribed = true)
+        if (track == null) {
+            _state.update { it.copy(message = "No hay subtítulos que cambiar") }
+            return
+        }
+        // Solo se agrupan los subtítulos transcritos; los títulos y los textos editados a mano de la
+        // misma pista conservan su contenido y su tiempo (ver RegroupSubtitles).
+        val cues = SubtitleBuilder.regrouped(track, style).takeIf { it.isNotEmpty() }
+        val command = if (cues != null) {
+            RegroupSubtitles(track.id, cues, cues.map { ids.next() }, style)
+        } else {
+            RestyleSubtitles(track.id, style)
+        }
+        if (execute(command)) _state.update { it.copy(message = "Estilo de subtítulos aplicado") }
     }
 
     /** Clips a transcribir: el seleccionado si suena, o los de la pista principal, o los de la primera pista de audio. */
@@ -501,9 +535,7 @@ class EditorViewModel @Inject constructor(
     fun subtitleText(vtt: Boolean): String? {
         val state = _state.value
         val project = state.project ?: return null
-        val track = state.selectedTrack?.takeIf { it.kind == TrackKind.TEXT }
-            ?: project.tracks.lastOrNull { it.kind == TrackKind.TEXT && it.clips.isNotEmpty() }
-            ?: return null
+        val track = SubtitleTracks.find(project, state.selectedTrack?.id) ?: return null
         val cues = SubtitleFormats.fromTrack(track)
         if (cues.isEmpty()) return null
         return if (vtt) SubtitleFormats.vtt(cues) else SubtitleFormats.srt(cues)
@@ -790,9 +822,57 @@ class EditorViewModel @Inject constructor(
         execute(SetTrackHidden(trackId, !track.hidden))
     }
 
+    // --- Gestión de pistas (ADR-0027) ---
+
+    /**
+     * Crea una pista vacía de [kind]: texto y superposición quedan en la capa más alta de su
+     * grupo y el audio al final. Devuelve su identificador, o `null` si no se pudo crear.
+     */
+    fun addTrack(kind: TrackKind): String? {
+        val id = ids.next()
+        return id.takeIf { execute(AddEmptyTrack(kind, id)) }
+    }
+
+    /** Pone el nombre de la pista; un nombre en blanco restaura el de defecto. */
+    fun renameTrack(trackId: String, name: String) {
+        val track = _state.value.project?.tracks?.firstOrNull { it.id == trackId } ?: return
+        if (name.trim() != track.name) execute(RenameTrack(trackId, name))
+    }
+
+    fun toggleTrackLocked(trackId: String) {
+        val track = _state.value.project?.tracks?.firstOrNull { it.id == trackId } ?: return
+        execute(SetTrackLocked(trackId, !track.locked))
+    }
+
+    /** Sube (pasos negativos) o baja una pista dentro de su grupo en el orden visual. */
+    fun moveTrack(trackId: String, steps: Int) {
+        if (steps != 0) execute(MoveTrack(trackId, steps))
+    }
+
+    /** Elimina una pista vacía; con clips, o la principal, avisa de por qué no. */
+    fun deleteTrack(trackId: String) {
+        execute(DeleteEmptyTrack(trackId))
+    }
+
+    /** Aviso de que la pista está bloqueada, al intentar mover o recortar uno de sus clips. */
+    fun notifyTrackLocked() {
+        _state.update { it.copy(message = "La pista está bloqueada") }
+    }
+
+    /**
+     * Borra el clip seleccionado y deja el cabezal en la unión donde estaba: el inicio del clip
+     * borrado, limitado a la nueva duración (al borrar el último clip queda en el final y, sin
+     * clips, en cero). La línea de tiempo se centra en el cabezal, así que la unión queda a la vista.
+     */
     fun deleteSelected() {
         val clip = _state.value.selectedClip ?: return
-        if (execute(EditCommand.Delete(clip.id))) select(null)
+        if (!execute(EditCommand.Delete(clip.id))) return
+        select(null)
+        val durationUs = _state.value.project?.durationUs ?: return
+        // El reproductor limita el salto a su último instante; si ya está ahí, el salto sobra.
+        val target = clip.timelineStartUs.coerceIn(0, durationUs)
+        val reachable = target.coerceIn(0, (durationUs - 1).coerceAtLeast(0))
+        if (playback.value.positionUs != reachable) preview.seekTo(target, scrubbing = false)
     }
 
     fun duplicateSelected() {

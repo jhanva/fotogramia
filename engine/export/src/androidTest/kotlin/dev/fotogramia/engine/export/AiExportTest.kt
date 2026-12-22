@@ -110,4 +110,48 @@ class AiExportTest {
         assertWithMessage("segunda palabra resaltada después ($lateRightYellow)").that(lateRightYellow).isGreaterThan(50)
         assertWithMessage("primera palabra ya no resaltada ($lateLeftYellow)").that(lateLeftYellow).isLessThan(lateRightYellow / 4)
     }
+
+    private fun countIn(bitmap: android.graphics.Bitmap, fromX: Float, toX: Float, check: (Int) -> Boolean): Int {
+        var n = 0
+        val y0 = (bitmap.height * 0.3f).toInt()
+        val y1 = (bitmap.height * 0.7f).toInt()
+        for (y in y0 until y1 step 2) for (x in (bitmap.width * fromX).toInt() until (bitmap.width * toX).toInt() step 2) {
+            if (check(bitmap.getPixel(x, y))) n++
+        }
+        return n
+    }
+
+    @Test
+    fun karaokeConCajaEnLaPalabraActivaSigueAlHablante() {
+        val content = "MMMM WWWW"
+        val words = listOf(KaraokeWord(0, 400_000, 0, 4), KaraokeWord(500_000, 900_000, 5, 9))
+        val karaoke = Karaoke(words, Karaoke.YELLOW, KaraokeStyle.WORD, highlightBackground = Color.RED)
+        val spec = TextSpec(content, bold = true, sizeFraction = 0.2f, karaoke = karaoke)
+        val file = export("karaoke-caja", base("karaoke-caja", listOf(Track("subs", TrackKind.TEXT, listOf(Clip("t", "", 0, 0, durationUs, text = spec))))))
+        val early = SyntheticMedia.frameAt(file, 200_000)
+        val late = SyntheticMedia.frameAt(file, 700_000)
+        val earlyLeftBox = countIn(early, 0f, 0.5f, isRed)
+        val earlyRightBox = countIn(early, 0.5f, 1f, isRed)
+        val lateRightBox = countIn(late, 0.5f, 1f, isRed)
+        val lateLeftBox = countIn(late, 0f, 0.5f, isRed)
+        assertWithMessage("caja tras la primera palabra al principio ($earlyLeftBox)").that(earlyLeftBox).isGreaterThan(100)
+        assertWithMessage("sin caja tras la segunda al principio ($earlyRightBox)").that(earlyRightBox).isLessThan(earlyLeftBox / 4)
+        assertWithMessage("caja tras la segunda palabra después ($lateRightBox)").that(lateRightBox).isGreaterThan(100)
+        assertWithMessage("sin caja tras la primera después ($lateLeftBox)").that(lateLeftBox).isLessThan(lateRightBox / 4)
+        assertWithMessage("la palabra activa sigue en el color de resalte").that(countIn(early, 0f, 0.5f, isYellow)).isGreaterThan(50)
+    }
+
+    @Test
+    fun karaokeConTamanoMayorAgrandaLaPalabraActiva() {
+        val content = "MMMM WWWW"
+        val words = listOf(KaraokeWord(0, 400_000, 0, 4), KaraokeWord(500_000, 900_000, 5, 9))
+        fun yellowAtStart(name: String, scale: Float): Int {
+            val spec = TextSpec(content, bold = true, sizeFraction = 0.2f, karaoke = Karaoke(words, Karaoke.YELLOW, KaraokeStyle.WORD, highlightScale = scale))
+            val file = export(name, base(name, listOf(Track("subs", TrackKind.TEXT, listOf(Clip("t", "", 0, 0, durationUs, text = spec))))))
+            return countIn(SyntheticMedia.frameAt(file, 200_000), 0f, 0.55f, isYellow)
+        }
+        val normal = yellowAtStart("karaoke-escala-1", 1f)
+        val grown = yellowAtStart("karaoke-escala-14", 1.4f)
+        assertWithMessage("palabra activa a escala 1,4 ($grown) frente a la normal ($normal)").that(grown).isGreaterThan((normal * 1.3f).toInt())
+    }
 }

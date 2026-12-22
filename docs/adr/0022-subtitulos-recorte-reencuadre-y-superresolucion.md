@@ -40,6 +40,32 @@ resultado en vista previa y export.
   sus palabras se corren con el resto de la animación.
 - El campo nuevo tiene valor por defecto: no cambia la versión de esquema.
 
+### Estilos de subtítulos y cambio de estilo sin retranscribir
+
+- `SubtitleStyle` reúne el aspecto de unos subtítulos: texto (color, tamaño, contorno, sombra,
+  caja), posición vertical, resaltado de la palabra activa (color, caja de color y tamaño de 1 a
+  1,5 veces), líneas (1 o 2) y palabras por línea (automático o de 1 a 6). `SubtitleStyles` ofrece
+  siete plantillas pensadas para 9:16.
+- Todo subtítulo generado guarda el tiempo de cada palabra en `TextSpec.karaoke`; sin karaoke el
+  estilo es `KaraokeStyle.NONE` (no resalta, pero conserva las palabras). Así se puede cambiar de
+  estilo, agrupar de otra forma o activar el karaoke sin transcribir de nuevo.
+- `RestyleSubtitles` cambia solo el aspecto de la pista; `RegroupSubtitles` vuelve a agrupar las
+  palabras guardadas y restiliza en un solo paso de deshacer. Ambos rechazan una pista bloqueada
+  (ADR-0027) sin cambiar nada y el editor avisa.
+- Pistas mixtas: una pista de texto puede mezclar subtítulos transcritos con títulos del usuario o
+  con subtítulos editados a mano (que pierden el tiempo de sus palabras, `SetText`). Solo los
+  subtítulos transcritos se vuelven a agrupar (`SubtitleBuilder.regrouped`), por tramos de clips
+  transcritos contiguos: el clip que no lo es corta el tramo y ningún subtítulo nuevo pasa del
+  inicio del clip siguiente, así que nunca pisa un título. Los títulos conservan contenido,
+  aspecto, posición y tiempo. Un texto editado a mano que conserva el aspecto de los subtítulos
+  sigue el estilo nuevo en su sitio; uno con aspecto propio se considera título y no se toca.
+  `SubtitleTracks.find` trata como pista de subtítulos la que tenga algún clip transcrito.
+- `TextPainter` dibuja la caja de la palabra activa antes que el texto y, con tamaño mayor, la
+  vuelve a dibujar crecida desde su centro sin dejar debajo la palabra normal. La vista previa
+  animada del panel de IA usa `TextPainter` sobre un bitmap, igual que el export.
+- `SubtitleBuilder` garantiza inicios estrictamente crecientes aunque dos palabras compartan
+  instante, y una frase termina también con comillas o paréntesis de cierre.
+
 ### Recorte de persona (bloque D)
 
 - `Clip.person` (`PersonMatte`): quitar el fondo (transparente: deja ver las pistas de abajo o el

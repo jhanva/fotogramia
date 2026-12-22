@@ -67,7 +67,7 @@ data class Project(
     fun isMainTrack(trackId: String): Boolean = mainTrack?.id == trackId
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 4
+        const val CURRENT_SCHEMA_VERSION = 5
     }
 }
 
@@ -134,4 +134,8 @@ data class Track(
     val locked: Boolean = false,
     /** Canal del mezclador; solo cuenta en pistas con sonido (ADR-0018). */
     val mixer: TrackMixer = TrackMixer.DEFAULT,
+    /** Nombre puesto por el usuario; vacío muestra el nombre por defecto de su tipo (ADR-0027). */
+    val name: String = "",
+    /** Creada a mano: sobrevive vacía. Las creadas al añadir un clip desaparecen al quedar vacías (ADR-0027). */
+    val manual: Boolean = false,
 )

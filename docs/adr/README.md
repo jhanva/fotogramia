@@ -31,3 +31,4 @@ sustituya; no se reescribe.
 | [0024](0024-separar-audio-y-clips-anclados.md) | Separar el audio de un video y clips anclados | Aceptada |
 | [0025](0025-filtros-de-un-toque.md) | Filtros de un toque | Aceptada |
 | [0026](0026-curva-de-volumen.md) | Curva de volumen en la línea de tiempo | Aceptada |
+| [0027](0027-orden-visual-y-gestion-de-pistas.md) | Orden visual de las capas y gestión manual de pistas | Aceptada |

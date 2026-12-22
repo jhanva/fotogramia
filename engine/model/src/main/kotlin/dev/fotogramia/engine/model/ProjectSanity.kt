@@ -30,6 +30,7 @@ object ProjectSanity {
         }
         if (project.name.length > MAX_NAME_LENGTH) problems += "Nombre demasiado largo"
         if (project.tracks.size > MAX_TRACKS) problems += "Demasiadas pistas"
+        if (project.tracks.any { it.name.length > MAX_NAME_LENGTH }) problems += "Nombre de pista demasiado largo"
         if (project.tracks.sumOf { it.clips.size } > MAX_CLIPS) problems += "Demasiados clips"
         if (project.media.size > MAX_MEDIA) problems += "Demasiados medios"
         for (media in project.media) {

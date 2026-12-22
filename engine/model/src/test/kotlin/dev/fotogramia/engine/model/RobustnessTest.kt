@@ -27,6 +27,15 @@ class RobustnessTest {
     }
 
     @Test
+    fun `un nombre de pista desmedido es un problema y uno normal no`() {
+        val base = project()
+        val named = base.copy(tracks = base.tracks.map { it.copy(name = "Principal", manual = true) })
+        assertThat(ProjectSanity.problems(named)).isEmpty()
+        val huge = base.copy(tracks = base.tracks.map { it.copy(name = "x".repeat(ProjectSanity.MAX_NAME_LENGTH + 1)) })
+        assertThat(ProjectSanity.problems(huge)).contains("Nombre de pista demasiado largo")
+    }
+
+    @Test
     fun `solo se admiten URI de contenido y de archivo`() {
         val web = MediaRef("m", "https://example.com/v.mp4", MediaKind.VIDEO, 5_000_000, 1920, 1080)
         assertThat(ProjectSanity.problems(project(media = listOf(web)))).isNotEmpty()

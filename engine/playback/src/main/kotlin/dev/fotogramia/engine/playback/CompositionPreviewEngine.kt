@@ -47,6 +47,13 @@ class CompositionPreviewEngine(private val context: Context) : PreviewEngine {
     /** Clave ([PreviewKey]) del último proyecto cargado sin error; evita recompilar y recargar si no cambió. */
     private var loaded: Project? = null
     private var lastRecoveryAt = 0L
+    /** Duración de un cuadro del proyecto cargado; da la posición del último cuadro al terminar. */
+    private var frameUs = DEFAULT_FRAME_US
+    /**
+     * El cabezal quedó en el último cuadro porque la reproducción llegó al fin ([stopAtEnd]). Mientras
+     * siga así, Play empieza de cero sin depender de la precisión de la posición publicada.
+     */
+    private var parkedAtEnd = false
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -79,6 +86,12 @@ class CompositionPreviewEngine(private val context: Context) : PreviewEngine {
 
     private val positionTicker = object : Runnable {
         override fun run() {
+            // El fin lo manda la duración del proyecto, no el del reproductor: Media3 puede seguir
+            // avanzando (medio largo recortado, otras pistas) y la reproducción no terminaría nunca.
+            if (player.isPlaying && bounds().hasEnded(player.currentPosition * 1000)) {
+                stopAtEnd()
+                return
+            }
             publishPosition()
             if (player.isPlaying) handler.postDelayed(this, POSITION_INTERVAL_MS)
         }
@@ -120,6 +133,8 @@ class CompositionPreviewEngine(private val context: Context) : PreviewEngine {
         val key = PreviewKey.of(project)
         if (key == loaded && composition != null && _state.value.error == null) return
         loaded = null
+        parkedAtEnd = false
+        frameUs = project.canvas.frameDurationUs
         // Sin clips en la pista principal no hay nada que reproducir, aunque haya textos (un
         // proyecto recién creado desde una plantilla, ADR-0019): el editor lo muestra vacío.
         if (project.mainTrack?.clips.isNullOrEmpty()) {
@@ -131,24 +146,27 @@ class CompositionPreviewEngine(private val context: Context) : PreviewEngine {
         val compiled = try {
             CompositionCompiler.compile(project, realtime = true)
         } catch (e: CompilationException) {
-            _state.update { it.copy(error = e.message) }
+            // La duración se actualiza igual: el límite de la reproducción es la del documento.
+            _state.update { it.copy(error = e.message, durationUs = project.durationUs) }
             return
         }
         val multi = compiled.videoSequenceCount > 1
         // PoC 1: con varias secuencias, recargar la composición en el mismo reproductor no vuelve a
         // dibujar (pasa lo mismo que tras un salto), así que cada cambio usa un reproductor nuevo.
-        val wasPlaying = player.playWhenReady
+        val wasPlaying = isPlayingIntent()
         if (multi) replacePlayer(needsMultiSequence = true) else ensurePlayer(needsMultiSequence = false)
         val keepUs = _state.value.positionUs.coerceIn(0, (project.durationUs - 1).coerceAtLeast(0))
         composition = compiled.composition
         try {
             player.setComposition(compiled.composition, keepUs / 1000)
             player.prepare()
-            if (multi) player.playWhenReady = wasPlaying
+            // Tras terminar, el reproductor conserva la intención de reproducir: editar no debe
+            // volver a arrancarlo.
+            if (multi || !wasPlaying) player.playWhenReady = wasPlaying
         } catch (e: RuntimeException) {
             // Un fallo del reproductor no debe impedir abrir el proyecto: se muestra en el visor.
             Log.e(TAG, "El reproductor rechazó la composición", e)
-            _state.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
+            _state.update { it.copy(error = e.message ?: e.javaClass.simpleName, durationUs = project.durationUs) }
             return
         }
         _state.update { it.copy(durationUs = project.durationUs, positionUs = keepUs, error = null) }
@@ -180,19 +198,21 @@ class CompositionPreviewEngine(private val context: Context) : PreviewEngine {
     }
 
     override fun play() {
-        if (player.playbackState == Player.STATE_ENDED) seekTo(0)
+        // Al final, Play empieza de cero; en cualquier otro punto reanuda donde estaba.
+        if (parkedAtEnd || player.playbackState == Player.STATE_ENDED || bounds().isAtEnd(_state.value.positionUs)) seekTo(0)
         player.play()
     }
 
     override fun pause() = player.pause()
 
     override fun seekTo(positionUs: Long, scrubbing: Boolean) {
+        parkedAtEnd = false
         val clamped = positionUs.coerceIn(0, (_state.value.durationUs - 1).coerceAtLeast(0))
         val current = composition
         if (multiSequence && current != null) {
             if (!scrubbing) {
                 val started = SystemClock.elapsedRealtime()
-                val wasPlaying = player.playWhenReady
+                val wasPlaying = isPlayingIntent()
                 replacePlayer(needsMultiSequence = true)
                 player.setComposition(current, clamped / 1000)
                 player.prepare()
@@ -212,13 +232,29 @@ class CompositionPreviewEngine(private val context: Context) : PreviewEngine {
         player.release()
     }
 
+    private fun bounds() = PlaybackBounds(_state.value.durationUs, frameUs)
+
+    /** El reproductor está o estaba reproduciendo; tras terminar, `playWhenReady` sigue activo y no cuenta. */
+    private fun isPlayingIntent() = player.playWhenReady && player.playbackState != Player.STATE_ENDED
+
+    /**
+     * La reproducción llegó al fin del proyecto: se pausa y el cabezal queda en el último cuadro,
+     * que sigue a la vista. Un Play posterior reinicia desde cero ([play]).
+     */
+    private fun stopAtEnd() {
+        player.pause()
+        seekTo(bounds().lastFrameUs)
+        parkedAtEnd = true
+    }
+
     private fun publishPosition() {
-        _state.update { it.copy(positionUs = player.currentPosition * 1000) }
+        _state.update { it.copy(positionUs = bounds().clamp(player.currentPosition * 1000)) }
     }
 
     private companion object {
         const val POSITION_INTERVAL_MS = 33L
         const val RECOVERY_WINDOW_MS = 2_000L
+        const val DEFAULT_FRAME_US = 33_333L
         const val TAG = "FotogramiaPreview"
     }
 }

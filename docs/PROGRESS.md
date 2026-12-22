@@ -2,6 +2,66 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-21 - Integración de indicador, fin de reproducción, pistas y karaoke
+
+Integración en el checkout de los cuatro bloques que estaban sin integrar (sin commit ni push):
+
+- A, indicador tras borrar: `deleteSelected` deja el cabezal en la unión (`EditorViewModelDeleteTest`).
+- B, fin y reinicio: la reproducción se detiene en la duración del proyecto (`PlaybackBounds`) y deja
+  el cabezal en el último cuadro; Play desde ahí empieza de cero.
+- C, pistas (ADR-0027): orden visual de capas, crear, renombrar, bloquear, subir, bajar y eliminar
+  pistas vacías; esquema 5 (`Track.name`, `Track.manual`).
+- D, karaoke y estilos de subtítulos (ADR-0022): `SubtitleStyle`, siete plantillas verticales,
+  restilizar y reagrupar sin retranscribir, caja y tamaño de la palabra activa.
+
+Fallos de integración encontrados y corregidos:
+
+- Reinicio al final forzado: el motor salta al último cuadro (`duración - cuadro`) en milisegundos
+  enteros y el reproductor publica `ms * 1000`; con microsegundos sueltos esa posición quedaba por
+  debajo del umbral de `isAtEnd` y Play reanudaba en el último cuadro en vez de empezar de cero.
+  Ahora `lastFrameUs` es de milisegundos enteros y el motor marca `parkedAtEnd` (se limpia en
+  cualquier salto o recarga) para no depender de la precisión de la posición publicada. Regresión
+  en JVM (`PlaybackBoundsTest`, barrido de duraciones y cuadros) y en el S23
+  (`PlaybackEndTest`: duración no entera en ms, salto al final y dos carriles).
+- Pistas mixtas: `RestyleSubtitles` y `RegroupSubtitles` trataban toda la pista como subtítulos y
+  pisaban los títulos del usuario (aspecto y posición) o podían solaparlos al reagrupar. Ahora solo se
+  reagrupan los clips transcritos, por tramos contiguos (`SubtitleBuilder.regrouped`), sin pasar del
+  inicio del clip siguiente; los títulos conservan contenido, aspecto y tiempo; un texto editado a mano
+  con el aspecto de los subtítulos sigue el estilo nuevo en su sitio. `SubtitleTracks.find` reconoce
+  una pista con algún clip transcrito (antes exigía todos).
+- Bloqueo de pista: restilizar y reagrupar rechazan una pista bloqueada sin cambiar nada y el editor
+  avisa "La pista está bloqueada" (`AiCommandsTest`, `EditorViewModelSubtitlesTest`).
+- Esquema 4 a 5: prueba con un documento v4 escrito a mano sin `name` ni `manual`
+  (`ProjectTest`); `ProjectSanity` rechaza nombres de pista de más de 256 caracteres.
+- `PlaybackEndTest` tenía el identificador de pista `audio` igual al del medio (`DuplicateId`): dos
+  pruebas no podían cargar el proyecto. Renombrada la pista.
+- Referencias de capturas del editor (`feature/editor/src/androidTest/assets/golden`): once
+  regrabadas y revisadas a ojo porque la línea de tiempo cambió a propósito (textos arriba, video,
+  audio abajo; regla fija) y `editor-pistas-ampliado` regrabada con ellas.
+
+Prueba nueva: `LayerOrderExportTest` (`engine:export`), orden de capas en el archivo exportado: la
+superposición de arriba en la línea de tiempo se ve encima y subirla con `MoveTrack` cambia el color
+exportado, el texto va sobre todo el video aunque su pista esté antes en el documento, los textos se
+superponen en el orden visual, y crear pistas vacías, bloquear y renombrar no cambian el export.
+
+Verificación (JDK 17, wrapper del repo): `gradlew build` correcto. `connectedDebugAndroidTest` en el
+S23 Ultra (SM-S918B, Android 17, ADB inalámbrico): `core:media` 9, `engine:playback` 18,
+`engine:export` 75 (incluye 4 de `LayerOrderExportTest`), `engine:ai` 11, `engine:speech` 6,
+`feature:editor` 19, `feature:export` 11 y `feature:projects` 11, todas correctas tras las
+correcciones. Sin resultados en esta ejecución: `core:designsystem`, `core:testing`,
+`engine:timeline`, `engine:rendering` y `app` (sin pruebas instrumentadas o sin fuentes). La primera
+pasada con módulos en paralelo sobre un solo dispositivo falló por instalaciones simultáneas; se
+repitió en serie.
+
+Limitaciones:
+
+- No hay medición de rendimiento nueva ni se probó en gama media.
+- La prueba `playAlFinalReiniciaDesdeCeroConDosCarriles` depende de que el reproductor nuevo del modo
+  de dos carriles llegue a reproducir; pasó en el S23, sin repetirse en otros dispositivos.
+- Un texto editado a mano con un aspecto distinto al de los subtítulos se considera título: no sigue
+  los cambios de estilo de subtítulos, solo los de su propio panel.
+- Los archivos guardados con el esquema 5 no se abren en versiones anteriores.
+
 ## 2026-12-16 - Versión 0.8.1
 
 - Versión 0.8.1 (código 9) con el rendimiento integral (#47): CHANGELOG y estado del README.
