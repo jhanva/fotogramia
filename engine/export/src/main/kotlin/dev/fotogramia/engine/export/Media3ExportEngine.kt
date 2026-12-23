@@ -50,7 +50,15 @@ class Media3ExportEngine(private val context: Context) : ExportEngine {
         val hdrMode = if (settings.keepHdr) Composition.HDR_MODE_KEEP_HDR else Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL
         val compiled = if (settings.audioOnly) CompositionCompiler.compileAudio(project) else CompositionCompiler.compile(sized, hdrMode)
         val frameRate = canvas.frameRateNum.toDouble() / canvas.frameRateDen
-        val bitrate = ExportFormat.videoBitrate(width, height, frameRate, settings.videoCodec, settings.quality)
+        if (!settings.audioOnly && settings.customBitrateMbps != null) {
+            // Se rechaza antes de codificar: pedir una tasa fuera de rango da imagen deshecha o un error del codificador.
+            val deviceMax = withContext(Dispatchers.IO) {
+                DeviceCodecs.maxBitrate(settings.videoCodec.mimeType, width, height, frameRate, settings.keepHdr)
+            }
+            val range = ExportFormat.safeBitrateRange(width, height, frameRate, settings.videoCodec, deviceMax)
+            ExportFormat.bitrateError(settings.customBitrateMbps, range)?.let { throw ExportFailedException(it) }
+        }
+        val bitrate = ExportFormat.requestedBitrate(width, height, frameRate, settings)
         val encoders = DefaultEncoderFactory.Builder(context)
             .setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(bitrate).build())
             .setEnableFallback(true)

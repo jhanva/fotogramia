@@ -202,6 +202,7 @@ private class SubtitleAllAvailable : MediaAccess {
 
 private class SubtitleNoProbe : MediaProbe {
     override suspend fun probe(uri: Uri, id: String): ProbedMedia = error("No se usa")
+    override suspend fun probeFrameRate(media: dev.fotogramia.engine.model.MediaRef): dev.fotogramia.engine.model.MeasuredFrameRate? = error("No se usa en estas pruebas")
 }
 
 private class SubtitleNoDerivatives : MediaDerivatives {

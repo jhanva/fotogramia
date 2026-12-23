@@ -44,6 +44,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -62,6 +64,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -78,6 +81,8 @@ import dev.fotogramia.core.designsystem.HapticEvent
 import dev.fotogramia.core.designsystem.ScreenTopBar
 import dev.fotogramia.core.designsystem.TimeFormat
 import dev.fotogramia.core.designsystem.rememberHaptics
+import dev.fotogramia.engine.export.BitrateRange
+import dev.fotogramia.engine.export.ExportFormat
 import dev.fotogramia.engine.export.ExportQuality
 import dev.fotogramia.engine.export.VideoCodec
 
@@ -99,6 +104,10 @@ fun ExportRoute(onBack: () -> Unit, viewModel: ExportViewModel = hiltViewModel()
         onKeepHdr = viewModel::setKeepHdr,
         onAudioOnly = viewModel::setAudioOnly,
         onPreset = viewModel::selectPreset,
+        onProfile = viewModel::selectProfile,
+        onFrameRate = viewModel::selectFrameRate,
+        onManualBitrate = viewModel::setManualBitrate,
+        onCustomBitrate = viewModel::setCustomBitrate,
         onStart = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -153,6 +162,10 @@ fun ExportScreen(
     onOpen: (ExportJobState.Succeeded) -> Unit,
     onDone: () -> Unit,
     advancedInitiallyOpen: Boolean = false,
+    onProfile: (AdProfile?) -> Unit = {},
+    onFrameRate: (FrameRate?) -> Unit = {},
+    onManualBitrate: (Boolean) -> Unit = {},
+    onCustomBitrate: (Double) -> Unit = {},
 ) {
     JobHaptics(state.job)
     Scaffold(
@@ -169,7 +182,7 @@ fun ExportScreen(
             SummaryCard(state, summary)
             when (val job = state.job) {
                 ExportJobState.Idle -> {
-                    ExportOptions(state, advancedInitiallyOpen, onSelectCodec, onSelectResolution, onSelectQuality, onKeepHdr, onAudioOnly, onPreset)
+                    ExportOptions(state, advancedInitiallyOpen, onSelectCodec, onSelectResolution, onSelectQuality, onKeepHdr, onAudioOnly, onPreset, onProfile, onFrameRate, onManualBitrate, onCustomBitrate)
                     if (otherExportRunning) {
                         Text("Ya hay otra exportación en curso. Espera a que termine.", color = FotogramiaColors.TextSecondary)
                     }
@@ -188,6 +201,7 @@ fun ExportScreen(
                     tint = FotogramiaColors.Positive,
                     title = if (job.mimeType == MIME_AUDIO) "Audio guardado" else "Video guardado",
                     detail = "${if (job.mimeType == MIME_AUDIO) "Música/fotogramia" else "Películas/fotogramia"} · ${job.displayName} · ${ExportPlanning.formatBytes(job.sizeBytes)}",
+                    hint = job.validation?.lines()?.joinToString("\n"),
                 ) {
                     PrimaryButton("Compartir", onClick = { onShare(job) })
                     Row(horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
@@ -276,6 +290,10 @@ private fun ExportOptions(
     onKeepHdr: (Boolean) -> Unit,
     onAudioOnly: (Boolean) -> Unit,
     onPreset: (ExportPreset) -> Unit,
+    onProfile: (AdProfile?) -> Unit,
+    onFrameRate: (FrameRate?) -> Unit,
+    onManualBitrate: (Boolean) -> Unit,
+    onCustomBitrate: (Double) -> Unit,
 ) {
     val summary = state.summary ?: return
     Column(verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.lg)) {
@@ -297,6 +315,7 @@ private fun ExportOptions(
                 Text(it, style = MaterialTheme.typography.bodySmall, color = FotogramiaColors.Accent)
             }
         }
+        AdProfileSection(state, onProfile)
         Text(
             state.settingsLine,
             style = MaterialTheme.typography.titleSmall,
@@ -304,7 +323,7 @@ private fun ExportOptions(
                 .border(1.dp, FotogramiaColors.Outline, RoundedCornerShape(FotogramiaShapes.cornerMedium))
                 .padding(horizontal = FotogramiaSpacing.lg, vertical = FotogramiaSpacing.md),
         )
-        Advanced(state, advancedInitiallyOpen, onSelectCodec, onSelectResolution, onSelectQuality, onKeepHdr)
+        Advanced(state, advancedInitiallyOpen, onSelectCodec, onSelectResolution, onSelectQuality, onKeepHdr, onFrameRate, onManualBitrate, onCustomBitrate)
     }
 }
 
@@ -317,6 +336,9 @@ private fun Advanced(
     onSelectResolution: (Int) -> Unit,
     onSelectQuality: (ExportQuality) -> Unit,
     onKeepHdr: (Boolean) -> Unit,
+    onFrameRate: (FrameRate?) -> Unit,
+    onManualBitrate: (Boolean) -> Unit,
+    onCustomBitrate: (Double) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(initiallyOpen) }
     val turn by animateFloatAsState(if (open) 90f else 0f, MaterialTheme.motionScheme.fastEffectsSpec(), label = "chevron")
@@ -353,11 +375,28 @@ private fun Advanced(
                         ) { onSelectCodec(state.codecs[it]) }
                     }
                 }
-                Setting("Calidad") {
-                    Segmented(ExportQuality.entries.map { it.label }, ExportQuality.entries.indexOf(state.quality)) {
+                if (state.frameRates.isNotEmpty()) {
+                    val options = listOf<FrameRate?>(null) + state.frameRates
+                    Setting("Cuadros por segundo", "Solo cambia la salida: el proyecto conserva su frecuencia. Con más cuadros el codificador recibe más datos y la tasa de video sube.") {
+                        Segmented(
+                            options.map { rate -> rate?.label ?: "Proyecto ${state.summary?.rate?.label.orEmpty()}".trim() },
+                            options.indexOf(state.frameRate),
+                        ) { onFrameRate(options[it]) }
+                    }
+                }
+                Setting(
+                    "Calidad",
+                    if (state.customBitrateMbps == null) {
+                        "Tasa de video: ${ExportPlanning.bitrateLabel(state.videoBitrate)} a ${state.effectiveRate.label} fps."
+                    } else {
+                        "Elegir una calidad vuelve a la tasa de video automática."
+                    },
+                ) {
+                    Segmented(ExportQuality.entries.map { it.label }, if (state.customBitrateMbps == null) ExportQuality.entries.indexOf(state.quality) else -1) {
                         onSelectQuality(ExportQuality.entries[it])
                     }
                 }
+                BitrateSetting(state, onManualBitrate, onCustomBitrate)
                 state.hdr?.let { hdr ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -381,6 +420,46 @@ private fun Advanced(
         }
     }
 }
+
+/**
+ * Tasa de video: automática (la fija la calidad) o manual en Mbps dentro del rango seguro de la
+ * combinación elegida. La tasa es la que se pide al codificador; el archivo puede salir con otra.
+ */
+@Composable
+private fun BitrateSetting(state: ExportUiState, onManual: (Boolean) -> Unit, onCustom: (Double) -> Unit) {
+    val range = state.bitrateRange ?: return
+    val custom = state.customBitrateMbps
+    Setting(
+        "Tasa de video",
+        if (custom == null) {
+            "Automática: la fija la calidad. Con la manual se pide al codificador la tasa elegida; no es exacta, el archivo puede salir con otra tasa media."
+        } else {
+            "Se pide ${ExportPlanning.bitrateLabel(state.videoBitrate)}; no es exacta, el archivo puede salir con otra tasa media. Rango seguro: ${rangeLabel(range)}."
+        },
+    ) {
+        Segmented(listOf("Automática", "Manual"), if (custom == null) 0 else 1) { onManual(it == 1) }
+        if (custom != null && range.maxBitsPerSecond > range.minBitsPerSecond) {
+            val description = "Tasa de video, ${ExportPlanning.bitrateLabel(ExportFormat.mbpsToBps(custom))}"
+            Slider(
+                value = custom.toFloat(),
+                onValueChange = { onCustom(it.toDouble()) },
+                valueRange = range.minMbps.toFloat()..range.maxMbps.toFloat(),
+                colors = SliderDefaults.colors(
+                    thumbColor = FotogramiaColors.Accent,
+                    activeTrackColor = FotogramiaColors.Accent,
+                    inactiveTrackColor = FotogramiaColors.SurfaceHigh,
+                ),
+                modifier = Modifier.fillMaxWidth().semantics {
+                    contentDescription = description
+                    stateDescription = ExportPlanning.bitrateLabel(ExportFormat.mbpsToBps(custom))
+                },
+            )
+        }
+    }
+}
+
+private fun rangeLabel(range: BitrateRange): String =
+    "${ExportPlanning.bitrateLabel(range.minBitsPerSecond)} a ${ExportPlanning.bitrateLabel(range.maxBitsPerSecond)}"
 
 @Composable
 private fun Setting(title: String, caption: String? = null, content: @Composable () -> Unit) {
@@ -421,6 +500,13 @@ private fun Segmented(labels: List<String>, selected: Int, enabled: (Int) -> Boo
 /** Formato rápido: su proporción dibujada, el nombre y lo que lleva. */
 @Composable
 private fun PresetCard(preset: ExportPreset, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val ratio = if (preset.aspectWidth == 0) null else preset.aspectWidth.toFloat() / preset.aspectHeight
+    OptionCard(ratio, preset.label, preset.description, selected, modifier, onClick)
+}
+
+/** Tarjeta de opción: [ratio] dibuja la proporción (o un icono de video si es `null`), el nombre y el detalle. */
+@Composable
+private fun OptionCard(ratio: Float?, title: String, description: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(FotogramiaShapes.cornerLarge)
     Column(
         modifier
@@ -433,14 +519,64 @@ private fun PresetCard(preset: ExportPreset, selected: Boolean, modifier: Modifi
     ) {
         Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
             val color = if (selected) FotogramiaColors.Accent else FotogramiaColors.TextSecondary
-            if (preset.aspectWidth == 0) {
+            if (ratio == null) {
                 Icon(FotogramiaIcons.Video, contentDescription = null, tint = color)
             } else {
-                AspectOutline(preset.aspectWidth.toFloat() / preset.aspectHeight, 28.dp, color)
+                AspectOutline(ratio, 28.dp, color)
             }
         }
-        Text(preset.label, style = MaterialTheme.typography.titleSmall, maxLines = 2)
-        Text(preset.description, style = MaterialTheme.typography.bodySmall, color = FotogramiaColors.TextSecondary)
+        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+        Text(description, style = MaterialTheme.typography.bodySmall, color = FotogramiaColors.TextSecondary)
+    }
+}
+
+/**
+ * Perfiles publicitarios verticales: aplican resolución, códec y calidad, y listan los avisos que
+ * salen de las especificaciones publicadas por cada plataforma. Elegir el mismo perfil lo quita.
+ */
+@Composable
+private fun AdProfileSection(state: ExportUiState, onProfile: (AdProfile?) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
+        SectionTitle("Perfiles publicitarios")
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm)) {
+            AdProfile.entries.forEach { profile ->
+                val selected = profile == state.adProfile
+                OptionCard(9f / 16f, profile.label, profile.description, selected, Modifier.weight(1f).fillMaxHeight()) {
+                    onProfile(if (selected) null else profile)
+                }
+            }
+        }
+        val profile = state.adProfile ?: return@Column
+        if (state.audioOnly) return@Column
+        Text(
+            "Zonas seguras: ${profile.guide.marginsLine()}. " +
+                if (profile.guide.official) "Fuente: ${profile.source}." else "Referencia propia: la plataforma no publica márgenes numéricos.",
+            style = MaterialTheme.typography.bodySmall,
+            color = FotogramiaColors.TextSecondary,
+        )
+        Text(
+            "La guía se activa en el editor, sobre la vista previa; no aparece en el video exportado.",
+            style = MaterialTheme.typography.bodySmall,
+            color = FotogramiaColors.TextSecondary,
+        )
+        state.adChecks.forEach { CheckRow(it) }
+    }
+}
+
+@Composable
+private fun CheckRow(check: AdCheck) {
+    val (icon, tint, prefix) = when (check.severity) {
+        AdSeverity.OK -> Triple(FotogramiaIcons.Check, FotogramiaColors.Positive, "Correcto")
+        AdSeverity.NOTE -> Triple(FotogramiaIcons.Info, FotogramiaColors.TextSecondary, "Nota")
+        AdSeverity.WARNING -> Triple(FotogramiaIcons.Warning, FotogramiaColors.Accent, "Aviso")
+    }
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { stateDescription = prefix },
+        horizontalArrangement = Arrangement.spacedBy(FotogramiaSpacing.sm),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        Text(check.message, style = MaterialTheme.typography.bodySmall)
     }
 }
 

@@ -66,6 +66,43 @@ class ExportAccessibilityTest {
     }
 
     @Test
+    fun perfilesPublicitariosYFrecuenciaPasanLosChequeos() {
+        rule.enableAccessibilityChecks()
+        var state by mutableStateOf(
+            ExportUiState(
+                summary = ExportSummary("Viaje", 200_000_000, 1920, 1080, 30.0, hasAudio = true, rate = FrameRate(30)),
+                codecs = listOf(VideoCodec.H264, VideoCodec.HEVC),
+                resolutions = listOf(720, 1080, 1440, 2160),
+                shortSide = 1080,
+                frameRates = FrameRate.choices(FrameRate(30)),
+            ),
+        )
+        rule.setContent {
+            FotogramiaRoot {
+                ExportScreen(
+                    state = state, otherExportRunning = false, onBack = {},
+                    onSelectCodec = {}, onSelectResolution = {}, onSelectQuality = {}, onKeepHdr = {}, onAudioOnly = {}, onPreset = {},
+                    onStart = {}, onCancel = {}, onRetryCompatible = {}, onShare = {}, onOpen = {}, onDone = {},
+                    onProfile = { state = state.copy(adProfile = it) },
+                    onFrameRate = { state = state.copy(frameRate = it) },
+                    advancedInitiallyOpen = true,
+                )
+            }
+        }
+        rule.onRoot().tryPerformAccessibilityChecks()
+        // Un lienzo horizontal con TikTok y 60 fps produce un aviso de proporción y una nota de fluidez.
+        rule.onNodeWithText("TikTok").performScrollTo().performClick()
+        rule.onNodeWithText("60").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Zonas seguras", substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("pide 9:16", substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("no asegura un movimiento más fluido", substring = true).performScrollTo().assertIsDisplayed()
+        rule.onRoot().tryPerformAccessibilityChecks()
+        rule.onNodeWithText("Shorts").performScrollTo().performClick()
+        rule.onRoot().tryPerformAccessibilityChecks()
+    }
+
+    @Test
     fun exportandoYTerminadoPasanLosChequeos() {
         rule.enableAccessibilityChecks()
         var state by mutableStateOf(

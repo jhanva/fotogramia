@@ -3,7 +3,6 @@ package dev.fotogramia.engine.model.edit
 import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.BlendMode
 import dev.fotogramia.engine.model.Background
-import dev.fotogramia.engine.model.Canvas
 import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.ClipAnchor
 import dev.fotogramia.engine.model.ClipKey
@@ -222,7 +221,7 @@ data class SetCanvasSize(val width: Int, val height: Int) : EditCommand {
         if (width <= 0 || height <= 0 || width % 2 != 0 || height % 2 != 0) {
             throw EditException("El lienzo necesita dimensiones pares y positivas")
         }
-        return project.copy(canvas = Canvas(width, height, project.canvas.frameRateNum, project.canvas.frameRateDen))
+        return project.copy(canvas = project.canvas.copy(width = width, height = height))
     }
 }
 

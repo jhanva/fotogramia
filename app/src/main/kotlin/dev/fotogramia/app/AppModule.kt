@@ -2,6 +2,7 @@ package dev.fotogramia.app
 
 import android.content.Context
 import androidx.annotation.OptIn
+import androidx.lifecycle.SavedStateHandle
 import androidx.media3.common.util.UnstableApi
 import dagger.Module
 import dagger.Provides
@@ -29,6 +30,9 @@ import dev.fotogramia.engine.export.ExportEngine
 import dev.fotogramia.engine.export.Media3ExportEngine
 import dev.fotogramia.engine.playback.CompositionPreviewEngine
 import dev.fotogramia.engine.playback.PreviewEngine
+import dev.fotogramia.app.preview.PreviewPerformanceHub
+import dev.fotogramia.feature.editor.EditorViewModel
+import dev.fotogramia.feature.editor.PreviewPerformance
 import dev.fotogramia.feature.export.DeviceExportCapabilities
 import dev.fotogramia.feature.export.ExportCapabilities
 import java.io.File
@@ -78,13 +82,29 @@ object AppModule {
 
     @Provides @Singleton
     fun exportCapabilities(@ApplicationContext context: Context): ExportCapabilities = DeviceExportCapabilities(context)
+
+    /** El mismo objeto atiende al editor (como `PreviewPerformance`) y a la fábrica de sesiones del reproductor. */
+    @Provides
+    fun previewPerformance(hub: PreviewPerformanceHub): PreviewPerformance = hub
 }
 
-/** Un reproductor por editor abierto; el ViewModel lo libera en onCleared. */
+/**
+ * Un reproductor por editor abierto; el ViewModel lo libera en onCleared. El reproductor de Media3 va
+ * envuelto en una sesión de vista previa (proxies y prerender, ver `PreviewPerformanceHub`) que tiene su
+ * mismo ciclo de vida: al liberar el motor se libera todo lo derivado.
+ */
 @Module
 @InstallIn(ViewModelComponent::class)
 object EditorModule {
 
     @Provides @ViewModelScoped
-    fun previewEngine(@ApplicationContext context: Context): PreviewEngine = CompositionPreviewEngine(context)
+    fun previewEngine(
+        @ApplicationContext context: Context,
+        savedStateHandle: SavedStateHandle,
+        hub: PreviewPerformanceHub,
+    ): PreviewEngine {
+        val player = CompositionPreviewEngine(context)
+        val projectId = savedStateHandle.get<String>(EditorViewModel.ARG_PROJECT_ID) ?: return player
+        return hub.open(projectId, player)
+    }
 }

@@ -2,6 +2,141 @@
 
 Registro entre sesiones. La entrada más reciente va arriba.
 
+## 2026-12-22 - Cierre de la rama: referencias visuales y verificación completa
+
+Rama `feature/fluidez-publicidad`, preparada para `develop`. S23 Ultra (SM-S918B, Android 17), JDK 17,
+wrapper, `-Pkotlin.incremental=false`, solo APK de prueba de las bibliotecas.
+
+- Los fallos de capturas y accesibilidad de la entrada del prerender eran cambios de UI intencionados:
+  perfiles publicitarios en export y "Cuadros por segundo" en Lienzo. Referencias regrabadas y revisadas
+  a ojo (`export-opciones`, `export-avanzado`, `export-formato`, `export-ocupado`, `editor-panel-lienzo`);
+  las otras cuatro de export no cambiaron. `export-ocupado` ahora baja hasta el final para seguir
+  mostrando el aviso y el botón desactivado. La prueba de accesibilidad busca el texto vigente de la nota
+  de fluidez.
+- `.\gradlew.bat build`: correcto (9 min 36 s). Manifiesto release fusionado sin `INTERNET`. Sin
+  dependencias nuevas de producción, modelos ni bibliotecas nativas; `LICENSES.md` sin cambios.
+- Instrumentadas tras el último cambio: `engine:playback` 27 de 27 (sin las mediciones
+  `FluidezPlaybackTest` y `CadenciaVariantesPlaybackTest`), `feature:editor` 24 de 24, `feature:export`
+  17 de 17. Se reutiliza la pasada anterior del mismo día para `core:media` 13, `engine:ai` 11,
+  `engine:export` 85, `engine:rendering` 9, `engine:speech` 6 y `feature:projects` 11, sin fallos.
+
+Limitaciones: `:app` y `:benchmark` sin instrumentadas para no tocar la app instalada; un solo
+dispositivo; las dos mediciones de fluidez no se repitieron tras la corrección del salto con dos carriles;
+`CadenceEffect.reset` no tiene prueba JVM propia (lo cubre `saltoHastaPrimerCuadroDosCarriles`).
+
+## 2026-12-22 - Salto hacia atrás con dos carriles sin imagen
+
+- `PreviewLatencyTest.saltoHastaPrimerCuadroDosCarriles` era una regresión de esta rama (`HEAD` la pasa en
+  el mismo S23). `CadenceEffect` conserva la rejilla recorrida dentro de la composición y, con dos carriles,
+  cada salto la entrega a un reproductor nuevo que no recibe `flush`: tras saltar hacia atrás se descartaban
+  todos los cuadros y no llegaba a READY. El motor reinicia la cadencia antes de reutilizar la composición.
+- Verificado solo ese método en el S23 (SM-S918B), dos pasadas correctas y sin reintentos del watchdog;
+  p50 440 ms y 272 ms (`HEAD`: 270 ms). Pendiente `.\gradlew.bat build` y el resto de pruebas instrumentadas.
+
+## 2026-12-22 - Prerender unido en un archivo continuo para el preview
+
+Rama `feature/fluidez-publicidad`, árbol de trabajo sin commit. El prerender por segmentos se conserva
+y la app une además sus segmentos en un MP4 temporal (video copiado sin recodificar, audio exportado
+de una vez). Detalle, respaldo, límites y cifras en [PRERENDER.md](PRERENDER.md). Sin bibliotecas
+nuevas y sin cambios en el export.
+
+- Defecto hallado y corregido durante la prueba en el S23: el unidor daba por terminado el audio por
+  su marca de tiempo negativa (cebado AAC) y el archivo salía sin sonido. Ahora el fin lo marca
+  `sampleTrackIndex` y una unión sin muestras de audio falla.
+- Frente al segmentado (3 ciclos): pausas interiores de 100 ms o más 3 a 0 por reproducción; la de
+  arranque no cambia. Editar el último rótulo cuesta 2,3 s en lugar de 1,7 s.
+- `.\gradlew.bat build` con JDK 17: correcto.
+- `connectedDebugAndroidTest` en serie en el S23, solo APK de prueba de las bibliotecas (se excluyeron
+  `:app` y `:benchmark` para no tocar la app instalada). Pasan `core:media`, `engine:ai`,
+  `engine:export`, `engine:rendering`, `engine:speech` y `feature:projects`. Fallos en partes que este
+  cambio no toca, sin diagnosticar: `PreviewLatencyTest.saltoHastaPrimerCuadroDosCarriles` (también
+  al repetirlo solo), `EditorScreenshotTest.panelLienzo`, cuatro de `ExportScreenshotTest` y
+  `ExportAccessibilityTest.perfilesPublicitariosYFrecuenciaPasanLosChequeos`.
+
+## 2026-12-22 - Lector de tiempos del export (cebado AAC) y fluidez con cadencia en el S23
+
+Rama `feature/fluidez-publicidad`, árbol de trabajo sin commit. S23 Ultra (SM-S918B, Android 17), un solo
+transporte ADB, solo APK de prueba de los módulos (sin tocar la app, proyectos ni ajustes). JDK 17,
+wrapper, `-Pkotlin.incremental=false`, tareas en serie.
+
+- Defecto confirmado (producción, `feature/export`): `ExportTimingReader` cortaba con `if (time < 0) break`.
+  El AAC exportado empieza en -36 281 us (`encoder-delay` = 1600 muestras a 44,1 kHz, 175 cuadros), así que
+  leía 0 muestras de audio y el export informaba "falta la pista de audio". Reproducido antes de corregir:
+  `ExportCadenceSyncTest` 0 de 4 ("Falta la pista de audio en el archivo").
+- Corrección: el fin de pista lo marca el cursor (`sampleTrackIndex` y `advance`), no el signo del
+  tiempo; la lectura falla con `IOException` si no llegó al final o si el conteo no coincide con
+  `frame-count` del formato. El validador usa tiempos efectivos: el audio con tiempo negativo hasta el
+  retardo declarado es cebado (inicio efectivo 0); un adelanto mayor, un cebado no declarado o un inicio
+  tardío se siguen informando; el final resta el relleno declarado y admite una cola de más de hasta la
+  tolerancia más el retardo declarado (el codificador vacía su retardo: en el S23 el audio dura 27,2 ms
+  más que el video porque el codificador emite un cuadro de relleno sin declararlo); un audio más corto
+  no tiene holgura. Los cuadros de video con tiempo negativo no se presentan y no cuentan.
+- Pruebas JVM `:feature:export:testDebugUnitTest`: 90 de 90 (nuevas: `ExportTimingReaderTest` 11, y 9
+  casos positivos y negativos en `ExportValidatorTest`). `:feature:export:build` (incluye lint) correcto.
+- En el S23: `CadenceStreamEndPlaybackTest` 3 de 3 (la prueba tenía un error de montaje: llamaba
+  `runOnMainSync` dentro de `onActivity`; corregido en la prueba, sin tocar producción), `CadenceExportTest`
+  5 de 5, `ExportCadenceSyncTest` 5 de 5 (24, 25, 30, 60 fps y la lectura completa de cada pista).
+- El preview con la cadencia ya no se congela: `FluidezPlaybackTest` completa las 4 variantes (original y
+  proxy, con y sin texto) con 3 ciclos y 2 pasadas medidas cada uno. La tercera pasada (solo S1) se
+  registra como NO DISPONIBLE: en Android 17 `--latency` no da señal para la capa BLAST, no se reproduce
+  ni se inventa una cifra; la cadencia sale de PixelCopy (S2) y se etiqueta así, con las mismas
+  exigencias (contenido visto en los 7 cortes, mínimo de cuadros).
+- Resultados con cadencia, promedio de 3 ciclos, pasada en frío / en caliente, fps / peor intervalo /
+  pausas de al menos 100 ms (en cortes): original sin texto 28,8 / 372 ms / 8,0 (6,0) y 28,4 / 351 ms / 9,0;
+  original con texto 28,8 / 368 ms / 8,7 y 28,3 / 359 ms / 10,7; proxy sin texto 29,1 / 189 ms / 8,0 (6,0) y
+  29,0 / 181 ms / 7,3 (5,0); proxy con texto 29,0 / 181 ms / 7,7 y 29,1 / 178 ms / 7,7. Preparación:
+  original unos 310 a 360 ms, proxy unos 135 a 160 ms. Arranque (play a primer cambio de contenido, S2): en
+  frío 158 a 187 ms en todas las variantes. El preview ya no pasa de unos 29 cuadros por segundo con el
+  lienzo a 30 (antes, sin tope, unos 95).
+- Conclusión sobre proxies: reduce la preparación (a menos de la mitad) y el peor intervalo (unos 360 a
+  185 ms), pero no las pausas de al menos 100 ms en los límites de corte (5 a 6 por pasada con proxy, 6 a 7
+  sin él: diferencia de a lo sumo una pausa, dentro de la variación entre ciclos); queda como mejora de arranque y de peor caso, no como solución de las pausas.
+
+Limitaciones: un solo dispositivo y Android, sin gama media; la cadencia del preview viene de PixelCopy a
+unos 115 Hz de muestreo (resolución de unos 9 a 11 ms) y no de SurfaceFlinger; en la pasada en caliente la
+etiqueta `arranque[S1=...]` muestra la primera lectura de PixelCopy y no un arranque real; el efecto del
+observador no se pudo medir; el audio exportado termina 27 ms después del video y eso se admite solo por el
+retardo declarado del codificador; sin `connectedDebugAndroidTest` de los demás módulos.
+
+## 2026-12-22 - Medición de fluidez (fases 2 y 3) en el S23: el preview se congela con la cadencia
+
+Versión medida: `0.8.1` (código 9), rama `feature/fluidez-publicidad` sobre `36dc010`, árbol de trabajo con
+los cambios de cadencia sin commit (`CadenceEffect` en `CompositionCompiler`, `TextLayerOverlay` con
+repintado parcial, `TextRepaintPlanner`). Dispositivo: S23 Ultra (SM-S918B, Android 17), un solo
+transporte ADB, solo APK de prueba de `engine:playback` y `engine:rendering`; no se abrió ni se tocó la
+app ni sus proyectos. Gradle con JDK 17 y `-Pkotlin.incremental=false`.
+
+- Rendering, correcto: `TextLayerOverlayParityTest` 9 de 9 (paridad píxel a píxel con la referencia,
+  alfa sin premultiplicar, cuadro sin cambios devuelve el mismo bitmap, región mínima, reconfiguración).
+  Costes en serie (ref contra opt, 8 escenarios): subidas a GPU 131 a 3, 103 a 70, 99 a 67, 99 a 93,
+  81 a 8, 84 a 63, 139 a 70, 69 a 2; tiempo del escenario del titulo fijo 927 a 12 ms y el de capas
+  solapadas 2119 a 1055 ms.
+- Playback, bloqueado: `FluidezPlaybackTest` (hevc 4K60, 7 cortes, 2,5x, lienzo 1080p30, 1 ciclo)
+  no termina en ninguna de las cuatro variantes (original y proxy, con y sin texto): el motor informa
+  `play=true, listo=true` pero la posición queda fija en 4335 ms, el límite entre el corte 2 y el 3,
+  hasta agotar el tiempo. Aislamiento: HEAD `36dc010` (sin cadencia) completa; una copia del árbol
+  actual con solo `CadenceEffect` desactivado en `compositionEffects` completa. El defecto está en
+  `CadenceEffect`/`CadenceShaderProgram` en la ruta del preview en tiempo real. Sin corregir (fuera de
+  alcance de la medición); sin cifras de fps con cadencia.
+- Correcciones de las pruebas nuevas: la sonda S1 tomaba el nombre de capa equivocado en Android 17
+  (`RequestedLayerState{nombre#id parentId=...}`); ahora lo extrae bien. Con la capa correcta,
+  `dumpsys SurfaceFlinger --latency` devuelve solo el periodo de refresco para el SurfaceView BLAST:
+  S1 no existe en este Android y las cifras salen de PixelCopy (S2). La tercera pasada (solo S1) no
+  puede medir y falla su verificación por diseño; no se rebajó. La prueba registra ahora la traza de
+  posición del motor cuando una reproducción no termina y la respuesta cruda de `--latency`.
+- Referencia sin cadencia (copia del árbol con `CadenceEffect` desactivado, 1 ciclo, S2, en frío):
+  original sin texto prepara 472 ms, intervalo máximo 309 ms, 4 pausas de al menos 100 ms; original con
+  texto 319 ms, 314 ms, 7; proxy sin texto 127 ms, 149 ms, 7; proxy con texto 126 ms, 147 ms, 8. El
+  preview sin tope presenta a unos 95 cuadros por segundo con el lienzo a 30, que es lo que la
+  cadencia debía corregir.
+- Decisión sobre proxies: no concluyente, no adoptar todavía. El proxy baja la preparación (unos 470
+  a 125 ms) y el peor intervalo (unos 310 a 150 ms), pero no reduce las pausas de al menos 100 ms en
+  los límites de corte, y todo se midió sin cadencia y con un ciclo. Repetir con la cadencia corregida
+  y al menos tres ciclos antes de decidir.
+
+Limitaciones: un ciclo por variante, un solo dispositivo y Android, sin medición en gama media; sin
+`connectedDebugAndroidTest` de los demás módulos en esta pasada.
+
 ## 2026-12-21 - Integración de indicador, fin de reproducción, pistas y karaoke
 
 Integración en el checkout de los cuatro bloques que estaban sin integrar (sin commit ni push):

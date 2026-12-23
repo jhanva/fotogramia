@@ -14,10 +14,10 @@ object NewProject {
     /** Identificador de la pista principal magnética que tiene todo proyecto nuevo. */
     const val MAIN_TRACK_ID = "main"
 
-    fun create(id: String, name: String, preset: CanvasPreset, frameRate: Int = 30): Project = Project(
+    fun create(id: String, name: String, preset: CanvasPreset, frameRate: Int = 30, frameRateAuto: Boolean = false): Project = Project(
         id = id,
         name = name.trim().ifEmpty { "Proyecto sin título" },
-        canvas = Canvas(preset.width, preset.height, frameRate, 1),
+        canvas = Canvas(preset.width, preset.height, frameRate, 1, frameRateAuto),
         tracks = listOf(Track(MAIN_TRACK_ID, TrackKind.VIDEO)),
     )
 }

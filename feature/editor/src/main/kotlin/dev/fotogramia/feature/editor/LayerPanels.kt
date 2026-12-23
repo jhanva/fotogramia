@@ -87,6 +87,7 @@ import dev.fotogramia.engine.model.ClipKey
 import dev.fotogramia.engine.model.ClipMask
 import dev.fotogramia.engine.model.ClipTransform
 import dev.fotogramia.engine.model.CropRect
+import dev.fotogramia.engine.model.FrameRates
 import dev.fotogramia.engine.model.MaskShape
 import dev.fotogramia.engine.model.MediaRef
 import dev.fotogramia.engine.model.TextAlignment
@@ -648,6 +649,8 @@ fun CanvasPanel(
     background: Background,
     onPreset: (CanvasPreset) -> Unit,
     onCustomSize: (Int, Int) -> Unit,
+    onFrameRate: (Int?) -> Unit,
+    frameRateNote: String,
     onBackground: (Background) -> Unit,
     projectName: String,
     onSaveTemplate: (String) -> Unit,
@@ -664,6 +667,19 @@ fun CanvasPanel(
             val isPreset = CanvasPreset.entries.any { canvas.width == it.width && canvas.height == it.height }
             Chip(if (isPreset) "Libre" else "Libre ${canvas.width}x${canvas.height}", !isPreset) { custom = true }
         }
+        SectionLabel("Cuadros por segundo")
+        ChipRow {
+            Chip("Auto", canvas.frameRateAuto) { onFrameRate(null) }
+            FrameRates.PRESETS.forEach { fps ->
+                Chip("$fps", !canvas.frameRateAuto && canvas.frameRateNum == fps && canvas.frameRateDen == 1) { onFrameRate(fps) }
+            }
+        }
+        Text(
+            frameRateNote,
+            style = MaterialTheme.typography.labelMedium,
+            color = FotogramiaColors.TextSecondary,
+            modifier = Modifier.padding(horizontal = FotogramiaSpacing.lg),
+        )
         SectionLabel("Fondo")
         ChipRow {
             Chip("Color", background is Background.Solid) { if (background !is Background.Solid) onBackground(Background.DEFAULT) }

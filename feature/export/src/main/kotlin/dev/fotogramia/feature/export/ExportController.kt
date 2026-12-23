@@ -14,6 +14,7 @@ import dev.fotogramia.core.storage.ProjectStore
 import dev.fotogramia.engine.export.ExportEngine
 import dev.fotogramia.engine.export.ExportFailedException
 import dev.fotogramia.engine.export.ExportSettings
+import dev.fotogramia.engine.model.Project
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +41,8 @@ sealed interface ExportJobState {
         val sizeBytes: Long,
         /** Tipo MIME del archivo guardado: `video/mp4` o `audio/mp4`. */
         val mimeType: String = MIME_VIDEO,
+        /** Cadencia y sincronía medidas sobre el archivo; `null` si no se pudo revisar o es solo audio. */
+        val validation: ExportValidation? = null,
     ) : ExportJobState
     data class Failed(val projectId: String, val message: String) : ExportJobState
     data class Cancelled(val projectId: String) : ExportJobState
@@ -65,12 +68,15 @@ class ExportController @Inject constructor(
 
     val isRunning: Boolean get() = _state.value is ExportJobState.Running
 
-    /** Inicia la exportación; devuelve `false` si ya hay otra en curso. */
-    fun start(projectId: String, settings: ExportSettings): Boolean {
+    /**
+     * Inicia la exportación; devuelve `false` si ya hay otra en curso. [frameRate] es la frecuencia
+     * de salida elegida (`null` usa la del proyecto); se aplica a una copia del proyecto.
+     */
+    fun start(projectId: String, settings: ExportSettings, frameRate: FrameRate? = null): Boolean {
         if (isRunning) return false
         _state.value = ExportJobState.Running(projectId, "", 0)
         ContextCompat.startForegroundService(context, Intent(context, ExportService::class.java))
-        job = scope.launch { run(projectId, settings) }
+        job = scope.launch { run(projectId, settings, frameRate) }
         return true
     }
 
@@ -83,10 +89,12 @@ class ExportController @Inject constructor(
         if (!isRunning) _state.value = ExportJobState.Idle
     }
 
-    private suspend fun run(projectId: String, settings: ExportSettings) {
+    private suspend fun run(projectId: String, settings: ExportSettings, frameRate: FrameRate?) {
         val temp = File(context.cacheDir, "exports/$projectId." + if (settings.audioOnly) "m4a" else "mp4")
         try {
-            val project = withContext(dispatchers.io) { store.load(projectId).project }
+            val stored = withContext(dispatchers.io) { store.load(projectId).project }
+            // El export usa una copia con la frecuencia elegida; el proyecto guardado no cambia.
+            val project = ExportPlanning.withFrameRate(stored, frameRate)
             _state.value = ExportJobState.Running(projectId, project.name, 0)
             // Un medio borrado o con el permiso revocado haría fallar a Media3 con un error genérico.
             val used = project.tracks.flatMap { track -> track.clips.map { it.mediaId } }.toSet()
@@ -113,10 +121,11 @@ class ExportController @Inject constructor(
             val outcome = engine.export(project, temp, settings) { progress ->
                 _state.value = ExportJobState.Running(projectId, project.name, progress)
             }
+            val validation = if (settings.audioOnly) null else validate(temp, project)
             val name = ExportPlanning.displayName(LocalDateTime.now(), settings.audioOnly)
             val uri = withContext(dispatchers.io) { if (settings.audioOnly) saveAudio(temp, name) else saveToGallery(temp, name) }
             val mime = if (settings.audioOnly) MIME_AUDIO else MIME_VIDEO
-            _state.value = ExportJobState.Succeeded(projectId, uri, name, outcome.fileSizeBytes, mime)
+            _state.value = ExportJobState.Succeeded(projectId, uri, name, outcome.fileSizeBytes, mime, validation)
         } catch (e: CancellationException) {
             _state.value = ExportJobState.Cancelled(projectId)
         } catch (e: ExportFailedException) {
@@ -127,6 +136,19 @@ class ExportController @Inject constructor(
             _state.value = ExportJobState.Failed(projectId, "No se pudo exportar el proyecto")
         } finally {
             withContext(kotlinx.coroutines.NonCancellable + dispatchers.io) { temp.delete() }
+        }
+    }
+
+    /**
+     * Cadencia y sincronía del archivo recién exportado. Un fallo al leerlo no invalida la
+     * exportación: se devuelve `null` y el archivo se guarda igual.
+     */
+    private suspend fun validate(file: File, project: Project): ExportValidation? = withContext(dispatchers.io) {
+        try {
+            val canvas = project.canvas
+            ExportTimingReader.validate(file, canvas.frameRateNum.toDouble() / canvas.frameRateDen, project.hasAudibleAudio)
+        } catch (e: IOException) {
+            null
         }
     }
 

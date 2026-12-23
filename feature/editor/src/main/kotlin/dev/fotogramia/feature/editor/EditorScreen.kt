@@ -92,6 +92,9 @@ import dev.fotogramia.core.designsystem.FotogramiaColors
 import dev.fotogramia.core.designsystem.FotogramiaIcons
 import dev.fotogramia.core.designsystem.FotogramiaSpacing
 import dev.fotogramia.core.designsystem.HapticEvent
+import dev.fotogramia.core.designsystem.SafeZoneGuide
+import dev.fotogramia.core.designsystem.SafeZoneOverlay
+import dev.fotogramia.core.designsystem.SafeZoneToggle
 import dev.fotogramia.core.designsystem.TimeFormat
 import dev.fotogramia.core.designsystem.UxMemory
 import dev.fotogramia.core.designsystem.rememberHaptics
@@ -109,6 +112,7 @@ import dev.fotogramia.engine.model.ClipKey
 import dev.fotogramia.engine.model.ClipMask
 import dev.fotogramia.engine.model.ClipTransform
 import dev.fotogramia.engine.model.EffectInstance
+import dev.fotogramia.engine.model.FrameRates
 import dev.fotogramia.engine.model.SubtitleStyle
 import dev.fotogramia.engine.model.SubtitleTracks
 import dev.fotogramia.engine.model.MasterBus
@@ -134,9 +138,12 @@ fun EditorRoute(
     onBack: () -> Unit,
     onExport: (String) -> Unit,
     viewModel: EditorViewModel = hiltViewModel(),
+    /** Rendimiento de la vista previa (PreviewPerformance.kt). Sin capacidad no se muestra ningún control ni indicador. */
+    previewPerformance: PreviewPerformance? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val playback = viewModel.playback.collectAsStateWithLifecycle()
+    val performance = rememberPreviewPerformanceUi(previewPerformance, state.project)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.pause() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshMissingMedia() }
 
@@ -179,6 +186,7 @@ fun EditorRoute(
         playback = playback,
         hint = if (!hintSeen && state.hasClips) CLIP_HINT else null,
         onHintDismiss = markHint,
+        performance = performance,
         thumbnails = thumbnails,
         waveforms = waveforms,
         onBack = onBack,
@@ -263,6 +271,7 @@ fun EditorRoute(
             setBackground = viewModel::setBackground,
             setCanvas = viewModel::setCanvas,
             setCanvasSize = viewModel::setCanvasSize,
+            setFrameRate = viewModel::setFrameRate,
             toggleTrackMuted = viewModel::toggleTrackMuted,
             toggleTrackHidden = viewModel::toggleTrackHidden,
             tracks = TrackActions(
@@ -328,6 +337,7 @@ class EditorActions(
     val setBackground: (Background) -> Unit,
     val setCanvas: (CanvasPreset) -> Unit,
     val setCanvasSize: (Int, Int) -> Unit,
+    val setFrameRate: (Int?) -> Unit,
     val toggleTrackMuted: (String) -> Unit,
     val toggleTrackHidden: (String) -> Unit,
     val tracks: TrackActions,
@@ -352,6 +362,7 @@ fun EditorScreen(
     actions: EditorActions,
     hint: String? = null,
     onHintDismiss: () -> Unit = {},
+    performance: PreviewPerformanceUi? = null,
 ) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) {
@@ -363,9 +374,17 @@ fun EditorScreen(
     val project = state.project
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     var panel by rememberSaveable { mutableStateOf(EditorPanel.NONE) }
+    // Guía de zonas seguras: ayuda solo de edición sobre la vista previa; no se guarda en el proyecto ni sale en el export.
+    var safeZoneIndex by rememberSaveable { mutableStateOf(-1) }
+    val safeZone = SafeZoneGuide.entries.getOrNull(safeZoneIndex)
     val selectedId = state.selectedClipId
     // Los paneles de clip se cierran al quitar o cambiar la selección; el de lienzo no depende de ella.
-    LaunchedEffect(selectedId) { if (panel != EditorPanel.CANVAS && panel != EditorPanel.MIXER) panel = EditorPanel.NONE }
+    LaunchedEffect(selectedId) {
+        if (panel != EditorPanel.CANVAS && panel != EditorPanel.MIXER && panel != EditorPanel.PERFORMANCE) panel = EditorPanel.NONE
+    }
+    // El panel de rendimiento existe mientras la capacidad declare algo que ajustar; sin ella se cierra.
+    val hasPerformancePanel = performance?.hasPanel == true
+    LaunchedEffect(hasPerformancePanel) { if (!hasPerformancePanel && panel == EditorPanel.PERFORMANCE) panel = EditorPanel.NONE }
     BackHandler(enabled = fullscreen) { fullscreen = false }
     BackHandler(enabled = panel != EditorPanel.NONE && !fullscreen) { panel = EditorPanel.NONE }
     var timelineSize by rememberSaveable { mutableStateOf(TimelineSize.COMPACT) }
@@ -400,6 +419,7 @@ fun EditorScreen(
                                 onRelease = actions.detach,
                                 modifier = Modifier.fillMaxSize(),
                             )
+                            safeZone?.let { SafeZoneOverlay(it, Modifier.fillMaxSize()) }
                             if (!state.hasClips) {
                                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("El proyecto está vacío", color = FotogramiaColors.TextSecondary)
@@ -426,6 +446,27 @@ fun EditorScreen(
                         if (state.importing) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter), color = FotogramiaColors.Accent)
                         state.busy?.let { BusyBanner(it, Modifier.align(Alignment.TopCenter), actions.cancelBusy) }
                         if (state.hasClips) {
+                            SafeZoneToggle(
+                                guide = safeZone,
+                                onChange = { safeZoneIndex = it?.ordinal ?: -1 },
+                                modifier = Modifier.align(Alignment.TopEnd).padding(FotogramiaSpacing.sm),
+                            )
+                            if (!fullscreen && performance != null) {
+                                if (performance.hasPanel) {
+                                    Box(Modifier.align(Alignment.TopStart).padding(FotogramiaSpacing.sm)) {
+                                        FloatingButton(FotogramiaIcons.Speed, "Rendimiento de la vista previa") {
+                                            panel = if (panel == EditorPanel.PERFORMANCE) EditorPanel.NONE else EditorPanel.PERFORMANCE
+                                        }
+                                    }
+                                }
+                                (performance.state.prerender as? PrerenderState.Running)?.let { running ->
+                                    PrerenderPill(
+                                        running,
+                                        onCancel = performance.actions.cancelPrerender,
+                                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp),
+                                    )
+                                }
+                            }
                             ViewerControls(
                                 muted = state.mainTrack?.muted == true,
                                 fullscreen = fullscreen,
@@ -491,6 +532,12 @@ fun EditorScreen(
                             if (expandable) {
                                 SplitHandle(timelineSize, onSize = { timelineSize = it })
                             }
+                            // Estado real de cada tramo, solo con lo que informa el motor; sin datos no se compone nada.
+                            val performanceState = performance?.state
+                            val statusMap = remember(performanceState?.segments, performanceState?.capabilities?.timelineStatus, project.durationUs) {
+                                performance?.statusMap(project.durationUs)
+                            }
+                            statusMap?.let { PreviewStatusLegend(it) }
                             Row(
                                 Modifier.fillMaxWidth()
                                     .then(if (scrolls || animatedRegion < content) Modifier.height(animatedRegion).verticalScroll(timelineScroll) else Modifier),
@@ -519,6 +566,7 @@ fun EditorScreen(
                                     visibleHeight = animatedRegion.takeIf { scrolls || it < content },
                                     scrollOffset = { timelineScroll.value },
                                     onLocked = actions.tracks.locked,
+                                    previewStatus = statusMap,
                                 )
                             }
                         } else {
@@ -535,6 +583,7 @@ fun EditorScreen(
                             onAddAudio = onAddAudio,
                             playback = playback,
                             actions = actions,
+                            performance = performance,
                         )
                     }
                 }
@@ -753,7 +802,7 @@ private fun Transport(state: EditorUiState, playbackState: State<PlaybackState>,
 }
 
 /** Panel inferior abierto; reemplaza a la barra de herramientas mientras se edita. */
-enum class EditorPanel { NONE, TRANSITION, TRANSFORM, AUDIO, CURVE, TEXT, CANVAS, MASK, KEY, SPEED, EFFECTS, MIXER, AI, PERSON }
+enum class EditorPanel { NONE, TRANSITION, TRANSFORM, AUDIO, CURVE, TEXT, CANVAS, MASK, KEY, SPEED, EFFECTS, MIXER, AI, PERSON, PERFORMANCE }
 
 /** Barra contextual o el panel abierto. */
 @Composable
@@ -767,6 +816,7 @@ private fun EditorBottom(
     onAddAudio: () -> Unit,
     playback: State<PlaybackState>,
     actions: EditorActions,
+    performance: PreviewPerformanceUi? = null,
 ) {
     val project = state.project ?: return
     val selected = state.selectedClip
@@ -793,6 +843,12 @@ private fun EditorBottom(
             background = project.background,
             onPreset = actions.setCanvas,
             onCustomSize = actions.setCanvasSize,
+            onFrameRate = actions.setFrameRate,
+            frameRateNote = EditorLayout.frameRateNote(
+                canvasFps = project.canvas.frameRateNum.toDouble() / project.canvas.frameRateDen,
+                mediaFps = FrameRates.referenceVideo(project)?.frameRate,
+                unmeasured = FrameRates.hasUnmeasuredVideo(project),
+            ),
             onBackground = actions.setBackground,
             projectName = project.name,
             onSaveTemplate = actions.saveAsTemplate,
@@ -838,6 +894,13 @@ private fun EditorBottom(
             onClose = close,
         )
         panel == EditorPanel.MIXER -> MixerPanel(project, actions.setTrackMixer, actions.setMaster, close)
+        panel == EditorPanel.PERFORMANCE && performance != null && performance.hasPanel -> PreviewPerformancePanel(
+            state = performance.state,
+            actions = performance.actions,
+            selectedRange = selected?.takeIf { it.timelineEndUs > it.timelineStartUs }
+                ?.let { PrerenderScope.Range(it.timelineStartUs, it.timelineEndUs) },
+            onClose = close,
+        )
         panel == EditorPanel.MASK && selected != null -> MaskPanel(selected, actions.setMatte, close)
         panel == EditorPanel.KEY && selected != null -> KeyPanel(selected, actions.setMatte, close)
         panel == EditorPanel.PERSON && selected != null -> PersonPanel(selected, actions.setPerson, close)

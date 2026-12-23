@@ -24,7 +24,7 @@ object SyntheticMedia {
     const val WIDTH = 640
     const val HEIGHT = 360
 
-    fun canvas() = Canvas(WIDTH, HEIGHT, 30, 1)
+    fun canvas(frameRate: Int = 30) = Canvas(WIDTH, HEIGHT, frameRate, 1)
 
     fun solidPng(context: Context, name: String, color: Int, width: Int = WIDTH, height: Int = HEIGHT): File =
         png(context, name, width, height) { it.eraseColor(color) }
@@ -142,14 +142,14 @@ object SyntheticMedia {
         return rms to DoubleArray(channels) { c -> if (count == 0L) 0.0 else Math.sqrt(channelSums[c] / count) }
     }
 
-    /** Video de color sólido creado con el propio motor a partir de una imagen. */
-    suspend fun solidVideo(context: Context, name: String, color: Int, durationUs: Long): File {
+    /** Video de color sólido creado con el propio motor a partir de una imagen, a [frameRate] cuadros por segundo. */
+    suspend fun solidVideo(context: Context, name: String, color: Int, durationUs: Long, frameRate: Int = 30): File {
         val png = solidPng(context, name, color)
         val media = MediaRef("img", Uri.fromFile(png).toString(), MediaKind.IMAGE, durationUs, WIDTH, HEIGHT)
         val project = Project(
             id = "synthetic-$name",
             name = name,
-            canvas = canvas(),
+            canvas = canvas(frameRate),
             media = listOf(media),
             tracks = listOf(
                 Track("t", TrackKind.VIDEO, listOf(Clip("c", "img", 0, 0, durationUs))),

@@ -21,6 +21,8 @@ import dev.fotogramia.engine.model.AnimatedValue
 import dev.fotogramia.engine.model.Background
 import dev.fotogramia.engine.model.BlendMode
 import dev.fotogramia.engine.model.EffectCatalog
+import dev.fotogramia.engine.model.FrameGrid
+import dev.fotogramia.engine.model.FrameRates
 import dev.fotogramia.engine.model.Clip
 import dev.fotogramia.engine.model.DuckingEnvelope
 import dev.fotogramia.engine.model.GainEnvelope
@@ -84,18 +86,33 @@ object CompositionCompiler {
     /**
      * [realtime] es para la vista previa: los efectos caros (recorte de persona) pueden ir un cuadro
      * por detrás en vez de frenar la reproducción. Al exportar se deja en `false`.
+     *
+     * [cadence] elige dónde se limitan los cuadros a la frecuencia del lienzo (ver [CadenceStrategy]) y
+     * solo cuenta con [realtime]: el export siempre usa [CadenceStrategy.EFFECT].
      */
-    fun compile(project: Project, hdrMode: Int = Composition.HDR_MODE_KEEP_HDR, realtime: Boolean = false): CompiledComposition {
+    fun compile(
+        project: Project,
+        hdrMode: Int = Composition.HDR_MODE_KEEP_HDR,
+        realtime: Boolean = false,
+        cadence: CadenceStrategy = CadenceStrategy.configured(),
+    ): CompiledComposition {
         realtimeEffects.set(realtime)
+        cadenceStrategy.set(if (realtime) cadence else CadenceStrategy.EFFECT)
         try {
             return compileVideo(project, hdrMode)
         } finally {
             realtimeEffects.remove()
+            cadenceStrategy.remove()
         }
     }
 
     /** Se lee al crear los efectos de cada clip durante [compile], que es síncrono. */
     private val realtimeEffects = ThreadLocal<Boolean>()
+
+    /** Variante de cadencia de la compilación en curso; ver [compile]. */
+    private val cadenceStrategy = ThreadLocal<CadenceStrategy>()
+
+    private fun currentCadence(): CadenceStrategy = cadenceStrategy.get() ?: CadenceStrategy.EFFECT
 
     private fun compileVideo(project: Project, hdrMode: Int): CompiledComposition {
         val errors = ProjectValidator.validate(project)
@@ -114,13 +131,14 @@ object CompositionCompiler {
 
         val sequences = mutableListOf<EditedMediaItemSequence>()
         val lanes = mutableListOf<VideoLane>()
+        val laneEnds = mutableListOf<List<Long>>()
         // De arriba abajo: la última pista de video es la capa superior (entrada 0 del compositor).
         for (track in videoTracks.reversed()) {
-            addVideoTrack(project, track, total, Profile.FOREGROUND, sequences, lanes)
+            addVideoTrack(project, track, total, Profile.FOREGROUND, sequences, lanes, laneEnds)
         }
         val background = project.background
         if (background is Background.Blur && main != null) {
-            addVideoTrack(project, main, total, Profile.Backdrop(background.sigma), sequences, lanes)
+            addVideoTrack(project, main, total, Profile.Backdrop(background.sigma), sequences, lanes, laneEnds)
         }
         val videoCount = sequences.size
         for (track in project.tracks.filter { it.kind == TrackKind.AUDIO && it.clips.isNotEmpty() }) {
@@ -131,7 +149,10 @@ object CompositionCompiler {
         if (videoCount > 1) {
             builder.setVideoCompositorSettings(LayerCompositorSettings(project.canvas.width, project.canvas.height, lanes))
         }
-        builder.setEffects(Effects(masterProcessors(project), compositionEffects(project)))
+        // Los finales de elemento solo importan al reproductor de la vista previa con una secuencia: con
+        // dos o más, la cadencia actúa sobre la salida del compositor, que es un solo flujo.
+        val streamEnds = if (realtimeEffects.get() == true && videoCount == 1) laneEnds.single() else emptyList()
+        builder.setEffects(Effects(masterProcessors(project), compositionEffects(project, streamEnds, videoCount)))
         builder.setHdrMode(hdrMode)
         return CompiledComposition(builder.build(), videoCount, project.hasAudibleAudio)
     }
@@ -203,6 +224,7 @@ object CompositionCompiler {
         profile: Profile,
         sequences: MutableList<EditedMediaItemSequence>,
         lanes: MutableList<VideoLane>,
+        laneEnds: MutableList<List<Long>>,
     ) {
         val layout = LaneLayout.of(track.clips, totalUs)
         val withAudio = profile == Profile.FOREGROUND && project.trackHasAudibleAudio(track)
@@ -210,9 +232,11 @@ object CompositionCompiler {
         val audible = withAudio && !track.muted
         sequences += buildLane(project, track, layout.top, layout, types, audible, profile)
         lanes += VideoLane(layout, Lane.TOP)
+        laneEnds += partEnds(layout.top)
         if (layout.needsSecondLane) {
             sequences += buildLane(project, track, layout.bottom, layout, types, audible, profile)
             lanes += VideoLane(layout, Lane.BOTTOM)
+            laneEnds += partEnds(layout.bottom)
         }
     }
 
@@ -256,7 +280,11 @@ object CompositionCompiler {
         return when (media.kind) {
             MediaKind.VIDEO -> {
                 val keepAudio = audible && media.hasAudio && !clip.volume.isZero
-                timedItem(media, clip, part.offsetInClipUs, part.durationUs)
+                val builder = timedItem(media, clip, part.offsetInClipUs, part.durationUs)
+                // Limitador temprano de Media3 (solo vista previa y según la variante): descarta antes de la
+                // cadena de efectos los cuadros que el lienzo no puede mostrar.
+                currentCadence().earlyFrameRate(project, clip)?.let { builder.setFrameRate(it) }
+                builder
                     .setRemoveAudio(!keepAudio)
                     .setEffects(Effects(if (keepAudio) audioProcessors(project, track, clip, layout, part.offsetInClipUs) else emptyList(), effects))
                     .build()
@@ -268,7 +296,7 @@ object CompositionCompiler {
                     .build()
                 EditedMediaItem.Builder(item)
                     .setDurationUs(part.durationUs)
-                    .setFrameRate(project.canvas.frameRateNum / project.canvas.frameRateDen)
+                    .setFrameRate(FrameGrid(project.canvas.frameRateNum, project.canvas.frameRateDen).roundedFps)
                     .setEffects(Effects(emptyList(), effects))
                     .build()
             }
@@ -457,8 +485,17 @@ object CompositionCompiler {
         return builder.build()
     }
 
-    /** Fondo (debajo de todo), imágenes con fusión y texto (encima de todo), sobre la salida del compositor. */
-    private fun compositionEffects(project: Project): List<Effect> = buildList {
+    /**
+     * Cadencia de cuadros, fondo (debajo de todo), imágenes con fusión y texto (encima de todo), sobre
+     * la salida del compositor.
+     */
+    private fun compositionEffects(project: Project, streamEndsUs: List<Long>, videoSequenceCount: Int): List<Effect> = buildList {
+        // Primero: lo que se descarta no se rellena ni se dibuja. Solo si algún clip puede entregar más
+        // cuadros que el lienzo (frecuencia propia por velocidad); si no, la cadena queda como estaba.
+        // Con la variante de solo limitador temprano (ver [CadenceStrategy.EARLY_ONLY]) el efecto sobra.
+        if (FrameRates.needsCadence(project) && currentCadence().keepsCadenceEffect(project, videoSequenceCount)) {
+            add(CadenceEffect(FrameGrid(project.canvas.frameRateNum, project.canvas.frameRateDen), streamEndsUs))
+        }
         when (val background = project.background) {
             // Siempre se rellena: el codificador descarta el alfa sin mezclarlo, y un clip con
             // opacidad parcial sobre el negro por defecto saldría con su color entero (ADR-0016).
@@ -487,4 +524,11 @@ object CompositionCompiler {
      * en la timeline. Lo verifica la prueba instrumentada de keyframes.
      */
     private fun effectPtsBase(clip: Clip): Long = clip.timelineStartUs
+
+    /**
+     * Final, en tiempo de línea de tiempo, de cada elemento de video de un carril: el tiempo con el que
+     * llega a los efectos de la composición el último cuadro de cada flujo (ver [CadenceFilter]).
+     */
+    internal fun partEnds(segments: List<LaneSegment>): List<Long> =
+        segments.filterIsInstance<LaneSegment.Part>().map { it.endUs }
 }

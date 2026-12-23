@@ -13,6 +13,9 @@ import javax.inject.Singleton
 interface ExportCapabilities {
     fun canEncode(codec: VideoCodec, width: Int, height: Int, frameRate: Double, hdr: Boolean): Boolean
     fun hdrMediaIds(project: Project): Set<String>
+
+    /** Máxima tasa de video, en bits por segundo, que informa el codificador para ese tamaño; `null` si no la informa. */
+    fun maxBitrate(codec: VideoCodec, width: Int, height: Int, frameRate: Double, hdr: Boolean): Int? = null
 }
 
 @Singleton
@@ -22,6 +25,9 @@ class DeviceExportCapabilities @Inject constructor(
 
     override fun canEncode(codec: VideoCodec, width: Int, height: Int, frameRate: Double, hdr: Boolean): Boolean =
         DeviceCodecs.canEncode(codec.mimeType, width, height, frameRate, hdr)
+
+    override fun maxBitrate(codec: VideoCodec, width: Int, height: Int, frameRate: Double, hdr: Boolean): Int? =
+        DeviceCodecs.maxBitrate(codec.mimeType, width, height, frameRate, hdr)
 
     override fun hdrMediaIds(project: Project): Set<String> = MediaColor.hdrMediaIds(context, project)
 }

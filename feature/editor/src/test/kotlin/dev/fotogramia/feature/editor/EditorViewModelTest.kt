@@ -71,6 +71,7 @@ private class FakeAccess(var missing: Set<String> = emptySet()) : MediaAccess {
 
 private class UnusedProbe : MediaProbe {
     override suspend fun probe(uri: Uri, id: String): ProbedMedia = error("No se usa en estas pruebas")
+    override suspend fun probeFrameRate(media: dev.fotogramia.engine.model.MediaRef): dev.fotogramia.engine.model.MeasuredFrameRate? = error("No se usa en estas pruebas")
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

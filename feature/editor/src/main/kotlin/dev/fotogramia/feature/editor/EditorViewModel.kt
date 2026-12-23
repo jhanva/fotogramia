@@ -51,6 +51,10 @@ import dev.fotogramia.engine.model.edit.AddToLayer
 import dev.fotogramia.engine.model.edit.MoveInTime
 import dev.fotogramia.engine.model.edit.SetBackground
 import dev.fotogramia.engine.model.edit.SetCanvasSize
+import dev.fotogramia.engine.model.edit.SetFrameRate
+import dev.fotogramia.engine.model.edit.SetFrameRateAuto
+import dev.fotogramia.engine.model.edit.SetFrameRateAutoMeasured
+import dev.fotogramia.engine.model.edit.MeasuredMedia
 import dev.fotogramia.engine.model.edit.SetAnchorOffset
 import dev.fotogramia.engine.model.edit.SetClipAudio
 import dev.fotogramia.engine.model.edit.SetMatte
@@ -62,9 +66,9 @@ import dev.fotogramia.engine.model.edit.MoveTrack
 import dev.fotogramia.engine.model.edit.RenameTrack
 import dev.fotogramia.engine.model.edit.SetTrackLocked
 import dev.fotogramia.engine.model.edit.SetTransforms
+import dev.fotogramia.engine.model.FrameRates
 import dev.fotogramia.engine.model.MediaKind
 import dev.fotogramia.core.media.MediaIntelligence
-import dev.fotogramia.engine.model.Canvas
 import dev.fotogramia.engine.model.FaceReframe
 import dev.fotogramia.engine.model.FaceSample
 import dev.fotogramia.engine.model.PersonMatte
@@ -180,6 +184,7 @@ class EditorViewModel @Inject constructor(
     private var history: EditHistory? = null
     private val pendingSave = MutableStateFlow<Project?>(null)
     @Volatile private var lastSaved: Project? = null
+    private var frameRateJob: Job? = null
 
     init {
         viewModelScope.launch { load() }
@@ -565,7 +570,7 @@ class EditorViewModel @Inject constructor(
         val clips = project.mainTrack?.clips.orEmpty()
         if (clips.isEmpty()) return
         val (width, height) = project.canvas.vertical()
-        val canvas = Canvas(width, height, project.canvas.frameRateNum, project.canvas.frameRateDen)
+        val canvas = project.canvas.copy(width = width, height = height)
         runAiTask("Buscando caras", "No se pudo reencuadrar") {
             val transforms = mutableMapOf<String, dev.fotogramia.engine.model.ClipTransform>()
             clips.forEachIndexed { index, clip ->
@@ -801,6 +806,58 @@ class EditorViewModel @Inject constructor(
     fun setCanvasSize(width: Int, height: Int) {
         val canvas = _state.value.project?.canvas ?: return
         if (canvas.width != width || canvas.height != height) execute(SetCanvasSize(width, height))
+    }
+
+    /**
+     * Frecuencia de cuadros del proyecto: una de `FrameRates.PRESETS`, o `null` para el modo
+     * automático. La última elección manda: cancela una medición del automático que siga en curso.
+     */
+    fun setFrameRate(fps: Int?) {
+        val canvas = _state.value.project?.canvas ?: return
+        frameRateJob?.cancel()
+        frameRateJob = null
+        if (fps == null) {
+            enableAutoFrameRate(alreadyAuto = canvas.frameRateAuto)
+        } else if (canvas.frameRateAuto || canvas.frameRateNum != fps || canvas.frameRateDen != 1) {
+            execute(SetFrameRate(fps))
+        }
+    }
+
+    /**
+     * Modo automático. Los videos importados antes de medir la frecuencia se miden en segundo plano
+     * al elegirlo (nunca al abrir el proyecto) y el resultado entra como un único paso sobre el
+     * proyecto vigente en ese momento: lo editado mientras tanto se conserva. Si algún medio no se
+     * puede medir el automático se activa igual con los demás, y el export limita sus cuadros al lienzo.
+     */
+    private fun enableAutoFrameRate(alreadyAuto: Boolean) {
+        val project = history?.current ?: return
+        val unmeasured = FrameRates.unmeasuredVideos(project)
+        if (unmeasured.isEmpty()) {
+            if (!alreadyAuto) execute(SetFrameRateAuto)
+            return
+        }
+        frameRateJob = viewModelScope.launch {
+            val missing = _state.value.missingMediaIds
+            val measured = mutableListOf<MeasuredMedia>()
+            var failures = 0
+            for (media in unmeasured) {
+                if (media.id in missing) {
+                    failures++
+                    continue
+                }
+                try {
+                    val rate = probe.probeFrameRate(media)
+                    if (rate != null) measured += MeasuredMedia(media.id, media.uri, rate) else failures++
+                } catch (e: MediaProbeException) {
+                    failures++
+                }
+            }
+            execute(SetFrameRateAutoMeasured(measured))
+            if (failures > 0) {
+                val subject = if (failures == 1) "un video" else "$failures videos"
+                _state.update { it.copy(message = "No se pudo medir la frecuencia de $subject: el export limita sus cuadros al lienzo") }
+            }
+        }
     }
 
     fun setCanvas(preset: CanvasPreset) {

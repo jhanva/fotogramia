@@ -159,7 +159,7 @@ internal fun noopActions(select: (String?) -> Unit = {}) = EditorActions(
     filters = FilterActions(pick = {}, setIntensity = {}, applyToAll = {}, expand = {}, compare = {}),
     freeze = {}, toggleReverse = {}, detachAudio = {}, toggleClipSound = {}, resyncAnchor = {}, generateSubtitles = { _, _ -> }, restyleSubtitles = {}, exportSubtitles = {}, reframe = {},
     upscale = {}, setPerson = {}, cancelBusy = {}, splitScreen = {}, clipAudio = { _, _, _ -> },
-    setTrackMixer = { _, _ -> }, setMaster = {}, setBackground = {}, setCanvas = {}, setCanvasSize = { _, _ -> },
+    setTrackMixer = { _, _ -> }, setMaster = {}, setBackground = {}, setCanvas = {}, setCanvasSize = { _, _ -> }, setFrameRate = {},
     toggleTrackMuted = {}, toggleTrackHidden = {},
     tracks = TrackActions(toggleLocked = {}, move = { _, _ -> }, rename = { _, _ -> }, delete = {}, add = {}, locked = {}),
     attach = {}, redraw = {}, detach = {}, messageShown = {},

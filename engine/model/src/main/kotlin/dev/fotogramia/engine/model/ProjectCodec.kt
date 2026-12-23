@@ -39,7 +39,9 @@ object ProjectCodec {
      * con valor por defecto (ADR-0013), así que basta con cambiar el número. De 2 a 3 el volumen
      * del clip pasa de número a valor animable (ADR-0018). De 3 a 4 se añade el ancla opcional
      * del clip (ADR-0024), así que también basta con cambiar el número. De 4 a 5 la pista gana
-     * nombre y marca de creada a mano (ADR-0027), ambos con valor por defecto.
+     * nombre y marca de creada a mano (ADR-0027), ambos con valor por defecto. De 5 a 6 el medio
+     * gana su frecuencia medida (0 si se desconoce) y el lienzo la marca de modo automático
+     * (apagada): ambos con valor por defecto, así que ningún proyecto existente cambia de frecuencia.
      */
     private fun migrate(tree: JsonObject, fromVersion: Int): JsonObject {
         var current = tree
@@ -50,6 +52,7 @@ object ProjectCodec {
                 2 -> migrateVolumes(current)
                 3 -> JsonObject(current + ("schemaVersion" to JsonPrimitive(4)))
                 4 -> JsonObject(current + ("schemaVersion" to JsonPrimitive(5)))
+                5 -> JsonObject(current + ("schemaVersion" to JsonPrimitive(6)))
                 else -> error("Falta la migración desde la versión $version")
             }
             version++

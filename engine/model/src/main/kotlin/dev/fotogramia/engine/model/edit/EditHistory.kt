@@ -1,5 +1,6 @@
 package dev.fotogramia.engine.model.edit
 
+import dev.fotogramia.engine.model.FrameRates
 import dev.fotogramia.engine.model.Project
 
 /** Entrada del historial: el estado tras aplicar un comando y su nombre visible. */
@@ -22,11 +23,12 @@ data class EditHistory(
     val redoLabel: String? get() = redoStack.lastOrNull()?.label
 
     /**
-     * Aplica el comando y recoloca los clips anclados (ADR-0024); si falla, el historial no cambia
+     * Aplica el comando, recoloca los clips anclados (ADR-0024) y lleva la frecuencia del lienzo a la
+     * del primer video si está en modo automático; si falla, el historial no cambia
      * y se propaga [EditException].
      */
     fun execute(command: EditCommand): EditHistory {
-        val next = Anchors.follow(command.apply(current))
+        val next = FrameRates.follow(Anchors.follow(command.apply(current)))
         if (next == current) return this
         val undo = (undoStack + HistoryEntry(command.label, current)).takeLast(capacity)
         return copy(current = next, undoStack = undo, redoStack = emptyList())
