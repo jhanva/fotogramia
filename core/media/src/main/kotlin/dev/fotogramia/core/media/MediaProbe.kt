@@ -9,6 +9,8 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
+import dev.fotogramia.engine.model.FrameRates
+import dev.fotogramia.engine.model.MeasuredFrameRate
 import dev.fotogramia.engine.model.MediaKind
 import dev.fotogramia.engine.model.MediaRef
 import dev.fotogramia.engine.model.ProjectSanity
@@ -26,6 +28,14 @@ data class ProbedMedia(val ref: MediaRef, val displayName: String?)
 interface MediaProbe {
     /** @throws MediaProbeException si el archivo no se puede leer o no es un medio admitido. */
     suspend fun probe(uri: Uri, id: String): ProbedMedia
+
+    /**
+     * Mide solo la frecuencia de cuadros del primer video de [media], para medios guardados en el
+     * proyecto antes de que se midiera. `null` si el archivo se lee pero no permite una medida.
+     *
+     * @throws MediaProbeException si el archivo no se puede leer o no tiene pista de video.
+     */
+    suspend fun probeFrameRate(media: MediaRef): MeasuredFrameRate?
 }
 
 /** Implementación con el ContentResolver; toda la E/S ocurre en [Dispatchers.IO]. */
@@ -35,6 +45,9 @@ class ContentMediaProbe(private val context: Context) : MediaProbe {
         const val END_WINDOW_US = 1_000_000L
         const val MAX_END_SAMPLES = 4000
         const val MAX_SAMPLE_BYTES = 16 * 1024 * 1024
+
+        /** Muestras de video cuyos tiempos se leen para medir la frecuencia: unos dos segundos a 60 cuadros. */
+        const val MAX_RATE_SAMPLES = 150
     }
 
     private val resolver: ContentResolver get() = context.contentResolver
@@ -54,6 +67,39 @@ class ContentMediaProbe(private val context: Context) : MediaProbe {
             // IllegalStateException con archivos malformados.
             throw MediaProbeException("El archivo está dañado o no es un medio admitido", e)
         }
+    }
+
+    override suspend fun probeFrameRate(media: MediaRef): MeasuredFrameRate? = withContext(Dispatchers.IO) {
+        val uri = Uri.parse(media.uri)
+        if (media.kind != MediaKind.VIDEO) throw MediaProbeException("Solo los videos tienen frecuencia de cuadros")
+        if (uri.scheme?.lowercase() !in ProjectSanity.ALLOWED_SCHEMES) throw MediaProbeException("Origen del medio no admitido")
+        try {
+            measureFirstVideo(uri)
+        } catch (e: MediaProbeException) {
+            throw e
+        } catch (e: SecurityException) {
+            throw MediaProbeException("Sin permiso para leer el medio", e)
+        } catch (e: IOException) {
+            throw MediaProbeException("No se pudo leer el medio", e)
+        } catch (e: RuntimeException) {
+            throw MediaProbeException("El archivo está dañado o no es un medio admitido", e)
+        }
+    }
+
+    private fun measureFirstVideo(uri: Uri): MeasuredFrameRate? {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(context, uri, null)
+            for (index in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(index)
+                if (format.getString(MediaFormat.KEY_MIME).orEmpty().startsWith("video/")) {
+                    return measureFrameRate(extractor, index, format)
+                }
+            }
+        } finally {
+            extractor.release()
+        }
+        throw MediaProbeException("El archivo no contiene pista de video")
     }
 
     private fun probeChecked(uri: Uri, id: String): ProbedMedia {
@@ -140,10 +186,37 @@ class ContentMediaProbe(private val context: Context) : MediaProbe {
         return true
     }
 
+    /**
+     * Frecuencia de cuadros del video medida con los tiempos de presentación de sus primeras muestras
+     * (mediana de las separaciones, ver [FrameRates.measure]). El valor que declara el contenedor
+     * redondea (59,65 aparece como 60) o falta, así que solo se usa si no hay muestras suficientes.
+     */
+    private fun measureFrameRate(extractor: MediaExtractor, track: Int, format: MediaFormat): MeasuredFrameRate? {
+        val times = ArrayList<Long>(MAX_RATE_SAMPLES)
+        extractor.selectTrack(track)
+        try {
+            while (times.size < MAX_RATE_SAMPLES) {
+                val timeUs = extractor.sampleTime
+                if (timeUs < 0) break
+                times += timeUs
+                if (!extractor.advance()) break
+            }
+        } finally {
+            extractor.unselectTrack(track)
+        }
+        FrameRates.measure(times)?.let { return it }
+        if (!format.containsKey(MediaFormat.KEY_FRAME_RATE)) return null
+        val declared = runCatching { format.getFloat(MediaFormat.KEY_FRAME_RATE).toDouble() }
+            .recoverCatching { format.getInteger(MediaFormat.KEY_FRAME_RATE).toDouble() }
+            .getOrNull() ?: return null
+        return FrameRates.fromFps(declared)
+    }
+
     private fun probeTimed(uri: Uri, id: String, kind: MediaKind, fingerprint: String): MediaRef {
         var durationUs = 0L
         var hasAudio = false
         var hasVideo = false
+        var frameRate: MeasuredFrameRate? = null
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(context, uri, null)
@@ -151,7 +224,10 @@ class ContentMediaProbe(private val context: Context) : MediaProbe {
                 val format = extractor.getTrackFormat(index)
                 val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
                 if (mime.startsWith("audio/")) hasAudio = true
-                if (mime.startsWith("video/")) hasVideo = true
+                if (mime.startsWith("video/")) {
+                    if (!hasVideo) frameRate = measureFrameRate(extractor, index, format)
+                    hasVideo = true
+                }
                 if (format.containsKey(MediaFormat.KEY_DURATION)) durationUs = maxOf(durationUs, format.getLong(MediaFormat.KEY_DURATION))
             }
             if (durationUs > 0 && !reachesEnd(extractor, durationUs)) throw MediaProbeException("El archivo está incompleto o dañado")
@@ -188,6 +264,9 @@ class ContentMediaProbe(private val context: Context) : MediaProbe {
         if (durationUs > ProjectSanity.MAX_DURATION_US) throw MediaProbeException("El medio dura demasiado")
         if (width > ProjectSanity.MAX_MEDIA_SIDE || height > ProjectSanity.MAX_MEDIA_SIDE) throw MediaProbeException("El video es demasiado grande")
         val effectiveKind = if (hasVideo) MediaKind.VIDEO else MediaKind.AUDIO
-        return MediaRef(id, uri.toString(), effectiveKind, durationUs, width, height, hasAudio, fingerprint)
+        return MediaRef(
+            id, uri.toString(), effectiveKind, durationUs, width, height, hasAudio, fingerprint,
+            frameRateNum = frameRate?.num ?: 0, frameRateDen = frameRate?.den ?: 1,
+        )
     }
 }

@@ -61,6 +61,21 @@ object DeviceCodecs {
             video.areSizeAndRateSupported(width, height, frameRate) || video.areSizeAndRateSupported(height, width, frameRate)
         }
 
+    /**
+     * Mayor tasa de bits, en bits por segundo, que admite algún codificador de [mimeType] para
+     * [width] x [height] a [frameRate] (`VideoCapabilities.getBitrateRange`), o `null` si ninguno
+     * admite ese tamaño. Es un límite del codificador: no dice que alcance esa tasa.
+     */
+    fun maxBitrate(mimeType: String, width: Int, height: Int, frameRate: Double, hdr: Boolean = false): Int? =
+        MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.mapNotNull { info ->
+            if (!info.isEncoder || info.supportedTypes.none { it.equals(mimeType, ignoreCase = true) }) return@mapNotNull null
+            val capabilities = info.getCapabilitiesForType(mimeType)
+            if (hdr && !hdrEditing(capabilities)) return@mapNotNull null
+            val video = capabilities.videoCapabilities ?: return@mapNotNull null
+            val supported = video.areSizeAndRateSupported(width, height, frameRate) || video.areSizeAndRateSupported(height, width, frameRate)
+            if (supported) video.bitrateRange.upper else null
+        }.maxOrNull()
+
     private fun hdrEditing(capabilities: MediaCodecInfo.CodecCapabilities): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && capabilities.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_HdrEditing)
 

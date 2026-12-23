@@ -15,6 +15,8 @@ object PreviewKey {
         return project.copy(
             id = "",
             name = "",
+            // El modo automático ya está resuelto en la frecuencia del lienzo; la marca no cambia la composición.
+            canvas = project.canvas.copy(frameRateAuto = false),
             media = project.media.filter { it.id in used },
             tracks = project.tracks
                 .filter { it.clips.isNotEmpty() || project.isMainTrack(it.id) }

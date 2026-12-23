@@ -58,4 +58,5 @@ dependencies {
     baselineProfile(projects.benchmark)
     testImplementation(libs.junit4)
     testImplementation(libs.truth)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

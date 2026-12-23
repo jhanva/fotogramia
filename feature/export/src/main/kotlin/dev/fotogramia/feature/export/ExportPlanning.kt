@@ -4,6 +4,7 @@ import dev.fotogramia.engine.export.ExportFormat
 import dev.fotogramia.engine.export.ExportQuality
 import dev.fotogramia.engine.export.ExportSettings
 import dev.fotogramia.engine.export.VideoCodec
+import dev.fotogramia.engine.model.Project
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -16,16 +17,31 @@ object ExportPlanning {
 
     /**
      * Estimación conservadora del tamaño del MP4 con [settings]: la tasa de video pedida al
-     * codificador con un 25 % de margen (los de hardware se pasan algo en escenas complejas) más el
-     * audio AAC.
+     * codificador (la manual si la hay) con un 25 % de margen (los de hardware se pasan algo en
+     * escenas complejas) más el audio AAC. Con tasa manual el tamaño real puede aun así diferir.
      */
     fun estimatedBytes(durationUs: Long, width: Int, height: Int, frameRate: Double, settings: ExportSettings): Long {
         val seconds = durationUs / 1_000_000.0
         if (settings.audioOnly) return (AUDIO_BITS_PER_SECOND * seconds / 8).toLong()
         val (outWidth, outHeight) = ExportFormat.outputSize(width, height, settings.shortSide)
-        val video = ExportFormat.videoBitrate(outWidth, outHeight, frameRate, settings.videoCodec, settings.quality) * 1.25
+        val video = ExportFormat.requestedBitrate(outWidth, outHeight, frameRate, settings) * 1.25
         return ((video + AUDIO_BITS_PER_SECOND) * seconds / 8).toLong()
     }
+
+    /**
+     * Copia de [project] con la frecuencia de [rate] en el lienzo, que es la que usa el export. El
+     * original no cambia: la frecuencia del proyecto es la de edición y la de salida es una elección
+     * de cada exportación. Con `null` o la misma frecuencia devuelve el mismo proyecto.
+     */
+    fun withFrameRate(project: Project, rate: FrameRate?): Project {
+        if (rate == null || rate == FrameRate.of(project)) return project
+        return project.copy(canvas = project.canvas.copy(frameRateNum = rate.num, frameRateDen = rate.den))
+    }
+
+    /** Tasa de video que pedirá el export al codificador, por ejemplo "12.4 Mbps". */
+    fun bitrateLabel(bitsPerSecond: Int): String =
+        if (bitsPerSecond >= 1_000_000) String.format(Locale.ROOT, "%.1f Mbps", bitsPerSecond / 1_000_000.0)
+        else String.format(Locale.ROOT, "%d kbps", bitsPerSecond / 1000)
 
     /** Lados cortos que se ofrecen, de menor a mayor. */
     val SHORT_SIDES = listOf(720, 1080, 1440, 2160)
@@ -107,7 +123,7 @@ object ExportPlanning {
 
     /**
      * Una línea con lo que saldrá, en el orden en que se lee una ficha técnica: resolución, códec,
-     * cuadros por segundo y calidad, más HDR si se conserva.
+     * cuadros por segundo y calidad (o la tasa pedida si es manual), más HDR si se conserva.
      */
     fun settingsLine(settings: ExportSettings, canvasShortSide: Int, frameRate: Double): String {
         if (settings.audioOnly) return "M4A · AAC estéreo"
@@ -115,7 +131,10 @@ object ExportPlanning {
         val codec = if (settings.videoCodec == VideoCodec.H264) "H.264" else "HEVC"
         val fps = String.format(Locale.ROOT, if (frameRate % 1.0 == 0.0) "%.0f" else "%.2f", frameRate)
         val hdr = if (settings.keepHdr) " · HDR" else ""
-        return "${resolutionLabel(side)} · $codec · $fps fps · Calidad ${settings.quality.label.lowercase(Locale.ROOT)}$hdr"
+        val quality = settings.customBitrateMbps
+            ?.let { "Tasa manual ${bitrateLabel(ExportFormat.mbpsToBps(it))}" }
+            ?: "Calidad ${settings.quality.label.lowercase(Locale.ROOT)}"
+        return "${resolutionLabel(side)} · $codec · $fps fps · $quality$hdr"
     }
 
     /** Proporción reducida, por ejemplo 1080x1920 da "9:16". */

@@ -19,6 +19,11 @@ enum class ExportQuality(val label: String, val bitsPerPixel: Double) {
  * Ajustes de una exportación. [shortSide] es el lado corto de salida en píxeles (`null` usa el
  * lienzo); [keepHdr] conserva el HDR de los medios, si no se convierte a SDR. Con [audioOnly] solo
  * se exporta el sonido, en AAC dentro de un MP4 (M4A), y los ajustes de video no cuentan.
+ *
+ * [customBitrateMbps] pide una tasa de video en megabits por segundo; con `null` (el modo
+ * automático) la tasa sale de [quality]. Es una petición al codificador, no una garantía: los
+ * codificadores de hardware se desvían de ella según la escena, y el archivo final puede salir
+ * con otra tasa media.
  */
 data class ExportSettings(
     val videoCodec: VideoCodec = VideoCodec.H264,
@@ -26,6 +31,7 @@ data class ExportSettings(
     val quality: ExportQuality = ExportQuality.STANDARD,
     val keepHdr: Boolean = false,
     val audioOnly: Boolean = false,
+    val customBitrateMbps: Double? = null,
 )
 
 data class ExportOutcome(
@@ -75,7 +81,72 @@ object ExportFormat {
     }
 
     fun videoBitrate(width: Int, height: Int, frameRate: Double, codec: VideoCodec, quality: ExportQuality): Int {
-        val factor = if (codec == VideoCodec.HEVC) HEVC_FACTOR else 1.0
-        return (width.toDouble() * height * frameRate * quality.bitsPerPixel * factor).toInt()
+        return (width.toDouble() * height * frameRate * quality.bitsPerPixel * codecFactor(codec)).toInt()
     }
+
+    /**
+     * Tasa de video, en bits por segundo, que se pedirá al codificador: la manual de [settings] si
+     * la hay y si no la automática de su calidad. Una petición, no un resultado medido.
+     */
+    fun requestedBitrate(width: Int, height: Int, frameRate: Double, settings: ExportSettings): Int =
+        settings.customBitrateMbps?.let(::mbpsToBps) ?: videoBitrate(width, height, frameRate, settings.videoCodec, settings.quality)
+
+    /**
+     * Rango de tasa de video que se acepta pedir a mano para un video de [width] x [height] a
+     * [frameRate]: de 0,02 a 0,4 bits por píxel y cuadro (el automático va de 0,1 a 0,2), con el
+     * factor del [codec] y un mínimo de 0,5 Mbps. Son límites propios, no de una norma: por debajo
+     * la imagen se deshace y por encima el archivo crece sin ganancia visible. [deviceMaxBitsPerSecond]
+     * es el máximo que informa el codificador del dispositivo, si se conoce, y lo recorta.
+     */
+    fun safeBitrateRange(width: Int, height: Int, frameRate: Double, codec: VideoCodec, deviceMaxBitsPerSecond: Int? = null): BitrateRange {
+        val pixelsPerSecond = width.toDouble() * height * frameRate * codecFactor(codec)
+        val low = maxOf(MIN_BITRATE_FLOOR, ceilToStep(pixelsPerSecond * MIN_BITS_PER_PIXEL))
+        var high = maxOf(low, floorToStep(pixelsPerSecond * MAX_BITS_PER_PIXEL))
+        if (deviceMaxBitsPerSecond != null && deviceMaxBitsPerSecond > 0) high = minOf(high, deviceMaxBitsPerSecond)
+        return BitrateRange(minOf(low, high), high)
+    }
+
+    /** Motivo por el que [mbps] no sirve como tasa manual dentro de [range], o `null` si sirve. */
+    fun bitrateError(mbps: Double?, range: BitrateRange): String? {
+        if (mbps == null) return null
+        if (!mbps.isFinite() || mbps <= 0.0) return "La tasa de video debe ser un número positivo de Mbps"
+        val bps = mbpsToBps(mbps)
+        return when {
+            bps < range.minBitsPerSecond -> "La tasa de video mínima para este video es ${mbpsLabel(range.minBitsPerSecond)}"
+            bps > range.maxBitsPerSecond -> "La tasa de video máxima para este video es ${mbpsLabel(range.maxBitsPerSecond)}"
+            else -> null
+        }
+    }
+
+    fun mbpsToBps(mbps: Double): Int = Math.round(mbps * BITS_PER_MEGABIT).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+
+    fun bpsToMbps(bitsPerSecond: Int): Double = bitsPerSecond / BITS_PER_MEGABIT
+
+    private fun mbpsLabel(bitsPerSecond: Int) = String.format(java.util.Locale.ROOT, "%.1f Mbps", bpsToMbps(bitsPerSecond))
+
+    private fun codecFactor(codec: VideoCodec) = if (codec == VideoCodec.HEVC) HEVC_FACTOR else 1.0
+
+    private fun ceilToStep(bits: Double): Int = (Math.ceil(bits / BITRATE_STEP) * BITRATE_STEP).coerceAtMost(Int.MAX_VALUE.toDouble()).toInt()
+
+    private fun floorToStep(bits: Double): Int = (Math.floor(bits / BITRATE_STEP) * BITRATE_STEP).coerceAtMost(Int.MAX_VALUE.toDouble()).toInt()
+
+    private const val MIN_BITS_PER_PIXEL = 0.02
+    private const val MAX_BITS_PER_PIXEL = 0.4
+    private const val MIN_BITRATE_FLOOR = 500_000
+    private const val BITRATE_STEP = 100_000.0
+    private const val BITS_PER_MEGABIT = 1_000_000.0
+}
+
+/** Rango de tasa de video aceptado, en bits por segundo, con ambos extremos incluidos. */
+data class BitrateRange(val minBitsPerSecond: Int, val maxBitsPerSecond: Int) {
+    init {
+        require(minBitsPerSecond in 1..maxBitsPerSecond) { "Rango de tasa inválido" }
+    }
+
+    operator fun contains(bitsPerSecond: Int): Boolean = bitsPerSecond in minBitsPerSecond..maxBitsPerSecond
+
+    fun coerce(bitsPerSecond: Int): Int = bitsPerSecond.coerceIn(minBitsPerSecond, maxBitsPerSecond)
+
+    val minMbps: Double get() = minBitsPerSecond / 1_000_000.0
+    val maxMbps: Double get() = maxBitsPerSecond / 1_000_000.0
 }

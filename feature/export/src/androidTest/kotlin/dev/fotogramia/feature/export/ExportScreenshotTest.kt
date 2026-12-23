@@ -31,7 +31,7 @@ class ExportScreenshotTest {
         h264Resolutions = listOf(720, 1080, 1440, 2160),
     )
 
-    private fun capture(name: String, state: ExportUiState, otherExportRunning: Boolean = false, advanced: Boolean = false) {
+    private fun capture(name: String, state: ExportUiState, otherExportRunning: Boolean = false, advanced: Boolean = false, toEnd: Boolean = advanced) {
         rule.setContent {
             FotogramiaRoot {
                 ExportScreen(
@@ -42,8 +42,8 @@ class ExportScreenshotTest {
                 )
             }
         }
-        // Con los avanzados abiertos se baja hasta el final para que salgan en la captura.
-        if (advanced) rule.onNodeWithText("Sin marca de agua. Todo se procesa en tu teléfono.").performScrollTo()
+        // Los avanzados y el aviso de otro export quedan abajo: se baja hasta el final para capturarlos.
+        if (toEnd) rule.onNodeWithText("Sin marca de agua. Todo se procesa en tu teléfono.").performScrollTo()
         rule.waitForIdle()
         Golden.check(name, rule.onRoot().captureToImage().asAndroidBitmap())
     }
@@ -61,7 +61,7 @@ class ExportScreenshotTest {
     fun soloAudio() = capture("export-solo-audio", base.copy(audioOnly = true))
 
     @Test
-    fun otroExportEnCurso() = capture("export-ocupado", base, otherExportRunning = true)
+    fun otroExportEnCurso() = capture("export-ocupado", base, otherExportRunning = true, toEnd = true)
 
     @Test
     fun exportando() = capture("export-en-curso", base.copy(job = ExportJobState.Running("p", "Viaje", 40)))

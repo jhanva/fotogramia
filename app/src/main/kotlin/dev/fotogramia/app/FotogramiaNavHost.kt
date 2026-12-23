@@ -16,6 +16,7 @@ import dev.fotogramia.core.media.ThumbnailCache
 import dev.fotogramia.core.media.WaveformCache
 import dev.fotogramia.feature.editor.EditorRoute
 import dev.fotogramia.feature.editor.EditorViewModel
+import dev.fotogramia.feature.editor.PreviewPerformance
 import dev.fotogramia.feature.export.ExportRoute
 import dev.fotogramia.feature.export.ExportViewModel
 import dev.fotogramia.feature.projects.ProjectsRoute
@@ -34,7 +35,7 @@ private object Routes {
 }
 
 @Composable
-fun FotogramiaNavHost(thumbnails: ThumbnailCache, waveforms: WaveformCache) {
+fun FotogramiaNavHost(thumbnails: ThumbnailCache, waveforms: WaveformCache, previewPerformance: PreviewPerformance) {
     val navController = rememberNavController()
     // Entrar a una pantalla la desliza desde la derecha con un muelle; volver la saca hacia la
     // derecha. El atrás predictivo usa estas mismas transiciones.
@@ -60,6 +61,7 @@ fun FotogramiaNavHost(thumbnails: ThumbnailCache, waveforms: WaveformCache) {
             EditorRoute(
                 thumbnails = thumbnails,
                 waveforms = waveforms,
+                previewPerformance = previewPerformance,
                 onBack = { navController.popBackStack() },
                 onExport = { navController.navigate(Routes.export(it)) },
             )

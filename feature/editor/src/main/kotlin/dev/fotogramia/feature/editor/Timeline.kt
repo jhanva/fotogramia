@@ -159,6 +159,8 @@ fun Timeline(
     scrollOffset: () -> Int = { 0 },
     /** Se toca o se intenta editar un clip de una pista bloqueada. */
     onLocked: () -> Unit = {},
+    /** Estado real de cada tramo de la vista previa, bajo la regla; `null` si el motor no informa ninguno. */
+    previewStatus: PreviewStatusMap? = null,
 ) {
     val density = LocalDensity.current
     var dpPerSecond by rememberSaveable { mutableFloatStateOf(60f) }
@@ -566,6 +568,7 @@ fun Timeline(
             if (scroll > 0f) drawRect(FotogramiaColors.Background, Offset(0f, scroll), Size(size.width, TIMELINE_STICKY_HEIGHT.toPx()))
             translate(top = scroll) {
                 drawRuler(g, textMeasurer, project.durationUs, project.canvas.frameDurationUs)
+                previewStatus?.let { drawPreviewStatus(g, it) }
                 trimDraft?.edge?.let { edge ->
                     val clip = shownRows.flatMap { it.clips }.firstOrNull { it.id == trimDraft?.clipId }
                     if (clip != null) {

@@ -8,6 +8,8 @@ android {
 
 dependencies {
     androidTestImplementation(projects.core.testing)
+    androidTestImplementation(libs.media3.common)
+    androidTestImplementation(libs.truth)
     implementation(projects.core.common)
     implementation(projects.core.storage)
     implementation(projects.core.media)

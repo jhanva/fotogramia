@@ -35,6 +35,9 @@ object ProjectSanity {
         if (project.media.size > MAX_MEDIA) problems += "Demasiados medios"
         for (media in project.media) {
             if (media.durationUs !in 0..MAX_DURATION_US) problems += "Duración inválida en ${media.id}"
+            if (media.frameRateNum < 0 || media.frameRateDen < 1 || media.frameRateNum > MAX_FRAME_RATE.toLong() * 4 * media.frameRateDen) {
+                problems += "Cuadros por segundo inválidos en ${media.id}"
+            }
             if (media.width !in 0..MAX_MEDIA_SIDE || media.height !in 0..MAX_MEDIA_SIDE) problems += "Tamaño inválido en ${media.id}"
             if (!allowedUri(media.uri) || (media.reversedUri.isNotEmpty() && !allowedUri(media.reversedUri))) problems += "URI no admitida en ${media.id}"
         }

@@ -32,3 +32,37 @@ internal data class PlaybackBounds(val durationUs: Long, val frameUs: Long) {
         const val US_PER_MS = 1000L
     }
 }
+
+/**
+ * Detecta una reproducción congelada: el reproductor informa que reproduce, pero su posición no avanza
+ * durante [limitMs]. Es la señal del defecto de cierre de flujo de la cadencia (la posición quedaba
+ * fija en el límite entre dos cortes), y de cualquier variante de cadencia nueva que lo repita. No
+ * mide cuadros: solo la posición que publica el reproductor, cada vez que el motor la lee.
+ */
+internal class StallWatch(private val limitMs: Long) {
+
+    private var lastPositionMs = NONE
+    private var sinceMs = 0L
+
+    /** Olvida lo visto: al empezar a reproducir, saltar o cambiar de reproductor. */
+    fun reset() {
+        lastPositionMs = NONE
+    }
+
+    /**
+     * Registra la posición [positionMs] leída en el instante [nowMs] (un reloj monótono) y dice si ya
+     * lleva congelada al menos [limitMs]. Debe llamarse solo mientras el reproductor reproduce.
+     */
+    fun isStalled(positionMs: Long, nowMs: Long): Boolean {
+        if (lastPositionMs == NONE || positionMs != lastPositionMs) {
+            lastPositionMs = positionMs
+            sinceMs = nowMs
+            return false
+        }
+        return nowMs - sinceMs >= limitMs
+    }
+
+    private companion object {
+        const val NONE = Long.MIN_VALUE
+    }
+}

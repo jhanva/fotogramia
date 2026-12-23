@@ -67,20 +67,26 @@ data class Project(
     fun isMainTrack(trackId: String): Boolean = mainTrack?.id == trackId
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 5
+        const val CURRENT_SCHEMA_VERSION = 6
     }
 }
 
 /** Medio y tiempo de fuente del cuadro de portada. */
 data class Cover(val media: MediaRef, val sourceTimeUs: Long)
 
-/** Lienzo de salida. La frecuencia se expresa como fracción para soportar 29.97 y similares. */
+/**
+ * Lienzo de salida. La frecuencia se expresa como fracción para soportar 29.97 y similares y es
+ * el contrato con el motor: la vista previa y el export limitan los cuadros a esta rejilla. Con
+ * [frameRateAuto] el historial la lleva a la del primer video del proyecto (`FrameRates.follow`);
+ * un proyecto nuevo o existente solo entra en ese modo si el usuario lo elige.
+ */
 @Serializable
 data class Canvas(
     val width: Int,
     val height: Int,
     val frameRateNum: Int = 30,
     val frameRateDen: Int = 1,
+    val frameRateAuto: Boolean = false,
 ) {
     init {
         require(width > 0 && height > 0) { "El lienzo debe tener dimensiones positivas" }
@@ -110,7 +116,16 @@ data class MediaRef(
     val fingerprint: String = "",
     /** Proxy invertido del medio completo para clips en reversa (ADR-0015); vacío si no existe. */
     val reversedUri: String = "",
-)
+    /** Frecuencia de cuadros medida del video como fracción; 0 si no se conoce (medios de versiones anteriores). */
+    val frameRateNum: Int = 0,
+    val frameRateDen: Int = 1,
+) {
+    /** La sonda midió la frecuencia de este medio. */
+    val frameRateKnown: Boolean get() = frameRateNum > 0 && frameRateDen > 0
+
+    /** Cuadros por segundo medidos; 0 si no se conocen. */
+    val frameRate: Double get() = if (frameRateKnown) frameRateNum.toDouble() / frameRateDen else 0.0
+}
 
 @Serializable
 enum class TrackKind {
